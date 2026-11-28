@@ -1001,3 +1001,11 @@ def test_a_fix_after_a_sensitive_record_runs_a_lens_though_the_change_left_the_s
     w.commit({"src/app.py": "b\n"})
     code, p, err = plan(w)
     assert code == 0 and p["tier"] == "standard" and p["round"] == "fix" and lenses_of(p), (p, err)
+
+
+def test_a_fix_re_adding_a_path_the_reviewed_range_deleted_runs_a_lens(w: World, tmp_path: Path) -> None:
+    (w.repo / "src/app.py").unlink()
+    first_round(w, tmp_path, {"docs/x.md": "x\n"}, "standard", [COR, VER])
+    w.commit({"src/app.py": "x = 21\n"})
+    code, p, err = plan(w)
+    assert code == 0 and p["round"] == "fix" and lenses_of(p), (p, err)

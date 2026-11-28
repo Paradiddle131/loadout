@@ -323,7 +323,7 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str, str] | None, wa
     # The verifier alone only re-checks a fix confined to what a non-sensitive round already reviewed.
     verifier_only = (kind == "fix" and bool(prior[1]) and depth != "none"
                      and "sensitive" not in (change.tier, prior[3])
-                     and set(paths) <= set(git("diff", "--name-only", "--no-renames",
+                     and set(paths) <= set(git("diff", "--name-only", "--no-renames", "--diff-filter=d",
                                                git("merge-base", change.base, prior[0]), prior[0]).splitlines()))
     if depth == "none":
         lenses: set[str] = set()
