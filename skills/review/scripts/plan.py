@@ -49,10 +49,10 @@ guardrail-reviewer and the lenses REVIEW.md names for the changed paths):
   full     the tier's set at once.
 A fix round is a round after the PR's newest trusted review record (the table's "Previous round") whose tier and
 depth are at least this round's (a round below either, such as one the owner overrode lighter, never narrows a deeper
-one); its paths are those changed since that record's `reviewed=` commit that the change still changes. On a change
-whose tier is not sensitive, a fix round after a record whose `Blocking:` line lists a must-fix runs the verifier alone,
-at any depth: it re-runs those must-fix findings against the head and hunts no new ones. On a sensitive change, in
-focused it
+one); its paths are those changed since that record's `reviewed=` commit that the change still changes. Above depth
+none, a fix round runs the verifier alone when neither the change nor that record is sensitive, the record's `Blocking:`
+line lists a must-fix, and every path of the fix round is one the record's reviewed range already changed: it re-runs
+those must-fix findings against the head and hunts no new ones. Otherwise, in focused it
 runs each lens a must-fix on the record's `Blocking:` line came from (by its id's first part, PREFIX, so a promoted
 dismissal `COR-RO-1` is correctness-reviewer's; a part that names no lens, correctness-reviewer), the lenses REVIEW.md
 names for its paths, correctness-reviewer when one of its paths is not routine (claims-auditor when all are and
@@ -248,8 +248,8 @@ def record_fields(c: dict) -> dict | None:
     return f
 
 
-def prior_round(c: dict | None, change: Change) -> tuple[str, list[dict], str] | None:
-    """(reviewed commit, its must-fix items, its depth) when `c` can start a fix round of `change`; else None.
+def prior_round(c: dict | None, change: Change) -> tuple[str, list[dict], str, str] | None:
+    """(reviewed commit, its must-fix items, its depth, its tier) when `c` can start a fix round of `change`; else None.
 
     A record below the change's tier (a routine one included) never starts one: it reviewed less than the change now
     needs.
@@ -274,7 +274,7 @@ def prior_round(c: dict | None, change: Change) -> tuple[str, list[dict], str] |
     if (run("git", "cat-file", "-e", f"{reviewed}^{{commit}}").returncode or reviewed == change.head
             or not is_ancestor(reviewed, change.head) or is_ancestor(reviewed, change.mb)):
         return None
-    return reviewed, items, f["depth"]
+    return reviewed, items, f["depth"], f["tier"]
 
 
 # The plan.
@@ -295,7 +295,7 @@ def owner_quote(quote: str | None, want: str | None) -> str | None:
     return quote
 
 
-def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: str | None,
+def make_plan(change: Change, prior: tuple[str, list[dict], str, str] | None, want: str | None,
               owner: str | None = None) -> dict:
     if want is not None and want not in DEPTHS:
         raise Refused(f"--depth is one of {', '.join(DEPTHS)} (got {want!r})")
@@ -320,14 +320,19 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
                if p in change.rated]
         if fix:
             paths, since, kind = fix, prior[0], "fix"
-    verifier_only = kind == "fix" and bool(prior[1]) and change.tier != "sensitive" and depth != "none"
+    # The verifier alone only re-checks a fix confined to what a non-sensitive round already reviewed.
+    verifier_only = (kind == "fix" and bool(prior[1]) and depth != "none"
+                     and "sensitive" not in (change.tier, prior[3])
+                     and set(paths) <= set(git("diff", "--name-only", "--no-renames",
+                                               git("merge-base", change.base, prior[0]), prior[0]).splitlines()))
     if depth == "none":
         lenses: set[str] = set()
         why.append("none: gates only")
     elif verifier_only:
         lenses = set()
-        why.append(f"a fix round on a {change.tier} change: the verifier alone re-runs each must-fix on the previous "
-                   "record's Blocking: line against the head, and hunts no new findings")
+        why.append(f"a fix round on a {change.tier} change, confined to paths the previous round reviewed: the verifier "
+                   "alone re-runs each must-fix on its record's Blocking: line against the head, and hunts no new "
+                   "findings")
     elif depth == "light":
         lenses = light
     elif kind == "first" or depth == "full":

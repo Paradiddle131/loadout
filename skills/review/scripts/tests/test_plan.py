@@ -984,3 +984,20 @@ def test_a_sensitive_fix_round_still_runs_its_lenses(w: World, tmp_path: Path) -
     assert code == 0 and (p["round"], lenses_of(p)) == ("fix", [COR]), (p, err)
     done = verdict(w, tmp_path, head, [VER], "sensitive")
     assert done.returncode == 2 and COR in done.stderr
+
+
+def test_a_fix_bringing_a_path_the_round_did_not_review_runs_a_lens(w: World, tmp_path: Path) -> None:
+    first_round(w, tmp_path, {"src/app.py": "x = 11\n"}, "standard", [COR, VER])
+    w.commit({"src/app.py": "x = 12\n", "src/new_module.py": "def f(): pass\n"})
+    code, p, err = plan(w)
+    assert code == 0 and (p["round"], lenses_of(p)) == ("fix", [COR]), (p, err)
+
+
+def test_a_fix_after_a_sensitive_record_runs_a_lens_though_the_change_left_the_sensitive_path(
+        w: World, tmp_path: Path) -> None:
+    first_round(w, tmp_path, {"cloud/hooks/x.sh": "x\n", "src/app.py": "a\n"}, "sensitive", SENSITIVE + [VER],
+                ids=("GRD-1",))
+    (w.repo / "cloud/hooks/x.sh").unlink()
+    w.commit({"src/app.py": "b\n"})
+    code, p, err = plan(w)
+    assert code == 0 and p["tier"] == "standard" and p["round"] == "fix" and lenses_of(p), (p, err)
