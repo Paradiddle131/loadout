@@ -12,7 +12,7 @@ Every rule here acts inside the repo being worked on; the one rule that writes t
 - Land every change by [`ways/review.md`](ways/review.md) (the `review` skill): a tier its changed paths set, fresh reviewers who verify by running things, and a gates record and, where the depth floor of its paths is above none, a review verdict on its head commit before it merges; the author never reviews its own change.
 - Hand work to a subagent by the `delegating` skill: a full brief, its own worktree, model and effort set explicitly, and its report checked, never trusted.
 - Start or resume a paid, quota-bound or long measured pass by the `experiment-preflight` skill.
-- Write down every problem you find but do not fix: a GitHub issue in the `issue` skill's shape, with the session's durable plan, analysis or visual as an artifact on it.
+- Write down every problem you find but do not fix: a GitHub issue in the `issue` skill's shape, with the session's durable plan, analysis or visual as an artifact on it; a review's nits are the exception, and stay on its PR's review record, and a parked item's must-fix findings stay in its packet.
 - Name work for what it does, never by a process id: no phase or milestone numbers, issue or PR numbers, or decision ids in anything checked in (code, comments, test names, documentation, file names); commit messages, PR titles and PR bodies cite issues and PRs freely ([`ways/finished.md § References`](ways/finished.md#references)).
 - Order work by dependency and value; never estimate its time or effort.
 - A repo says what it does and how to run it; the owner's purpose for it, their employer and what prompted it stay out of it.

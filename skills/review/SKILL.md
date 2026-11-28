@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 17.0.0
+  version: 17.1.0
 ---
 
 # Review
@@ -71,8 +71,8 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 ## 5. Fix, capped
 
 - Send each `must-fix` the verifier's `Blocking:` line lists, with its reproduction, to the worker that wrote the change (if you wrote it, you fix it).
-- On a sensitive change a fix round changes only what that `Blocking:` line lists; every nit goes to the PR's one nit issue (step 9).
-- On any other change a nit is applied only when cheap, and never blocks.
+- On a sensitive change a fix round changes only what that `Blocking:` line lists.
+- On every tier the verifier's nits stay on the PR's `🤖 Review` record, in the verifier's output it holds (which a very long output clips): a nit is applied only when cheap, never blocks, and never becomes an issue.
 - A fix to code covers the finding's class (every place the same defect occurs) with a test that goes red without it; a fix to a claim says less (narrow or delete the sentence) and adds no new completeness claim.
 - A finding the verifier marks `patched, not fixed` (another case of a settled must-fix's class) sends its item to its rethink below, not to another patch; `verdict.sh` prints a notice when a block holds that line exactly.
 - Then steps 2 to 4 on the new commits only (`<reviewed>..<new head>`), each brief carrying the settled list, built from the earlier `🤖 Review` records: each finding's ids, its rank as that record posted it (on a record with a `Blocking:` line, a must-fix is one that line lists; on an older one, one its `## Must-fix` section holds), and the record's link (templates.md).
@@ -114,11 +114,11 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 9. File and brief
 
-- File an issue (the `issue` skill) per unfixed finding: `pre-existing`, `unverified`; one per PR for its unapplied nits (on a sensitive change, every nit); a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
+- File an issue (the `issue` skill) per unfixed finding: `pre-existing`, `unverified`; every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
 - The owner's brief lists sensitive landings first, then rounds the owner's override set (with its quote), then unreviewed ones (a `debrief` over several runs follows its own `landings.md`); per item: tier, reviewers run, verdict link, issues filed, and each steering line, quoted with personal or secret values redacted.
 - A decision that weakens how a guardrail is enforced is never the session's: it is a conflict packet on its issue (`ways/guardrails.md`), labelled `needs-owner`.
 - Before the owner sees it, [`handoff-auditor`](../../agents/handoff-auditor.md) checks the handoff and its decisions against the PRs and issues; fix what it confirms.
-- Done when the auditor has returned and every unfixed finding has an issue the brief links.
+- Done when the auditor has returned and every finding this step files has an issue the brief links.
 
 ## Version
 
