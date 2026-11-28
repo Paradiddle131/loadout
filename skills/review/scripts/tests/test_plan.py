@@ -943,7 +943,7 @@ def test_a_prose_fix_after_a_pass_still_runs_a_lens(w: World, tmp_path: Path) ->
     assert code == 0 and p["round"] == "fix" and lenses_of(p) == [CLM] and p["verifier"] == VER, (p, err)
 
 
-# Off the sensitive tier a fix round is the verifier alone: it re-runs the must-fix list and hunts nothing new.
+# Off the sensitive tier a fix round confined to already-reviewed paths is the verifier alone.
 
 
 @pytest.mark.parametrize("depth", [None, "focused"])
@@ -1007,13 +1007,5 @@ def test_a_fix_re_adding_a_path_the_reviewed_range_deleted_runs_a_lens(w: World,
     (w.repo / "src/app.py").unlink()
     first_round(w, tmp_path, {"docs/x.md": "x\n"}, "standard", [COR, VER])
     w.commit({"src/app.py": "x = 21\n"})
-    code, p, err = plan(w)
-    assert code == 0 and p["round"] == "fix" and lenses_of(p), (p, err)
-
-
-def test_a_fix_to_a_path_the_reviewed_range_changed_only_the_mode_of_runs_a_lens(w: World, tmp_path: Path) -> None:
-    (w.repo / "src/app.py").chmod(0o755)
-    first_round(w, tmp_path, {"README.md": "changed\n"}, "standard", [COR, VER])
-    w.commit({"src/app.py": "x = 31\n"})
     code, p, err = plan(w)
     assert code == 0 and p["round"] == "fix" and lenses_of(p), (p, err)

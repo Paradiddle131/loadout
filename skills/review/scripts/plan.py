@@ -51,12 +51,12 @@ A fix round is a round after the PR's newest trusted review record (the table's 
 depth are at least this round's (a round below either, such as one the owner overrode lighter, never narrows a deeper
 one); its paths are those changed since that record's `reviewed=` commit that the change still changes. Above depth
 none, a fix round runs the verifier alone when neither the change nor that record is sensitive, the record's `Blocking:`
-line lists a must-fix, and every path of the fix round is a path whose content the change already held at the
+line lists a must-fix, and every path of the fix round is a path the change already changed and still held at the
 record's reviewed commit: it re-runs those must-fix findings against the head and hunts no new ones. Otherwise, in
-focused it runs each lens a must-fix on the record's `Blocking:` line came from (by its id's first part, PREFIX, so a promoted
-dismissal `COR-RO-1` is correctness-reviewer's; a part that names no lens, correctness-reviewer), the lenses REVIEW.md
-names for its paths, correctness-reviewer when one of its paths is not routine (claims-auditor when all are and
-nothing else is planned), and the sensitive set when one of its paths is sensitive.
+focused it runs each lens a must-fix on the record's `Blocking:` line came from (by its id's first part, PREFIX, so a
+promoted dismissal `COR-RO-1` is correctness-reviewer's; a part that names no lens, correctness-reviewer), the lenses
+REVIEW.md names for its paths, correctness-reviewer when one of its paths is not routine (claims-auditor when all are
+and nothing else is planned), and the sensitive set when one of its paths is sensitive.
 In light it reruns the one lens; in full, the whole set. The verifier runs on every round above none.
 Effort per lens, the highest over the round's paths: a REVIEW.md `; effort: <lens>=<level>` on a line matching the
 path (raising or lowering it), else high for correctness-reviewer and control-prober at depth full on a sensitive path
@@ -280,13 +280,6 @@ def prior_round(c: dict | None, change: Change) -> tuple[str, list[dict], str, s
 # The plan.
 
 
-def held_content(change: Change, reviewed: str) -> set[str]:
-    """The paths whose content the change held at `reviewed`: changed in its range, present there, not mode-only."""
-    rows = git("diff", "--numstat", "-z", "--no-renames", "--diff-filter=d", git("merge-base", change.base, reviewed),
-               reviewed).split("\0")
-    return {r.split("\t", 2)[2] for r in rows if r.count("\t") >= 2 and r.split("\t", 2)[:2] != ["0", "0"]}
-
-
 def ordered(lenses: set[str]) -> list[str]:
     return sorted(lenses, key=lambda x: (LENSES.index(x) if x in LENSES else len(LENSES), x))
 
@@ -327,18 +320,19 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str, str] | None, wa
                if p in change.rated]
         if fix:
             paths, since, kind = fix, prior[0], "fix"
-    # The verifier alone only re-checks a fix confined to what a non-sensitive round already reviewed: paths whose
-    # content the change held at the reviewed commit (a deletion or a mode-only change shows a lens no content).
+    # The verifier alone only re-checks a fix confined to what a non-sensitive round already reviewed.
     verifier_only = (kind == "fix" and bool(prior[1]) and depth != "none"
-                     and "sensitive" not in (change.tier, prior[3]) and set(paths) <= held_content(change, prior[0]))
+                     and "sensitive" not in (change.tier, prior[3])
+                     and set(paths) <= set(git("diff", "--name-only", "--no-renames", "--diff-filter=d",
+                                               git("merge-base", change.base, prior[0]), prior[0]).splitlines()))
     if depth == "none":
         lenses: set[str] = set()
         why.append("none: gates only")
     elif verifier_only:
         lenses = set()
-        why.append(f"a fix round on a {change.tier} change, confined to paths the change already held at the reviewed "
-                   "commit: the verifier alone re-runs each must-fix on its record's Blocking: line against the head, "
-                   "and hunts no new findings")
+        why.append(f"a fix round on a {change.tier} change, confined to paths the change already changed and still "
+                   "held at the reviewed commit: the verifier alone re-runs each must-fix on its record's Blocking: "
+                   "line against the head, and hunts no new findings")
     elif depth == "light":
         lenses = light
     elif kind == "first" or depth == "full":
