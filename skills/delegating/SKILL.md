@@ -73,6 +73,6 @@ Set both on every delegation and in every agent definition (`model` and `effort`
 
 ## Before the handoff
 
-- Every finding left unfixed and every problem a worker reported is an issue, filed with the `issue` skill, except a review's nits, which stay on the PR's `🤖 Review` record.
+- Every finding left unfixed and every problem a worker reported is an issue, filed with the `issue` skill, except a review's nits, which stay on the PR's `🤖 Review` record, and a parked item's must-fix findings, which stay in its packet.
 - The handoff says which item got which review, and which checks the lead re-ran on the merged result.
 - The `handoff-auditor` agent checks the handoff before it goes out.

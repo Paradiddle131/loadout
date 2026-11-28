@@ -1009,3 +1009,11 @@ def test_a_fix_re_adding_a_path_the_reviewed_range_deleted_runs_a_lens(w: World,
     w.commit({"src/app.py": "x = 21\n"})
     code, p, err = plan(w)
     assert code == 0 and p["round"] == "fix" and lenses_of(p), (p, err)
+
+
+def test_a_fix_to_a_path_the_reviewed_range_changed_only_the_mode_of_runs_a_lens(w: World, tmp_path: Path) -> None:
+    (w.repo / "src/app.py").chmod(0o755)
+    first_round(w, tmp_path, {"README.md": "changed\n"}, "standard", [COR, VER])
+    w.commit({"src/app.py": "x = 31\n"})
+    code, p, err = plan(w)
+    assert code == 0 and p["round"] == "fix" and lenses_of(p), (p, err)

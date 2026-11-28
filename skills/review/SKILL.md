@@ -77,7 +77,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 - A finding the verifier marks `patched, not fixed` (another case of a settled must-fix's class) sends its item to its rethink below, not to another patch; `verdict.sh` prints a notice when a block holds that line exactly.
 - Then steps 2 to 4 on the new commits only (`<reviewed>..<new head>`), each brief carrying the settled list, built from the earlier `🤖 Review` records: each finding's ids, its rank as that record posted it (on a record with a `Blocking:` line, a must-fix is one that line lists; on an older one, one its `## Must-fix` section holds), and the record's link (templates.md).
   The round is what `plan.py` prints, from the PR's newest trusted `🤖 Review` record, when that record's tier and depth are at least this round's (else the whole change is reviewed again).
-- Above depth none, a fix round is `finding-verifier` alone, with no lens, when neither the change nor that record is `sensitive`, the record's `Blocking:` line lists a must-fix, and every path the fix round changes is one the record's reviewed range already changed (a rewrite of an already-reviewed file included); a path new to the change plans the lenses below.
+- Above depth none, a fix round is `finding-verifier` alone, with no lens, when neither the change nor that record is `sensitive`, the record's `Blocking:` line lists a must-fix, and every path the fix round changes is a path whose content the change already held at the record's reviewed commit (a rewrite of an already-reviewed file included); a path new to the change plans the lenses below.
   It re-runs the reproduction of each must-fix on that line against the new head, checks the fix did not simply delete or weaken the test or check that showed it, hunts no new findings in the fix commits, and passes when none reproduces.
   One that still reproduces goes back to the author, and the verifier-only round repeats.
   A rethink's round is never verifier-only: it runs the change's lenses, which the lead names in `--reviewers`.
@@ -123,7 +123,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 - The owner's brief lists sensitive landings first, then rounds the owner's override set (with its quote), then unreviewed ones (a `debrief` over several runs follows its own `landings.md`); per item: tier, reviewers run, verdict link, issues filed, and each steering line, quoted with personal or secret values redacted.
 - A decision that weakens how a guardrail is enforced is never the session's: it is a conflict packet on its issue (`ways/guardrails.md`), labelled `needs-owner`.
 - Before the owner sees it, [`handoff-auditor`](../../agents/handoff-auditor.md) checks the handoff and its decisions against the PRs and issues; fix what it confirms.
-- Done when the auditor has returned and every unfixed finding but a nit has an issue the brief links.
+- Done when the auditor has returned and every finding this step files has an issue the brief links.
 
 ## Version
 
