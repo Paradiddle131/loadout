@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 18.0.0
+  version: 17.1.0
 ---
 
 # Review
@@ -76,13 +76,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 - A fix to code covers the finding's class (every place the same defect occurs) with a test that goes red without it; a fix to a claim says less (narrow or delete the sentence) and adds no new completeness claim.
 - A finding the verifier marks `patched, not fixed` (another case of a settled must-fix's class) sends its item to its rethink below, not to another patch; `verdict.sh` prints a notice when a block holds that line exactly.
 - Then steps 2 to 4 on the new commits only (`<reviewed>..<new head>`), each brief carrying the settled list, built from the earlier `🤖 Review` records: each finding's ids, its rank as that record posted it (on a record with a `Blocking:` line, a must-fix is one that line lists; on an older one, one its `## Must-fix` section holds), and the record's link (templates.md).
-  The round is what `plan.py` prints, from the PR's newest trusted `🤖 Review` record, when that record's tier and depth are at least this round's (else the whole change is reviewed again).
-- Above depth none, a fix round is `finding-verifier` alone, with no lens, when neither the change nor that record is `sensitive`, the record's `Blocking:` line lists a must-fix, and every path the fix round changes is a path the change already changed and still held at the record's reviewed commit (a rewrite of an already-reviewed file included); a path new to the change plans the lenses below.
-  Limits: a path whose only reviewed change was its mode, and a fix that only changes a mode, count as already reviewed; paths are compared as git prints them.
-  It re-runs the reproduction of each must-fix on that line against the new head, checks the fix did not simply delete or weaken the test or check that showed it, hunts no new findings in the fix commits, and passes when none reproduces.
-  One that still reproduces goes back to the author, and the verifier-only round repeats.
-  A rethink's round is never verifier-only: it runs the change's lenses, which the lead names in `--reviewers`.
-- Otherwise the lenses are:
+  The lenses are what `plan.py` prints, from the PR's newest trusted `🤖 Review` record, when that record's tier and depth are at least this round's (else the whole change is reviewed again):
   - in `focused`, each lens a must-fix on its `Blocking:` line came from (`correctness-reviewer` for an id that names no lens), the lenses `REVIEW.md` names for the fix's paths, `correctness-reviewer` when a fix path is not routine, and the sensitive set when a fix path is sensitive;
   - in `full`, the whole set; in `light`, its one lens;
   - the verifier on every round.
