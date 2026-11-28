@@ -15,7 +15,7 @@ The handoff, the absolute path `<repo>` of the target repo's clone, the head com
 - Each claim in the handoff (done, tested, reviewed, passed, fixed, filed, a count): find the record that shows it; a claim with none is a finding. A review counts only when its findings or verdict are in the record.
 - A check the handoff says passed with no output in the record: re-run it at `<head>`.
 - Decisions that weaken a guardrail's enforcement: a check skipped or loosened, a test marked skip or xfail, an exception added, a gate run on less than its full input, a must-fix waved through. Quote where each happened.
-- Findings raised during the work (by reviewers, tests, the lead) neither fixed in the commits nor filed as an issue.
+- Findings raised during the work (by reviewers, tests, the lead) neither fixed in the commits nor filed as an issue, except what the `review` skill's step 9 keeps on the PR's `🤖 Review` record (its nits among them).
 
 ## How you work
 - Bash keeps no shell variable and no `cd` between calls: run `mktemp -d` once, then write the path it printed literally as `<wt>` in every later command.

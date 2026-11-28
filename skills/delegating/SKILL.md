@@ -63,7 +63,7 @@ Set both on every delegation and in every agent definition (`model` and `effort`
 - The lead resolves mechanical conflicts in the shared files it owns; a conflict inside a worker's code goes back to that worker.
 - A fix round goes back to the same worker, resumed or messaged (it keeps its context), with the verified findings verbatim; when it cannot be resumed, a fresh worker gets the original brief plus those findings.
 - The fix round's brief restates the `review` skill's fix rule: a code fix covers the finding's class with a test that goes red without it, and a claim's fix says less, adding no new completeness claim.
-- On a sensitive change the brief also says the round changes only what the verifier's `Blocking:` line lists, every nit going to the PR's one nit issue; on any other change, a nit only when cheap.
+- On a sensitive change the brief also says the round changes only what the verifier's `Blocking:` line lists; on every tier a nit only when cheap, and nits stay on the PR's `🤖 Review` record, never in an issue.
 - After three review-and-fix cycles on one item, stop: rethink the approach from a fresh brief, or park it for the owner (the `needs-owner` label, the findings as its last comment, as the `autopilot` skill does) and take the next item.
 
 ## Review
@@ -73,6 +73,6 @@ Set both on every delegation and in every agent definition (`model` and `effort`
 
 ## Before the handoff
 
-- Every finding left unfixed and every problem a worker reported is an issue, filed with the `issue` skill.
+- Every finding left unfixed and every problem a worker reported is an issue, filed with the `issue` skill, except what the `review` skill's step 9 keeps on the PR's `🤖 Review` record (its nits among them).
 - The handoff says which item got which review, and which checks the lead re-ran on the merged result.
 - The `handoff-auditor` agent checks the handoff before it goes out.

@@ -49,12 +49,15 @@ guardrail-reviewer and the lenses REVIEW.md names for the changed paths):
   full     the tier's set at once.
 A fix round is a round after the PR's newest trusted review record (the table's "Previous round") whose tier and
 depth are at least this round's (a round below either, such as one the owner overrode lighter, never narrows a deeper
-one); its paths are those changed since that record's `reviewed=` commit that the change still changes. In focused it
+one); its paths are those changed since that record's `reviewed=` commit that the change still changes. On a change
+whose tier is not sensitive, a fix round after a record whose `Blocking:` line lists a must-fix runs the verifier alone,
+at any depth: it re-runs those must-fix findings against the head and hunts no new ones. On a sensitive change, in
+focused it
 runs each lens a must-fix on the record's `Blocking:` line came from (by its id's first part, PREFIX, so a promoted
 dismissal `COR-RO-1` is correctness-reviewer's; a part that names no lens, correctness-reviewer), the lenses REVIEW.md
 names for its paths, correctness-reviewer when one of its paths is not routine (claims-auditor when all are and
 nothing else is planned), and the sensitive set when one of its paths is sensitive.
-In light it reruns the one lens; in full, the whole set. The verifier runs on every round with a lens.
+In light it reruns the one lens; in full, the whole set. The verifier runs on every round above none.
 Effort per lens, the highest over the round's paths: a REVIEW.md `; effort: <lens>=<level>` on a line matching the
 path (raising or lowering it), else high for correctness-reviewer and control-prober at depth full on a sensitive path
 that is not prose (*.md, *.txt, licence files), else medium. The verifier is medium unless a line sets it. A lens may
@@ -317,9 +320,14 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
                if p in change.rated]
         if fix:
             paths, since, kind = fix, prior[0], "fix"
+    verifier_only = kind == "fix" and bool(prior[1]) and change.tier != "sensitive" and depth != "none"
     if depth == "none":
         lenses: set[str] = set()
         why.append("none: gates only")
+    elif verifier_only:
+        lenses = set()
+        why.append(f"a fix round on a {change.tier} change: the verifier alone re-runs each must-fix on the previous "
+                   "record's Blocking: line against the head, and hunts no new findings")
     elif depth == "light":
         lenses = light
     elif kind == "first" or depth == "full":
@@ -340,12 +348,13 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
     first = [COR] if depth == "focused" and COR in run_ and len(run_) > 1 else []
     then = [x for x in run_ if x not in first]
     effort = {x: change.effort(x, paths, depth) for x in run_}
-    if run_:
+    verifies = bool(run_) or verifier_only
+    if verifies:
         set_by = [e[VERIFIER] for p in paths for e in change.rated[p]["efforts"] if VERIFIER in e]
         effort[VERIFIER] = max(set_by, key=ERANK.get) if set_by else "medium"
     return {"head": change.head, "tier": change.tier, "floor": change.floor, "depth": depth, "round": kind,
-            "since": since, "first": first, "then": then, "verifier": VERIFIER if run_ else "", "effort": effort,
-            "planned": run_ + ([VERIFIER] if run_ else []), "override": depth if owner is not None else None,
+            "since": since, "first": first, "then": then, "verifier": VERIFIER if verifies else "", "effort": effort,
+            "planned": run_ + ([VERIFIER] if verifies else []), "override": depth if owner is not None else None,
             "why": why}
 
 

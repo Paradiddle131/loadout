@@ -941,3 +941,46 @@ def test_a_prose_fix_after_a_pass_still_runs_a_lens(w: World, tmp_path: Path) ->
     w.commit({"docs/a.md": "x\n"})
     code, p, err = plan(w)
     assert code == 0 and p["round"] == "fix" and lenses_of(p) == [CLM] and p["verifier"] == VER, (p, err)
+
+
+# Off the sensitive tier a fix round is the verifier alone: it re-runs the must-fix list and hunts nothing new.
+
+
+@pytest.mark.parametrize("depth", [None, "focused"])
+def test_a_standard_fix_round_is_the_verifier_alone_until_none_reproduces(w: World, tmp_path: Path,
+                                                                          depth: str | None) -> None:
+    sha = w.commit({"src/app.py": "x = 11\n"})
+    assert verdict(w, tmp_path, sha, [COR, VER], "standard", "FAIL", depth=depth).returncode == 0
+    head = w.commit({"src/app.py": "x = 12\n"})
+    code, p, err = plan(w, *(["--depth", depth] if depth else []))
+    assert code == 0, err
+    assert (p["round"], lenses_of(p), p["verifier"]) == ("fix", [], VER), p
+    done = verdict(w, tmp_path, head, [VER], "standard", "FAIL", depth=depth)  # still reproduces: fix again
+    assert done.returncode == 0, done.stderr
+    f = dict(x for x in round_fields(w.comments()[-1]["body"]) if x[0] != "lens")
+    assert (f["planned"], f["depth"]) == (VER, depth or "light")
+    head = w.commit({"src/app.py": "x = 13\n"})
+    code, p, err = plan(w, *(["--depth", depth] if depth else []))
+    assert code == 0 and (lenses_of(p), p["verifier"]) == ([], VER), (p, err)
+    assert verdict(w, tmp_path, head, [COR], "standard", depth=depth).returncode == 2  # never without the verifier
+    done = verdict(w, tmp_path, head, [VER], "standard", depth=depth)
+    assert done.returncode == 0, done.stderr
+    assert w.comments()[-1]["body"].split("\n")[1].endswith(f"reviewed={head} depth={depth or 'light'} -->")
+
+
+def test_new_commits_after_a_standard_pass_still_run_a_lens(w: World, tmp_path: Path) -> None:
+    sha = w.commit({"src/app.py": "x = 11\n"})
+    assert verdict(w, tmp_path, sha, [COR, VER], "standard").returncode == 0
+    head = w.commit({"src/app.py": "x = 12\n"})
+    code, p, err = plan(w)
+    assert code == 0 and (p["round"], lenses_of(p)) == ("fix", [COR]), (p, err)
+    assert verdict(w, tmp_path, head, [VER], "standard").returncode == 2
+
+
+def test_a_sensitive_fix_round_still_runs_its_lenses(w: World, tmp_path: Path) -> None:
+    first_round(w, tmp_path, {"cloud/hooks/x.sh": "x\n"}, "sensitive", SENSITIVE + [VER])
+    head = w.commit({"src/app.py": "x = 12\n"})
+    code, p, err = plan(w)
+    assert code == 0 and (p["round"], lenses_of(p)) == ("fix", [COR]), (p, err)
+    done = verdict(w, tmp_path, head, [VER], "sensitive")
+    assert done.returncode == 2 and COR in done.stderr
