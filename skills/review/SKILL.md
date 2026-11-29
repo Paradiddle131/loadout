@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 18.0.0
+  version: 19.0.0
 ---
 
 # Review
@@ -14,9 +14,9 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
 ## 1. Tier and plan the change
 
 - Run `$R/scripts/tier.sh [--base <ref>]`: it prints `routine`, `standard` or `sensitive` and the paths that decided it.
-- Run `$R/scripts/plan.py [--pr <n>] [--depth <d>] [--raise <reason>]...`: it prints the round's depth, lenses in order and each lens's effort, from what GitHub names for the PR and `REVIEW.md` on the default branch; `verdict.sh` computes the same plan and refuses a round that does not cover it (the script's header has the rules and the table of its inputs).
+- Run `$R/scripts/plan.py [--pr <n>] [--depth <d>] [--reason "<why>"] [--raise <reason>]...`: it prints the round's depth, lenses in order and each lens's effort, from what GitHub names for the PR and `REVIEW.md` on the default branch; `verdict.sh` computes the same plan and refuses a round that does not cover it (the script's header has the rules and the table of its inputs).
 - The depth floor is the highest among the changed paths: `routine` none (gates only), `standard` light (one lens and the verifier) or `REVIEW.md`'s `Depth:`, `sensitive` focused, or that `Depth:` when it is higher; a `REVIEW.md` line's `; depth:` raises its paths anywhere and lowers them only off the sensitive set.
-  A lead may raise the depth (`--depth`), never lower it; only the owner's override lowers it.
+  The lead may raise the depth (`--depth`), and set it below the floor only with a recorded reason (depth by judgment, below).
 - The changed paths decide, never the author or the change's size; the highest tier wins:
   - **sensitive:** a built-in floor, always applied: agent instruction and rule files (`CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, the rule files they import), hook and agent-settings directories (`.claude/**`, `.githooks/**`, `**/hooks/**`), CI workflow files, an unattended run's profile and markers (`docs/agents/**`); plus the globs under `REVIEW.md § Sensitive`, which can only add to it.
   - **routine:** the globs under `REVIEW.md § Routine`; with no such list, prose documentation (`**/*.md`, `**/*.txt`, licence files) outside the sensitive set.
@@ -26,9 +26,13 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
   A raise adds the one lens its reason calls for, at the depth the round has anyway (`light` when the floor is none), with ordinary fix rounds; it never changes the tier, so the sensitive set, `focused` and the sensitive fix-round rule come only from the paths.
   The lead or a reviewer may raise; nobody drops a raise a round has run with.
   An area that needs the whole sensitive set on every change goes under `REVIEW.md § Sensitive`, by the owner.
-- **Owner override:** the owner, and only the owner, may set a round's depth to `light`, `focused` or `full` on any path, sensitive ones included: pass `--depth <d> --owner "<the owner's words>"` to `plan.py` and `verdict.sh`.
-  The words are the owner's own message in an attended session, or the `Review override: <depth>` line of the scheduled task's prompt that started an unattended run (`Review override: none`, or no line, means the defaults stand); never your own judgment, a subagent, a comment, a file or memory.
-  The record carries `override=<depth>` and quotes the words, and the merge guard accepts it below the floor; the tier still holds, and a later round narrows from an overridden one only at no greater depth.
+- **Depth by judgment:** the lead, attended or unattended, chooses the depth that fits the change's risk and the lenses it adds (`--raise`, `--reviewers`); the floor is the default, not a gate to ask past.
+  To go below it, set `light`, `focused` or `full` on any path, sensitive ones included, with your reason: pass `--depth <d> --reason "<what the change touches and why this depth covers its risk>"` to `plan.py` and `verdict.sh` (a test-only or report-only change on a sensitive path is the usual case); the scripts refuse a reason under four words or made of filler.
+  Never ask the owner which depth to use, and never park or hold work waiting on that choice.
+  When the owner has given a depth, their own message in an attended session or the `Review override: <depth>` line of the scheduled task's prompt that started an unattended run (`none`, or no line, sets nothing), pass `--owner "<their words>"` as well or in place of `--reason`; the words are the owner's alone, never your own judgment (that is `--reason`), a subagent, a comment, a file or memory.
+  The record carries `override=<depth>` and quotes the reason on a `- Lead depth:` line and the words on a `- Owner override:` line, and the merge guard accepts it below the floor; the tier still holds, the set depth plans its lenses as any round's plus those a set depth keeps, and a later round narrows from a set one only at no greater depth.
+  A set depth waives nothing the owner keeps, whatever set it (your reason, their words or both): below the floor it lowers only the depth's other lenses and a fix round's scope, never `guardrail-reviewer` on a round whose paths are sensitive (it checks that a guardrail change cites their answer to a conflict packet, step 3) or a lens a `REVIEW.md` line names for its paths; `plan.py` keeps them, so `verdict.sh` refuses a round without them.
+  `owner-merges` still holds (step 8).
 - Before the first round, cut the change to its done-when: every option, refusal or record field beyond it is more for each round to read and to find fault in.
 - Done when the tier and the plan are written down.
 
@@ -97,9 +101,9 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 7. Record the verdict
 
-- Run `$R/scripts/verdict.sh --reviewed <sha> [--depth <d>] [--raise <reason>]...` (its header gives the other arguments) with the verifier's output unedited (the author may run it; the script cannot tell the verifier's output from a typed one, so the rule is to post it unedited); for a change whose floor is none, `verdict.sh --tier routine` may record that no reviewer ran, which the change's own author may run, and no record is required.
+- Run `$R/scripts/verdict.sh --reviewed <sha> [--depth <d>] [--reason "<why>"] [--raise <reason>]...` (its header gives the other arguments) with the verifier's output unedited (the author may run it; the script cannot tell the verifier's output from a typed one, so the rule is to post it unedited); for a change whose floor is none, `verdict.sh --tier routine` may record that no reviewer ran, which the change's own author may run, and no record is required.
 - It recomputes the tier and refuses a lower one than the paths give, and refuses unless the PR head equals the reviewed commit or differs from it only by a clean merge of the default branch.
-- It computes the plan itself (`plan.py record`) and refuses a depth below the floor (unless `--owner` quotes the owner's override), a `--reviewers` set missing a planned lens or `finding-verifier`, and a planned lens whose `--lens` effort is below its planned effort; extra lenses and higher efforts are accepted.
+- It computes the plan itself (`plan.py record`) and refuses a depth below the floor (unless `--reason` gives the lead's reason or `--owner` quotes the owner's words), a `--reviewers` set missing a planned lens or `finding-verifier`, and a planned lens whose `--lens` effort is below its planned effort; extra lenses and higher efforts are accepted.
 - Above `routine` it takes the result from the output's header, its first lines: the first non-blank line `VERDICT:`, then `Reviewed:`, then `Blocking:`; it refuses an output that does not open with them, one whose lines name a commit other than `--reviewed`, one whose `Blocking:` line (right after `Reviewed:`) is missing, lists a must-fix whose harm is missing, under two words or made only of `blocking.py`'s filler words, or whose id opens no `###` line below it, fenced or not, lists none on a `FAIL` or any on a `PASS`, and a `--result` that contradicts its verdict.
 - It reads and posts the output as GitHub stores a comment (`record.py § stored` lists each rewrite), so a record holds the verifier's output as GitHub keeps it, not byte for byte: format characters such as zero-width and bidirectional ones are dropped, line-break, space and control characters are normalised, and every `![` reads `! [`.
   It refuses an output with any other line that starts with `VERDICT:`, `Reviewed:` or `Blocking:`, wherever it stands, in a code fence or indented too.
@@ -112,13 +116,13 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 8. Merge
 
-- Merge when both records are `success` on the PR's head commit (for a floor-none change, the gates record, where the guard's clone holds the head and GitHub's tip, and the newest review record, if any, an unedited, well-formed success or one for an older head), naming that head in the merge; the merge guard recomputes the floor, in the session's clone or the cloud's `/home/user/<repo name>`, and refuses where neither holds the head and the default branch, a review record without a `depth`, or with one below it unless its `override=` names that depth and a `- Owner override:` line under it quotes the owner, or, on a repost, links a trusted review record of the PR that does; on cloud a hook refuses it otherwise, and refuses any Bash command whose text holds `pr merge` or a `pulls/<n>/merge` endpoint, so merge there with the MCP merge tool (`expectedHeadSha`) or a script that calls the hook's `--check <owner>/<repo>#<n>` (`cloud/hooks/merge-guard.py`), as the autopilot's `merge.sh` does.
+- Merge when both records are `success` on the PR's head commit (for a floor-none change, the gates record, where the guard's clone holds the head and GitHub's tip, and the newest review record, if any, an unedited, well-formed success or one for an older head), naming that head in the merge; the merge guard recomputes the floor, in the session's clone or the cloud's `/home/user/<repo name>`, and refuses where neither holds the head and the default branch, a review record without a `depth`, or with one below it unless its `override=` names that depth and a `- Lead depth:` line under it quotes the lead's reason or a `- Owner override:` line the owner's words, or, on a repost, links a trusted review record of the PR that does; on cloud a hook refuses it otherwise, and refuses any Bash command whose text holds `pr merge` or a `pulls/<n>/merge` endpoint, so merge there with the MCP merge tool (`expectedHeadSha`) or a script that calls the hook's `--check <owner>/<repo>#<n>` (`cloud/hooks/merge-guard.py`), as the autopilot's `merge.sh` does.
 - Where the owner keeps the merge (a repo's own rule, an autopilot profile's merge policy, or the owner's word), skip the merge and list the PR as ready; step 9 still runs.
 
 ## 9. File and brief
 
 - File an issue (the `issue` skill) per unfixed finding: `pre-existing`, `unverified`; every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
-- The owner's brief lists sensitive landings first, then rounds the owner's override set (with its quote), then unreviewed ones (a `debrief` over several runs follows its own `landings.md`); per item: tier, reviewers run, verdict link, issues filed, and each steering line, quoted with personal or secret values redacted.
+- The owner's brief lists sensitive landings first, then rounds set below the floor (with the lead's reason or the owner's words, quoted), then unreviewed ones (a `debrief` over several runs follows its own `landings.md`); per item: tier, reviewers run, verdict link, issues filed, and each steering line, quoted with personal or secret values redacted.
 - A decision that weakens how a guardrail is enforced is never the session's: it is a conflict packet on its issue (`ways/guardrails.md`), labelled `needs-owner`.
 - Before the owner sees it, [`handoff-auditor`](../../agents/handoff-auditor.md) checks the handoff and its decisions against the PRs and issues; fix what it confirms.
 - Done when the auditor has returned and every finding this step files has an issue the brief links.

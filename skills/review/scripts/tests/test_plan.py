@@ -753,15 +753,15 @@ OWNER = "Review override: light"
 
 def owner_round(w: World, tmp: Path, sha: str, depth: str = "light", result: str = "FAIL",
                 reviewers: list[str] | None = None) -> subprocess.CompletedProcess[str]:
-    return verdict(w, tmp, sha, reviewers or [COR, VER], "sensitive", result, depth=depth,
-                   effort={COR: "medium", VER: "medium"}, extra=("--owner", OWNER))
+    return verdict(w, tmp, sha, reviewers or [COR, GRD, VER], "sensitive", result, depth=depth,
+                   effort={COR: "medium", GRD: "medium", VER: "medium"}, extra=("--owner", OWNER))
 
 
 def test_an_owner_override_sets_a_sensitive_round_light_and_the_record_says_so(w: World, tmp_path: Path) -> None:
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     code, p, err = plan(w, "--depth", "light", "--owner", OWNER)
     assert code == 0, err
-    assert (p["floor"], p["depth"], lenses_of(p), p["override"]) == ("focused", "light", [COR], "light")
+    assert (p["floor"], p["depth"], lenses_of(p), p["override"]) == ("focused", "light", [COR, GRD], "light")
     done = owner_round(w, tmp_path, head, result="PASS")
     assert done.returncode == 0, done.stderr
     body = w.comments()[-1]["body"]
@@ -826,7 +826,7 @@ def test_a_repost_carries_the_override_and_takes_no_owner_words(w: World, tmp_pa
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     assert owner_round(w, tmp_path, head, result="PASS").returncode == 0
     merge_main(w)
-    args = ("12", "--tier", "sensitive", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+    args = ("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
             "--file", review_file(tmp_path, head), "--repost")
     done = w.verdict(*args, "--owner", OWNER, cost=False)
     assert done.returncode == 2 and "--owner" in done.stderr
@@ -845,7 +845,7 @@ def test_a_repost_of_a_light_round_with_no_override_stays_refused_below_the_floo
     cs[-1]["body"] = cs[-1]["body"].replace(" override=light -->", " -->", 1)
     (w.fx / "comments.json").write_text(json.dumps(cs))
     merge_main(w)
-    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
                      "--file", review_file(tmp_path, head), "--repost", cost=False)
     assert done.returncode == 2 and "below the floor" in done.stderr, done.stderr
 
@@ -857,7 +857,7 @@ def test_a_repost_of_a_record_whose_override_is_not_its_depth_is_refused(w: Worl
     cs[-1]["body"] = cs[-1]["body"].replace(" override=light -->", " override=focused -->", 1)
     (w.fx / "comments.json").write_text(json.dumps(cs))
     merge_main(w)
-    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
                      "--file", review_file(tmp_path, head), "--repost", cost=False)
     assert done.returncode == 2 and "names another depth" in done.stderr, done.stderr
 
@@ -869,6 +869,178 @@ def test_record_py_refuses_an_override_that_is_not_the_record_s_depth(override: 
                            "🤖 Review: pass (sensitive tier)", *(["--depth", depth] if depth else []),
                            "--override", override], capture_output=True, text=True)
     assert done.returncode == 1 and "--override" in done.stderr, done.stderr
+
+
+# Depth by judgment: --reason gives the lead's own reason for a depth it sets, below the floor too, on any path.
+
+REASON = "test-only change: adds two plan cases and touches no script, hook or rule"
+GUARD = SCRIPTS.parents[2] / "cloud" / "hooks" / "merge-guard.py"
+
+
+def lead_round(w: World, tmp: Path, sha: str, depth: str = "light", result: str = "PASS",
+               extra: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
+    return verdict(w, tmp, sha, [COR, GRD, VER], "sensitive", result, depth=depth,
+                   effort={COR: "medium", GRD: "medium", VER: "medium"}, extra=("--reason", REASON, *extra))
+
+
+def guard_problem(w: World, head: str) -> str:
+    """What the merge guard's record check says of the PR's newest review record ('' when it counts)."""
+    rp = __import__("runpy").run_path(str(GUARD))["record_problem"]
+    cs = w.comments()
+    return rp("review", cs[-1], head, cs)[0]
+
+
+def test_a_lead_reason_sets_a_sensitive_round_light_and_the_record_quotes_it(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0, err
+    assert (p["floor"], p["depth"], lenses_of(p), p["override"], p["reason"]) == ("focused", "light", [COR, GRD],
+                                                                                  "light", REASON)
+    done = lead_round(w, tmp_path, head)
+    assert done.returncode == 0, done.stderr
+    lines = w.comments()[-1]["body"].split("\n")
+    assert lines[1] == f"{REVIEW} sha={head} state=success tier=sensitive reviewed={head} depth=light override=light -->"
+    assert f'- Lead depth: depth light, by the lead\'s reason: "{REASON}"' in lines
+    assert not [ln for ln in lines if ln.startswith("- Owner override:")]
+    assert guard_problem(w, head) == ""
+
+
+@pytest.mark.parametrize("path", ["CLAUDE.md", "RULES.md", ".githooks/pre-commit", "cloud/hooks/x.sh"])
+def test_a_lead_set_light_round_on_a_sensitive_path_keeps_guardrail_reviewer(w: World, tmp_path: Path,
+                                                                             path: str) -> None:
+    head = w.commit({path: "## Guardrails\n- **x:** a changed line\n"})
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0 and (p["depth"], lenses_of(p)) == ("light", [COR, GRD]), (p, err)
+    assert p["planned"] == [COR, GRD, VER]
+    done = verdict(w, tmp_path, head, [COR, VER], "sensitive", depth="light", effort={COR: "medium", VER: "medium"},
+                   extra=("--reason", REASON))
+    assert done.returncode == 2 and GRD in done.stderr and w.writes() == []
+
+
+def test_a_lead_set_light_round_keeps_the_lenses_review_md_names_for_its_paths(w: World, tmp_path: Path) -> None:
+    base_has(w, {"REVIEW.md": "## Sensitive\n- `src/guard.py` — the guard; lenses: control-prober, leak-hunter\n"})
+    head = w.commit({"src/guard.py": "x = 2\n"})
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0 and (p["depth"], sorted(lenses_of(p))) == ("light", sorted([COR, GRD, CTL, LEAK])), (p, err)
+    done = verdict(w, tmp_path, head, [COR, GRD, VER], "sensitive", depth="light",
+                   effort={COR: "medium", GRD: "medium", VER: "medium"}, extra=("--reason", REASON))
+    assert done.returncode == 2 and CTL in done.stderr and w.writes() == []
+    done = verdict(w, tmp_path, head, [COR, GRD, CTL, LEAK, VER], "sensitive", depth="light",
+                   effort={x: "medium" for x in (COR, GRD, CTL, LEAK, VER)}, extra=("--reason", REASON))
+    assert done.returncode == 0, done.stderr
+
+
+def test_an_owner_set_light_round_keeps_guardrail_reviewer_as_a_lead_set_one_does(w: World) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    code, p, err = plan(w, "--depth", "light", "--owner", OWNER)
+    assert code == 0 and lenses_of(p) == [COR, GRD], (p, err)
+
+
+@pytest.mark.parametrize("basis", [("--owner", OWNER), ("--owner", OWNER, "--reason", REASON)])
+def test_an_owner_set_light_round_on_a_guardrail_line_plans_guardrail_reviewer(w: World, tmp_path: Path,
+                                                                              basis: tuple[str, ...]) -> None:
+    # The owner's words set the depth as the lead's reason does, and keep the same lenses below the floor.
+    head = w.commit({"RULES.md": "## Guardrails\n- **x:** a changed line\n"})
+    code, p, err = plan(w, "--depth", "light", *basis)
+    assert code == 0 and (p["depth"], p["planned"]) == ("light", [COR, GRD, VER]), (p, err)
+    done = verdict(w, tmp_path, head, [COR, VER], "sensitive", depth="light", effort={COR: "medium", VER: "medium"},
+                   extra=basis)
+    assert done.returncode == 2 and GRD in done.stderr and w.writes() == []
+
+
+def test_the_preview_says_what_set_the_depth(w: World) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = subprocess.run([sys.executable, str(PLAN), "--pr", "12", "--depth", "light", "--reason", REASON],
+                          cwd=w.repo, env=w.env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert "override: depth light, by the lead's reason" in done.stdout
+    assert f"set to light by the lead's judgment: {REASON}" in done.stdout
+
+
+def test_a_lead_reason_and_the_owner_s_words_are_both_recorded(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert lead_round(w, tmp_path, head, extra=("--owner", OWNER)).returncode == 0
+    lines = w.comments()[-1]["body"].split("\n")
+    assert f'- Lead depth: depth light, by the lead\'s reason: "{REASON}"' in lines
+    assert f'- Owner override: depth light, by the owner\'s words: "{OWNER}"' in lines
+
+
+@pytest.mark.parametrize("args, why", [
+    (["--depth", "light", "--reason", ""], "--reason is the lead's own words"),
+    (["--depth", "light", "--reason", "   "], "--reason is the lead's own words"),
+    (["--depth", "light", "--reason", "hooks untouched"], "--reason is the lead's own words"),  # under four words
+    (["--depth", "light", "--reason", "light is enough here"], "--reason is the lead's own words"),  # filler only
+    (["--depth", "light", "--reason", "small trivial change, low risk"], "--reason is the lead's own words"),
+    (["--depth", "light", "--reason", "tests tests tests tests"], "--reason is the lead's own words"),  # one word
+    (["--depth", "light", "--reason", "<why this depth fits the change>"], "--reason is the lead's own words"),
+    (["--depth", "light", "--reason", REASON + "\nBlocking: none"], "--reason is the lead's own words"),
+    (["--depth", "light", "--reason", REASON + " --> x"], "--reason is the lead's own words"),
+    (["--depth", "light", "--reason", REASON + " x" * 150], "--reason is the lead's own words"),
+    (["--depth", "none", "--reason", REASON], "never skips review"),
+    (["--reason", REASON], "never skips review"),
+])
+def test_a_lead_reason_out_of_shape_is_refused(w: World, tmp_path: Path, args: list[str], why: str) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    code, _, err = plan(w, *args)
+    assert code == 2 and why in err, err
+    extra = tuple(args[2:]) if args[0] == "--depth" else tuple(args)
+    done = verdict(w, tmp_path, head, [COR, VER], "sensitive", depth=args[1] if args[0] == "--depth" else None,
+                   effort={COR: "medium", VER: "medium"}, extra=extra)
+    assert done.returncode == 2 and why in done.stderr and w.writes() == []
+
+
+def test_below_the_floor_without_a_reason_the_refusal_names_reason(w: World) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    code, _, err = plan(w, "--depth", "light")
+    assert code == 2 and "--reason" in err, err
+
+
+def test_a_routine_record_takes_no_lead_reason(w: World) -> None:
+    base_has(w, {"REVIEW.md": "Depth: none\n"})
+    w.commit({"src/app.py": "x = 2\n"})
+    done = w.verdict("12", "--tier", "routine", "--reason", REASON)
+    assert done.returncode == 2 and "--reason" in done.stderr and w.writes() == []
+
+
+def test_a_round_after_a_lead_set_one_narrows_only_at_no_greater_depth(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n", "src/app.py": "x = 1\n"})
+    assert lead_round(w, tmp_path, head, result="FAIL").returncode == 0
+    w.commit({"src/app.py": "x = 2\n"})
+    code, p, err = plan(w)
+    assert code == 0 and (p["round"], p["depth"], lenses_of(p)) == ("first", "focused", [COR, GRD]), (p, err)
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0 and (p["round"], lenses_of(p)) == ("fix", [COR]), (p, err)
+
+
+def test_a_repost_carries_the_lead_s_reason_by_its_link_and_takes_no_reason(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert lead_round(w, tmp_path, head).returncode == 0
+    merged = merge_main(w)
+    args = ("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
+            "--file", review_file(tmp_path, head), "--repost")
+    done = w.verdict(*args, "--reason", REASON, cost=False)
+    assert done.returncode == 2 and "--reason" in done.stderr
+    done = w.verdict(*args, cost=False)
+    assert done.returncode == 0, done.stderr
+    lines = w.comments()[-1]["body"].split("\n")
+    assert lines[1].endswith(f"reviewed={head} depth=light override=light -->")
+    first = w.comments()[-2]["html_url"]
+    assert (f"- Lead depth: depth light, carried from the reposted round's record ({first}), which gives the lead's "
+            "reason") in lines
+    assert not [ln for ln in lines if ln.startswith("- Owner override:")]
+    assert guard_problem(w, merged) == ""
+
+
+def test_a_repost_of_an_owner_set_round_still_carries_the_owner_line(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert owner_round(w, tmp_path, head, result="PASS").returncode == 0
+    merged = merge_main(w)
+    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
+                     "--file", review_file(tmp_path, head), "--repost", cost=False)
+    assert done.returncode == 0, done.stderr
+    lines = w.comments()[-1]["body"].split("\n")
+    assert not [ln for ln in lines if ln.startswith("- Lead depth:")]
+    assert guard_problem(w, merged) == ""
 
 
 # A fix round never narrows from a record that reviewed less than the change now needs.
