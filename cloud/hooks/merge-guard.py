@@ -20,9 +20,14 @@ cloud's `/home/user/<repo name>`; with neither holding the head and a copy of th
 computed, and the merge is refused. A review record without `depth` never counts.
 When the floor is `none` and it was computed against GitHub's tip, no review record is needed: the gates record
 alone lets the merge go when the newest trusted review record is absent, for an older head, or an unedited,
-well-formed success; an edited, malformed, depth-less or failing one holds the merge. The merge must name the head checked (`expectedHeadSha`), so
-GitHub refuses it if a push lands in between. A PR labelled `owner-merges`, in any case, is refused whatever
-its records (the merge is the owner's), here and in `--check`. `enable_pr_auto_merge` is refused.
+well-formed success; an edited, malformed, depth-less or failing one holds the merge.
+A raise (the review skill's `--raise`) holds the change to a review at `light` at least: when the round line (third
+line) of any gates or review marker comment of the PR by the owner, a member or a collaborator carries a `raise=` pair,
+whatever that record's head, shape or edits, the floor `none` gives no relief, and the newest review record must name
+the head at depth `light` or above, as on any other path. The guard reads that pair and no other part of the round
+line; a raise that was never recorded (passed to plan.py alone) is not on the PR, and the guard cannot see it.
+The merge must name the head checked (`expectedHeadSha`), so GitHub refuses it if a push lands in between. A PR
+labelled `owner-merges`, in any case, is refused whatever its records (the merge is the owner's), here and in `--check`. `enable_pr_auto_merge` is refused.
 
 Bash: the command is read as text, never as shell. A command whose text holds one of the five MENTIONS
 patterns (`pr merge`, `pulls/<n>/merge`, a GraphQL merge mutation, `--no-verify`, `hooksPath=`) is refused,
@@ -74,6 +79,9 @@ CARRIED = [re.compile(r"- Owner override: depth (light|focused|full), carried fr
                       r"\((https://\S+)\), which quotes the owner"),
            re.compile(r"- Lead depth: depth (light|focused|full), carried from the reposted round's record "
                       r"\((https://\S+)\), which gives the lead's reason")]
+# A record's raise: a `raise=` pair on its third line when that line opens a round line (plan.py's RAISE_PAIR).
+ROUND_OPEN = re.compile("[ \t]*<!-- loadout" r":round\b")
+RAISE_PAIR = re.compile(r"(?:^|\s)raise=([A-Za-z0-9._,:-]+)(?=\s|$)")
 CLONES = Path("/home/user")  # where a cloud session's clones live, one per repo, by its name
 RANK = {"routine": 0, "standard": 1, "sensitive": 2}
 DEPTH = {"none": 0, "light": 1, "focused": 2, "full": 3}
@@ -197,6 +205,18 @@ def depth_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
                         and f" override={override} " in f" {marker.group(2)} "):
                     todo.append(o)
     return False
+
+
+def recorded_raises(trusted: list[dict]) -> list[str]:
+    """The raise reasons the round lines of the PR's trusted marker comments carry, whatever their head, shape or
+    edits: a raise only asks for more review, so a record that counts for nothing else still holds its raise."""
+    found: set[str] = set()
+    for c in trusted:
+        lines = body_lines(c)
+        if len(lines) > 2 and ROUND_OPEN.match(lines[2]):
+            for m in RAISE_PAIR.finditer(lines[2]):
+                found |= {r for r in m.group(1).split(",") if r}
+    return sorted(found)
 
 
 def record_problem(kind: str, c: dict, head: str, trusted: list[dict] | None = None) -> tuple[str, dict]:
@@ -339,9 +359,13 @@ def check_merge(repo: str | None, number: str | None, expected: str | None, cwd:
             break
         if named.resolve() != Path(cwd).resolve():
             rated = paths_rating(repo, head, base, str(named))
-    gates_alone = bool(rated and rated[2] and rated[1] == "none")
+    raised = recorded_raises(trusted)
+    # A raise recorded on the PR needs a review at light whatever the paths' floor: no gates-alone relief.
+    raise_note = (f" (a record on the PR carries raise={','.join(raised)}, so the change needs a review at depth light "
+                  "or above whatever its paths' floor)") if raised else ""
+    gates_alone = bool(rated and rated[2] and rated[1] == "none" and not raised)
     # Floor none, but against the clone's own ref: the relief needs GitHub's tip, so say how to get it.
-    unpinned_none = bool(rated and not rated[2] and rated[1] == "none")
+    unpinned_none = bool(rated and not rated[2] and rated[1] == "none" and not raised)
     hint = (f"; the head's depth floor is none, but the review is waived only against the tip of {base} GitHub "
             f"names, which this clone does not hold: fetch it (`git fetch origin {base}`) and merge again"
             + (", or record it with skills/review/scripts/verdict.sh <pr> --tier routine" if rated[0] == "routine"
@@ -364,16 +388,18 @@ def check_merge(repo: str | None, number: str | None, expected: str | None, cwd:
             continue
         if kind not in newest:
             extra = f" (markers by {', '.join(sorted(ignored[kind]))} do not count)" if ignored[kind] else ""
-            problems.append(f"no {kind} record{extra}; record it with {PRODUCER[kind]}" + (hint if kind == "review"
-                                                                                        else ""))
+            problems.append(f"no {kind} record{extra}; record it with {PRODUCER[kind]}" + (hint + raise_note
+                                                                                        if kind == "review" else ""))
             continue
         why, fields = record_problem(kind, newest[kind], head, trusted)
         if why:
-            problems.append(f"{why}; record it again with {PRODUCER[kind]}")
+            problems.append(f"{why}; record it again with {PRODUCER[kind]}" + (raise_note if kind == "review" else ""))
         elif kind == "review":
             review = fields
     if not problems and review and rated:
         tier, floor = rated[0], rated[1]
+        if raised and DEPTH[floor] < DEPTH["light"]:
+            floor = "light"
         if RANK[review["tier"]] < RANK[tier]:
             problems.append(hint.lstrip("; ") if unpinned_none and review["tier"] == "routine" else
                             f"the review is {review['tier']} tier, but the head's paths make it {tier} "
@@ -381,7 +407,7 @@ def check_merge(repo: str | None, number: str | None, expected: str | None, cwd:
         elif (DEPTH[review["depth"]] < DEPTH[floor]
               and review.get("override") != review["depth"]):
             problems.append(f"the review is depth {review['depth']}, but the head's paths need depth {floor} "
-                            "(skills/review/scripts/plan.py); review it at that depth")
+                            f"(skills/review/scripts/plan.py){raise_note}; review it at that depth")
     if problems:
         return f"refused merging PR {number} of {repo} at head {head}: " + "; ".join(problems), head
     if require_named and not expected:
