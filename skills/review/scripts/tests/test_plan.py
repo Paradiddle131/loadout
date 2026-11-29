@@ -8,7 +8,9 @@ Run: uvx --from pytest==8.4.2 pytest -q skills/review/scripts/tests
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -941,3 +943,86 @@ def test_a_prose_fix_after_a_pass_still_runs_a_lens(w: World, tmp_path: Path) ->
     w.commit({"docs/a.md": "x\n"})
     code, p, err = plan(w)
     assert code == 0 and p["round"] == "fix" and lenses_of(p) == [CLM] and p["verifier"] == VER, (p, err)
+
+
+# A judgment raise: the reason's one lens at the round's own depth, never the sensitive tier.
+
+
+@pytest.mark.parametrize("reason, lens", [("scorer", CTL), ("personal-data", LEAK), ("spend", GRD)])
+def test_a_raise_adds_its_reason_s_lens_at_the_floor_s_depth_and_keeps_the_tier(w: World, reason: str,
+                                                                               lens: str) -> None:
+    w.commit({"evals/score.py": "x = 2\n"})
+    code, p, err = plan(w, "--raise", reason)
+    assert code == 0, err
+    assert (p["tier"], p["floor"], p["depth"], p["round"]) == ("standard", "light", "light", "first")
+    assert (p["first"], p["then"], p["verifier"], p["raise"]) == ([], [COR, lens], VER, [reason])
+    assert p["effort"][lens] == "medium"
+
+
+def test_a_raise_on_a_sensitive_path_adds_its_lens_to_the_sensitive_set(w: World) -> None:
+    w.commit({"RULES.md": "a rule\n"})
+    code, p, err = plan(w, "--raise", "personal-data")
+    assert code == 0, err
+    assert (p["tier"], p["depth"], p["first"], p["then"]) == ("sensitive", "focused", [COR], [GRD, LEAK])
+
+
+def test_a_raise_on_a_routine_change_plans_light_with_its_lens_alone(w: World) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    code, p, err = plan(w, "--raise", "question-set")
+    assert code == 0, err
+    assert (p["tier"], p["floor"], p["depth"], lenses_of(p), p["verifier"]) == ("routine", "none", "light", [CTL], VER)
+    code, _, err = plan(w, "--raise", "question-set", "--depth", "none")
+    assert code == 2 and "below" in err, err
+
+
+def test_an_unknown_raise_reason_is_refused(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    code, _, err = plan(w, "--raise", "sensitive")
+    assert code == 2 and "names no reason" in err and "scorer" in err, err
+    done = verdict(w, tmp_path, head, [COR, CTL, VER], "standard", extra=("--raise", "sensitive"))
+    assert done.returncode == 2 and "names no reason" in done.stderr and w.writes() == []
+
+
+def test_verdict_refuses_a_raised_round_without_its_lens_and_records_the_raise(w: World, tmp_path: Path) -> None:
+    head = w.commit({"evals/score.py": "x = 2\n"})
+    done = verdict(w, tmp_path, head, [COR, VER], "standard", extra=("--raise", "scorer"))
+    assert done.returncode == 2 and CTL in done.stderr and "planned" in done.stderr and w.writes() == []
+    done = verdict(w, tmp_path, head, [COR, CTL, VER], "standard", extra=("--raise", "scorer"))
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    assert body.split("\n")[1] == f"{REVIEW} sha={head} state=success tier=standard reviewed={head} depth=light -->"
+    f = dict(x for x in round_fields(body) if x[0] != "lens")
+    assert (f["depth"], f["floor"], f["planned"], f["raise"]) == ("light", "light", f"{COR},{CTL},{VER}", "scorer")
+
+
+def test_a_routine_record_takes_no_raise(w: World) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    done = w.verdict("12", "--tier", "routine", "--raise", "scorer")
+    assert done.returncode == 2 and "--raise" in done.stderr and w.writes() == []
+
+
+def test_a_repost_carries_the_raise_and_takes_no_raise(w: World, tmp_path: Path) -> None:
+    reviewed = w.commit({"evals/score.py": "x = 2\n"})
+    assert verdict(w, tmp_path, reviewed, [COR, CTL, VER], "standard", extra=("--raise", "scorer")).returncode == 0
+    merge_main(w)
+    args = ("12", "--tier", "standard", "--reviewers", f"{COR}, {CTL}, {VER}", "--reviewed", reviewed,
+            "--file", review_file(tmp_path, reviewed), "--repost")
+    done = w.verdict(*args, "--raise", "scorer", cost=False)
+    assert done.returncode == 2 and "pass no --raise" in done.stderr, done.stderr
+    done = w.verdict(*args, cost=False)
+    assert done.returncode == 0, done.stderr
+    f = dict(x for x in round_fields(w.comments()[-1]["body"]) if x[0] != "lens")
+    assert (f["repost"], f["raise"], f["planned"]) == ("1", "scorer", f"{COR},{CTL},{VER}")
+
+
+def test_every_raise_reason_is_named_in_its_lens_s_row_of_the_reviewer_table() -> None:
+    spec = importlib.util.spec_from_file_location("plan_under_test", PLAN)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    named: dict[str, str] = {}
+    for line in (SCRIPTS.parent / "SKILL.md").read_text().splitlines():
+        row = re.fullmatch(r"\| \[`([a-z-]+)`\]\([^)]*\) \|[^|]*\|([^|]*)\|", line)
+        for reason in re.findall(r"`([a-z-]+)`", row.group(2)) if row else []:
+            assert reason not in named, f"{reason} is named in two rows"
+            named[reason] = row.group(1)
+    assert named == mod.RAISES
