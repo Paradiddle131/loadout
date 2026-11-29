@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Plans a review round from a PR's paths and the repo's policy: its depth, its lenses in order and each lens's effort.
 
-  plan.py [--pr <n>] [--depth none|light|focused|full] [--owner "<the owner's words>"] [--json]
+  plan.py [--pr <n>] [--depth none|light|focused|full] [--owner "<the owner's words>"] [--raise <reason>]... [--json]
       the lead's preview: what verdict.sh will require of the round it records for PR <n> (the current branch's
       open PR when --pr is left out); --depth raises the depth, never lowers it below the floor, unless --owner
-      quotes the owner's instruction that set it (an owner override: light, focused or full, on any path).
-  plan.py record --pr <n> [--depth <d>] [--owner "<words>"] --reviewers <names> --lens "<name> ... effort=<e> ..."...
+      quotes the owner's instruction that set it (an owner override: light, focused or full, on any path);
+      --raise names what the paths cannot show and adds the one lens that reason calls for (RAISES below).
+  plan.py record --pr <n> [--depth <d>] [--owner "<words>"] [--raise <reason>]... --reviewers <names>
+                 --lens "<name> ... effort=<e> ..."...
       what verdict.sh runs: the same plan, then refuses a reviewer set missing a planned lens or the verifier, or a
       planned lens run below its planned effort; prints the marker's depth and the round line's pairs.
   plan.py floor --base <ref> --head <ref>
@@ -28,6 +30,7 @@ aside):
 | Previous round | `gh api repos/<r>/issues/<n>/comments`, paged by hand: the newest review-marker comment by the owner, a member or a collaborator | a trusted record on the PR | used only when unedited, in verdict.sh's exact shape, at or above the change's tier and this round's depth, its raw output's header (blocking.py's: its first lines, no other header-shaped line in it) naming its `reviewed=` and its `Blocking:` line readable, and `reviewed=` an ancestor of the head and not of the merge-base; else a first review (the widest plan); an older record is never used in its place; untrusted authors are ignored |
 | Answered lenses | that record's `Blocking:` ids, by their first part | a trusted record | a part that names no lens plans correctness-reviewer; the record narrows only when its tier and depth are at least this round's |
 | `--depth` | the lead's argument | the lead | the depth is the higher of it and the floor; one below the floor refuses, unless `--owner` is passed |
+| `--raise` | the lead's argument, a reason RAISES names | the lead | adds that reason's lens, never removes one; a floor of none becomes light; recorded as `raise=` on the round line; the tier stays the paths' |
 | `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule | sets the depth to `--depth` exactly (light at least), recorded as `override=` with the quote; a later round narrows from it only at no greater depth |
 | `--reviewers`, `--lens` | the lead's arguments to verdict.sh | the lead | must cover every planned lens and the verifier, each planned lens at its planned effort or above; extra lenses are accepted |
 | `--pr` | the lead's argument | the lead | names the PR the record is posted on, so it can only describe that PR |
@@ -47,6 +50,11 @@ guardrail-reviewer and the lenses REVIEW.md names for the changed paths):
   focused  the tier's set, correctness-reviewer first and alone (`first`), then the rest (`then`) with its findings in
            their briefs.
   full     the tier's set at once.
+A raise (`--raise <reason>`, the lead's or a reviewer's judgment that the change touches what its paths cannot show)
+adds the one lens RAISES maps its reason to, at the depth the round has anyway (light when the floor is none, where on
+a routine change that lens replaces claims-auditor), on every round it is passed to; it never changes the tier, so the
+sensitive set and the sensitive fix-round rule come only from the paths. The review skill's reviewer table names each
+reason in its lens's row.
 A fix round is a round after the PR's newest trusted review record (the table's "Previous round") whose tier and
 depth are at least this round's (a round below either, such as one the owner overrode lighter, never narrows a deeper
 one); its paths are those changed since that record's `reviewed=` commit that the change still changes. In focused it
@@ -83,6 +91,9 @@ VERIFIER = "finding-verifier"
 LENSES = [COR, CLM, GRD, CTL, LEAK]
 PREFIX = {"COR": COR, "CLM": CLM, "GRD": GRD, "CTL": CTL, "LEAK": LEAK}
 TIER_SET = {"routine": [CLM], "standard": [COR], "sensitive": [COR, GRD]}
+# What a raise names (the review skill's reviewer table, "Added for"), and the one lens each calls for.
+RAISES = {"personal-data": LEAK, "access": GRD, "spend": GRD, "guardrail": GRD, "guardrail-check": CTL,
+          "security": CTL, "scorer": CTL, "question-set": CTL}
 DEPTHS = tiers.DEPTHS
 DRANK = {d: i for i, d in enumerate(DEPTHS)}
 ERANK = {e: i for i, e in enumerate(tiers.EFFORTS)}
@@ -292,16 +303,28 @@ def owner_quote(quote: str | None, want: str | None) -> str | None:
     return quote
 
 
+def raised_lenses(raises: list[str] | None) -> tuple[list[str], set[str]]:
+    """The raise reasons, checked and deduplicated, and the lenses they call for."""
+    reasons = sorted(set(raises or []))
+    if unknown := [r for r in reasons if r not in RAISES]:
+        raise Refused(f"--raise {unknown[0]!r} names no reason: one of {', '.join(RAISES)} (the review skill's "
+                      "reviewer table); a lens for anything else goes in --reviewers")
+    return reasons, {RAISES[r] for r in reasons}
+
+
 def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: str | None,
-              owner: str | None = None) -> dict:
+              owner: str | None = None, raises: list[str] | None = None) -> dict:
     if want is not None and want not in DEPTHS:
         raise Refused(f"--depth is one of {', '.join(DEPTHS)} (got {want!r})")
     owner = owner_quote(owner, want)
-    if owner is None and want is not None and DRANK[want] < DRANK[change.floor]:
-        raise Refused(f"--depth {want} is below the floor the paths set, {change.floor}: a depth may be raised, never "
-                      "lowered, except by the owner's override (--owner)")
-    depth = want if owner is not None else max(change.floor, want or "none", key=DRANK.get)
+    reasons, raised = raised_lenses(raises)
+    floor = max(change.floor, "light", key=DRANK.get) if raised else change.floor  # a raised lens needs a round
+    if owner is None and want is not None and DRANK[want] < DRANK[floor]:
+        raise Refused(f"--depth {want} is below the floor the paths{' and --raise' if floor != change.floor else ''} "
+                      f"set, {floor}: a depth may be raised, never lowered, except by the owner's override (--owner)")
+    depth = want if owner is not None else max(floor, want or "none", key=DRANK.get)
     why = [f"the paths make it {change.tier} with depth floor {change.floor}"]
+    why += [f"raised for {r}, which adds {RAISES[r]}" for r in reasons]
     if owner is not None:
         why.append(f"set to {depth} by the owner's override")
     elif want and want != change.floor:
@@ -321,7 +344,7 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
         lenses: set[str] = set()
         why.append("none: gates only")
     elif depth == "light":
-        lenses = light
+        lenses = set() if raised and change.tier == "routine" else light  # a routine change's raise names its lens
     elif kind == "first" or depth == "full":
         lenses = whole
         if kind == "fix":
@@ -336,7 +359,7 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
         if change.tier_of(paths) == "sensitive":
             lenses |= set(TIER_SET["sensitive"])
             why.append("a fix path is sensitive, so the sensitive set runs too")
-    run_ = ordered(lenses)
+    run_ = ordered(lenses | raised if depth != "none" else lenses)
     first = [COR] if depth == "focused" and COR in run_ and len(run_) > 1 else []
     then = [x for x in run_ if x not in first]
     effort = {x: change.effort(x, paths, depth) for x in run_}
@@ -346,7 +369,7 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
     return {"head": change.head, "tier": change.tier, "floor": change.floor, "depth": depth, "round": kind,
             "since": since, "first": first, "then": then, "verifier": VERIFIER if run_ else "", "effort": effort,
             "planned": run_ + ([VERIFIER] if run_ else []), "override": depth if owner is not None else None,
-            "why": why}
+            "raise": reasons, "why": why}
 
 
 def read_pr(repo: str, number: str) -> tuple[Change, list[dict], str]:
@@ -415,6 +438,8 @@ def record_main(a: argparse.Namespace) -> int:
     if a.routine:
         if a.owner is not None:
             raise Refused("--tier routine runs no reviewer, so it takes no --owner")
+        if a.raise_:
+            raise Refused("--tier routine runs no reviewer, but --raise calls for one: record the round it plans")
         if a.depth not in (None, "none"):
             raise Refused("--tier routine runs no reviewer, so its depth is none")
         if change.floor != "none":
@@ -432,6 +457,8 @@ def record_main(a: argparse.Namespace) -> int:
                           "reviewed --reviewed and carry its depth and plan: record the round anew")
         if a.owner is not None:
             raise Refused("--repost carries the reposted record's own override, if it has one: pass no --owner")
+        if a.raise_:
+            raise Refused("--repost carries the reposted record's own raise, if it has one: pass no --raise")
         carried = f.get("override")
         if carried is not None and carried != f["depth"]:
             raise Refused("the reposted record's override= names another depth than its depth=: record the round anew")
@@ -441,15 +468,19 @@ def record_main(a: argparse.Namespace) -> int:
              "round": "reposted"}
         check_round(p, a.reviewers, [])
         pairs = [f"depth={f['depth']}", f"floor={change.floor}", f"planned={planned}"]
+        if carried_raise := f["round"].get("raise"):
+            pairs.append(f"raise={carried_raise}")
         print(f"head {change.head}\ntier {change.tier}\ndepth {f['depth']}\npairs {' '.join(pairs)}")
         if carried is not None:
             print(f"override {carried}")
         if reposted.get("html_url"):
             print(f"record {reposted['html_url']}")
         return 0
-    p = make_plan(change, prior_round(newest_review(comments), change), a.depth, a.owner)
+    p = make_plan(change, prior_round(newest_review(comments), change), a.depth, a.owner, a.raise_)
     check_round(p, a.reviewers, a.lens)
     pairs = [f"depth={p['depth']}", f"floor={p['floor']}", f"planned={','.join(p['planned']) or 'none'}"]
+    if p["raise"]:
+        pairs.append(f"raise={','.join(p['raise'])}")
     print(f"head {change.head}\ntier {change.tier}\ndepth {p['depth']}\npairs {' '.join(pairs)}")
     if p["override"]:
         print(f"override {p['override']}")
@@ -460,7 +491,7 @@ def preview_main(a: argparse.Namespace) -> int:
     repo = repo_name()
     change, comments, default = read_pr(repo, a.pr or current_pr(repo))
     p = {"pr": int(a.pr) if a.pr else None, "base": default, "tip": change.base,
-         **make_plan(change, prior_round(newest_review(comments), change), a.depth, a.owner)}
+         **make_plan(change, prior_round(newest_review(comments), change), a.depth, a.owner, a.raise_)}
     if a.json:
         print(json.dumps(p))
         return 0
@@ -468,6 +499,8 @@ def preview_main(a: argparse.Namespace) -> int:
         print(f"{k}: {p[k]}")
     if p["override"]:
         print(f"override: depth {p['override']}, by the owner's words")
+    if p["raise"]:
+        print(f"raise: {', '.join(f'{r} ({RAISES[r]})' for r in p['raise'])}")
     print(f"since: {p['since'] or 'none (a first review)'}")
     for k in ("first", "then"):
         shown = ", ".join(f"{x} ({p['effort'][x]})" for x in p[k])
@@ -490,6 +523,7 @@ def main(argv: list[str]) -> int:
             p.add_argument("--pr", required=True)
             p.add_argument("--depth")
             p.add_argument("--owner")
+            p.add_argument("--raise", dest="raise_", action="append", default=[])
             p.add_argument("--reviewers", default="")
             p.add_argument("--lens", action="append", default=[])
             p.add_argument("--reviewed", default="")
@@ -506,6 +540,7 @@ def main(argv: list[str]) -> int:
         p.add_argument("--pr")
         p.add_argument("--depth")
         p.add_argument("--owner")
+        p.add_argument("--raise", dest="raise_", action="append", default=[])
         p.add_argument("--json", action="store_true")
         a = p.parse_args(argv)
         handler = preview_main

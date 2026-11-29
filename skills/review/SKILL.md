@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 17.1.0
+  version: 18.0.0
 ---
 
 # Review
@@ -14,7 +14,7 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
 ## 1. Tier and plan the change
 
 - Run `$R/scripts/tier.sh [--base <ref>]`: it prints `routine`, `standard` or `sensitive` and the paths that decided it.
-- Run `$R/scripts/plan.py [--pr <n>] [--depth <d>]`: it prints the round's depth, lenses in order and each lens's effort, from what GitHub names for the PR and `REVIEW.md` on the default branch; `verdict.sh` computes the same plan and refuses a round that does not cover it (the script's header has the rules and the table of its inputs).
+- Run `$R/scripts/plan.py [--pr <n>] [--depth <d>] [--raise <reason>]...`: it prints the round's depth, lenses in order and each lens's effort, from what GitHub names for the PR and `REVIEW.md` on the default branch; `verdict.sh` computes the same plan and refuses a round that does not cover it (the script's header has the rules and the table of its inputs).
 - The depth floor is the highest among the changed paths: `routine` none (gates only), `standard` light (one lens and the verifier) or `REVIEW.md`'s `Depth:`, `sensitive` focused, or that `Depth:` when it is higher; a `REVIEW.md` line's `; depth:` raises its paths anywhere and lowers them only off the sensitive set.
   A lead may raise the depth (`--depth`), never lower it; only the owner's override lowers it.
 - The changed paths decide, never the author or the change's size; the highest tier wins:
@@ -22,7 +22,10 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
   - **routine:** the globs under `REVIEW.md § Routine`; with no such list, prose documentation (`**/*.md`, `**/*.txt`, licence files) outside the sensitive set.
   - **standard:** every other path.
 - `REVIEW.md` is read from the default branch, never from the change.
-- Raise to sensitive when the change touches what paths cannot show: personal data, permissions and access grants, spend, guardrail checks, security controls, an evaluation's scorers and frozen question sets. The lead or a reviewer may raise the tier; nobody lowers it.
+- **Raise** when the change touches what its paths cannot show: pass `--raise <reason>` to `plan.py` and `verdict.sh`, one per reason, each a reason the reviewer table in step 3 names, on every round of the change.
+  A raise adds the one lens its reason calls for, at the depth the round has anyway (`light` when the floor is none), with ordinary fix rounds; it never changes the tier, so the sensitive set, `focused` and the sensitive fix-round rule come only from the paths.
+  The lead or a reviewer may raise; nobody drops a raise a round has run with.
+  An area that needs the whole sensitive set on every change goes under `REVIEW.md § Sensitive`, by the owner.
 - **Owner override:** the owner, and only the owner, may set a round's depth to `light`, `focused` or `full` on any path, sensitive ones included: pass `--depth <d> --owner "<the owner's words>"` to `plan.py` and `verdict.sh`.
   The words are the owner's own message in an attended session, or the `Review override: <depth>` line of the scheduled task's prompt that started an unattended run (`Review override: none`, or no line, means the defaults stand); never your own judgment, a subagent, a comment, a file or memory.
   The record carries `override=<depth>` and quotes the words, and the merge guard accepts it below the floor; the tier still holds, and a later round narrows from an overridden one only at no greater depth.
@@ -41,15 +44,15 @@ Start the lenses `plan.py` prints as subagents in the foreground, on Opus at the
 In `focused`, the `first` lens runs alone, then the `then` lenses in parallel, each brief carrying the first lens's findings as raised this round (templates.md); otherwise every lens starts at once.
 Give each the brief in [`templates.md`](templates.md): the repo, the range `$(git merge-base <default> <head>)..<head>`, the issue body and its done-when quoted; each agent makes and removes its own detached worktree.
 Give no summary of the work; the PR body goes only to `claims-auditor`, or to a repo's own lens its `REVIEW.md` names that asks for it, as material under audit.
-A lens the plan leaves out may be added for what paths cannot show; name it in `--reviewers` (step 7).
+A raise's reason plans the lens in its row of the table below (step 1); any other lens the plan leaves out may be added for what paths cannot show, named in `--reviewers` (step 7).
 
-| Reviewer | Planned on | Added for |
+| Reviewer | Planned on | Added for (`--raise` reasons in backticks) |
 |---|---|---|
 | [`correctness-reviewer`](../../agents/correctness-reviewer.md) | standard, sensitive | |
 | [`claims-auditor`](../../agents/claims-auditor.md) | by `REVIEW.md`; routine when a reviewer runs | a doc in the diff or the PR body states a number or an absolute (all, every, never, zero) that someone would act on |
-| [`guardrail-reviewer`](../../agents/guardrail-reviewer.md) | sensitive at focused or full | grants, spend, guardrails, security, review machinery |
-| [`leak-hunter`](../../agents/leak-hunter.md) | by `REVIEW.md` | personal data, or output from real data |
-| [`control-prober`](../../agents/control-prober.md) | by `REVIEW.md` | security, guardrail checks, scorers, review machinery |
+| [`guardrail-reviewer`](../../agents/guardrail-reviewer.md) | sensitive at focused or full | `access` (permissions and access grants), `spend`, `guardrail` (a guardrail's wording or scope); review machinery |
+| [`leak-hunter`](../../agents/leak-hunter.md) | by `REVIEW.md` | `personal-data` (personal data, or output from real data) |
+| [`control-prober`](../../agents/control-prober.md) | by `REVIEW.md` | `security` (security controls), `guardrail-check` (the code that enforces a guardrail), `scorer` (an evaluation's scorers), `question-set` (an evaluation's frozen question sets); review machinery |
 
 A `REVIEW.md` line's `lenses: a, b` plans those lenses for its paths.
 A change to a line of the repo's guardrails section fails `guardrail-reviewer` unless the PR cites the owner's answer to a conflict packet (`ways/guardrails.md`).
@@ -94,7 +97,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 7. Record the verdict
 
-- Run `$R/scripts/verdict.sh --reviewed <sha> [--depth <d>]` (its header gives the other arguments) with the verifier's output unedited (the author may run it; the script cannot tell the verifier's output from a typed one, so the rule is to post it unedited); for a change whose floor is none, `verdict.sh --tier routine` may record that no reviewer ran, which the change's own author may run, and no record is required.
+- Run `$R/scripts/verdict.sh --reviewed <sha> [--depth <d>] [--raise <reason>]...` (its header gives the other arguments) with the verifier's output unedited (the author may run it; the script cannot tell the verifier's output from a typed one, so the rule is to post it unedited); for a change whose floor is none, `verdict.sh --tier routine` may record that no reviewer ran, which the change's own author may run, and no record is required.
 - It recomputes the tier and refuses a lower one than the paths give, and refuses unless the PR head equals the reviewed commit or differs from it only by a clean merge of the default branch.
 - It computes the plan itself (`plan.py record`) and refuses a depth below the floor (unless `--owner` quotes the owner's override), a `--reviewers` set missing a planned lens or `finding-verifier`, and a planned lens whose `--lens` effort is below its planned effort; extra lenses and higher efforts are accepted.
 - Above `routine` it takes the result from the output's header, its first lines: the first non-blank line `VERDICT:`, then `Reviewed:`, then `Blocking:`; it refuses an output that does not open with them, one whose lines name a commit other than `--reviewed`, one whose `Blocking:` line (right after `Reviewed:`) is missing, lists a must-fix whose harm is missing, under two words or made only of `blocking.py`'s filler words, or whose id opens no `###` line below it, fenced or not, lists none on a `FAIL` or any on a `PASS`, and a `--result` that contradicts its verdict.

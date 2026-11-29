@@ -5,7 +5,7 @@
 # Usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] \
 #          --reviewers "<names>" --reviewed <sha> --file <verifier output> \
 #          --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... \
-#          [--depth none|light|focused|full] [--owner "<the owner's words>"] [--repost] [--dry-run]
+#          [--depth none|light|focused|full] [--owner "<the owner's words>"] [--raise <reason>]... [--repost] [--dry-run]
 #   The round's plan is plan.py's, computed here from what GitHub names (the PR's head, its default branch and that
 #   branch's tip, the PR's newest trusted review record) and REVIEW.md on that tip; plan.py's header has the rules and
 #   the table of its inputs. --depth raises the plan's depth above the paths' floor, never below it, except under
@@ -16,6 +16,9 @@
 #   then taken as given (light, focused or full), below the floor too; the marker carries override=<depth>, which
 #   the merge guard accepts below the floor, and the record quotes the words. A --repost carries the reposted
 #   record's override= and takes no --owner.
+#   --raise names what the change touches that its paths cannot show (plan.py's RAISES): the plan adds the one lens
+#   that reason calls for, so --reviewers must name it too; a floor of none becomes light. The tier stays the paths';
+#   the round line carries raise=<reasons>. A --repost carries the reposted record's raise= and takes no --raise.
 #   --reviewers is every agent that ran in the round, the verifier included, split by commas or blanks.
 #   --cycle (1 for a first review), --dupes (findings the verifier merged), --nits and one --lens per agent named in
 #   --reviewers, no other, say what the round cost and found (required above routine; record.py review-round checks
@@ -64,9 +67,9 @@
 set -euo pipefail
 export LC_ALL=C # bash's [[:space:]] in the header patterns and blocking.py's blanks agree only in the C locale
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--owner "<words>"] [--repost] [--dry-run]'
+usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--owner "<words>"] [--raise <reason>]... [--repost] [--dry-run]'
 pr='' tier='' result='' reviewers='' reviewed='' file='' cycle='' dupes='' nits='' repost='' depth='' owner='' has_owner=''
-lens=()
+lens=() raises=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --tier) tier=${2:-}; shift 2 ;;
@@ -80,6 +83,7 @@ while [ $# -gt 0 ]; do
     --depth) depth=${2:-}; shift 2 ;;
     --owner) owner=${2:-}; has_owner=1; shift 2 ;;
     --lens) lens+=(--lens "${2:-}"); shift 2 ;;
+    --raise) raises+=(--raise "${2:-}"); shift 2 ;;
     --repost) repost=--repost; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -*) echo "$usage" >&2; exit 2 ;;
@@ -184,7 +188,8 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null)" || die "run verdict.sh from a 
 head=$(pr_head "$pr")
 default=$(pr_default_branch "$pr")
 # The plan: plan.py reads its own inputs from GitHub and force-fetches the default branch's tip GitHub names.
-plan_args=(record --pr "$pr" --tier "$tier" ${depth:+--depth "$depth"} ${has_owner:+--owner "$owner"})
+plan_args=(record --pr "$pr" --tier "$tier" ${depth:+--depth "$depth"} ${has_owner:+--owner "$owner"}
+  ${raises[@]+"${raises[@]}"})
 if [ "$tier" = routine ]; then
   plan_args+=(--routine)
 else
