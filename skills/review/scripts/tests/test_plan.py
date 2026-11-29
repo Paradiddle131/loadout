@@ -879,8 +879,8 @@ GUARD = SCRIPTS.parents[2] / "cloud" / "hooks" / "merge-guard.py"
 
 def lead_round(w: World, tmp: Path, sha: str, depth: str = "light", result: str = "PASS",
                extra: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
-    return verdict(w, tmp, sha, [COR, VER], "sensitive", result, depth=depth, effort={COR: "medium", VER: "medium"},
-                   extra=("--reason", REASON, *extra))
+    return verdict(w, tmp, sha, [COR, GRD, VER], "sensitive", result, depth=depth,
+                   effort={COR: "medium", GRD: "medium", VER: "medium"}, extra=("--reason", REASON, *extra))
 
 
 def guard_problem(w: World, head: str) -> str:
@@ -894,8 +894,8 @@ def test_a_lead_reason_sets_a_sensitive_round_light_and_the_record_quotes_it(w: 
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     code, p, err = plan(w, "--depth", "light", "--reason", REASON)
     assert code == 0, err
-    assert (p["floor"], p["depth"], lenses_of(p), p["override"], p["reason"]) == ("focused", "light", [COR], "light",
-                                                                                  REASON)
+    assert (p["floor"], p["depth"], lenses_of(p), p["override"], p["reason"]) == ("focused", "light", [COR, GRD],
+                                                                                  "light", REASON)
     done = lead_round(w, tmp_path, head)
     assert done.returncode == 0, done.stderr
     lines = w.comments()[-1]["body"].split("\n")
@@ -903,6 +903,37 @@ def test_a_lead_reason_sets_a_sensitive_round_light_and_the_record_quotes_it(w: 
     assert f'- Lead depth: depth light, by the lead\'s reason: "{REASON}"' in lines
     assert not [ln for ln in lines if ln.startswith("- Owner override:")]
     assert guard_problem(w, head) == ""
+
+
+@pytest.mark.parametrize("path", ["CLAUDE.md", "RULES.md", ".githooks/pre-commit", "cloud/hooks/x.sh"])
+def test_a_lead_set_light_round_on_a_sensitive_path_keeps_guardrail_reviewer(w: World, tmp_path: Path,
+                                                                             path: str) -> None:
+    head = w.commit({path: "## Guardrails\n- **x:** a changed line\n"})
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0 and (p["depth"], lenses_of(p)) == ("light", [COR, GRD]), (p, err)
+    assert p["planned"] == [COR, GRD, VER]
+    done = verdict(w, tmp_path, head, [COR, VER], "sensitive", depth="light", effort={COR: "medium", VER: "medium"},
+                   extra=("--reason", REASON))
+    assert done.returncode == 2 and GRD in done.stderr and w.writes() == []
+
+
+def test_a_lead_set_light_round_keeps_the_lenses_review_md_names_for_its_paths(w: World, tmp_path: Path) -> None:
+    base_has(w, {"REVIEW.md": "## Sensitive\n- `src/guard.py` — the guard; lenses: control-prober, leak-hunter\n"})
+    head = w.commit({"src/guard.py": "x = 2\n"})
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0 and (p["depth"], sorted(lenses_of(p))) == ("light", sorted([COR, GRD, CTL, LEAK])), (p, err)
+    done = verdict(w, tmp_path, head, [COR, GRD, VER], "sensitive", depth="light",
+                   effort={COR: "medium", GRD: "medium", VER: "medium"}, extra=("--reason", REASON))
+    assert done.returncode == 2 and CTL in done.stderr and w.writes() == []
+    done = verdict(w, tmp_path, head, [COR, GRD, CTL, LEAK, VER], "sensitive", depth="light",
+                   effort={x: "medium" for x in (COR, GRD, CTL, LEAK, VER)}, extra=("--reason", REASON))
+    assert done.returncode == 0, done.stderr
+
+
+def test_an_owner_set_light_round_plans_as_before(w: World) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    code, p, err = plan(w, "--depth", "light", "--owner", OWNER)
+    assert code == 0 and lenses_of(p) == [COR], (p, err)
 
 
 def test_the_preview_says_what_set_the_depth(w: World) -> None:
@@ -973,7 +1004,7 @@ def test_a_repost_carries_the_lead_s_reason_by_its_link_and_takes_no_reason(w: W
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     assert lead_round(w, tmp_path, head).returncode == 0
     merged = merge_main(w)
-    args = ("12", "--tier", "sensitive", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+    args = ("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
             "--file", review_file(tmp_path, head), "--repost")
     done = w.verdict(*args, "--reason", REASON, cost=False)
     assert done.returncode == 2 and "--reason" in done.stderr

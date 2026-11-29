@@ -33,8 +33,8 @@ depth aside):
 | Answered lenses | that record's `Blocking:` ids, by their first part | a trusted record | a part that names no lens plans correctness-reviewer; the record narrows only when its tier and depth are at least this round's |
 | `--depth` | the lead's argument | the lead | the depth is the higher of it and the floor; one below the floor refuses, unless `--reason` or `--owner` is passed |
 | `--raise` | the lead's argument, a reason RAISES names | the lead | adds that reason's lens, never removes one; a floor of none becomes light; recorded as `raise=` on the round line; the tier stays the paths' |
-| `--reason` | the lead's argument, its own words on why the depth covers the change's risk | the lead, by the review skill's rule (depth by judgment) | sets the depth to `--depth` exactly (light at least), recorded as `override=` with the reason (REASON's shape); a later round narrows from it only at no greater depth |
-| `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule | sets the depth as `--reason` does, recorded with the quote in its place |
+| `--reason` | the lead's argument, its own words on why the depth covers the change's risk | the lead, by the review skill's rule (depth by judgment) | sets the depth to `--depth` exactly (light at least), recorded as `override=` with the reason (REASON's shape); below the floor it still plans guardrail-reviewer on sensitive paths and the lenses REVIEW.md names for the paths; a later round narrows from it only at no greater depth |
+| `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule | sets the depth as `--reason` does, recorded with the quote in its place, without the lenses `--reason` keeps (unless `--reason` is passed too) |
 | `--reviewers`, `--lens` | the lead's arguments to verdict.sh | the lead | must cover every planned lens and the verifier, each planned lens at its planned effort or above; extra lenses are accepted |
 | `--pr` | the lead's argument | the lead | names the PR the record is posted on, so it can only describe that PR |
 | Repo (`REVIEW_REPO`, else `origin`'s URL) and the object store | the local clone | the lead | every object is read by a sha GitHub named; the code these scripts run from is stamped as `kit=` on the round line |
@@ -415,6 +415,14 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
         if change.tier_of(paths) == "sensitive":
             lenses |= set(TIER_SET["sensitive"])
             why.append("a fix path is sensitive, so the sensitive set runs too")
+    # A depth the lead's reason sets below the floor lowers the depth's other lenses, never these: guardrail-reviewer
+    # (which checks that a guardrail-line change cites the owner's answer to a conflict packet) on a round whose paths
+    # are sensitive, and every lens a REVIEW.md line names for the round's paths. The owner's words alone keep none.
+    if reason is not None and depth != "none" and DRANK[depth] < DRANK[floor]:
+        kept = change.named(paths) | ({GRD} if change.tier_of(paths) == "sensitive" else set())
+        if kept - lenses - raised:
+            why.append(f"below the floor by the lead's reason, it keeps {', '.join(ordered(kept))}")
+        lenses = lenses | kept
     run_ = ordered(lenses | raised if depth != "none" else lenses)
     first = [COR] if depth == "focused" and COR in run_ and len(run_) > 1 else []
     then = [x for x in run_ if x not in first]
