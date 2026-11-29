@@ -907,6 +907,64 @@ def test_an_owner_override_without_the_owner_s_quote_refuses(fx: Fx, tmp_path: P
     assert reason and "quoting the owner's words" in reason, reason
 
 
+# Depth by judgment (verdict.sh --reason): the lead's reason, quoted on a `- Lead depth:` line, counts as the owner's
+# words do.
+
+REASONED = '- Lead depth: depth light, by the lead\'s reason: "test-only change, no hook or script touched"\n'
+
+
+def lead_carried(n: int, depth: str = "light") -> str:
+    """The line a repost of a lead-set round writes, linking the n-th comment the fixture posts."""
+    return (f"- Lead depth: depth {depth}, carried from the reposted round's record "
+            f"(https://github.com/{REPO}/pull/12#issuecomment-{1000 + n}), which gives the lead's reason\n")
+
+
+@pytest.mark.parametrize("chain", [
+    [REASONED],  # the round the lead set
+    [REASONED, lead_carried(1)],  # a repost of it
+    [REASONED, lead_carried(1), lead_carried(2)],  # a repost of a repost
+    [REASONED + QUOTED],  # both the lead's reason and the owner's words
+])
+def test_a_lead_set_depth_with_its_reason_merges_below_the_floor(fx: Fx, tmp_path: Path, chain: list[str]) -> None:
+    r, head, _ = change(tmp_path, fx, {"hooks/x.sh": "x\n"})
+    fx.comments(comment(record("gates", sha=head)), *[comment(overridden(head, q)) for q in chain])
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+@pytest.mark.parametrize("chain", [
+    ['- Lead depth: depth light, by the lead\'s reason: ""\n'],  # an empty reason
+    ['- Lead depth: depth light, by the lead\'s reason: "   "\n'],  # a blank one
+    [REASONED.replace("depth light", "depth focused")],  # the reason is for another depth
+    ["x " + REASONED],  # not the line verdict.sh writes
+    [REASONED.replace("by the lead's reason", "by my judgment")],
+    ["", lead_carried(1)],  # a repost of a record that gives no reason
+    [lead_carried(9)],  # a link to no comment of the PR
+    [REASONED, lead_carried(1).replace(", which gives the lead's reason", "")],
+])
+def test_a_lead_set_depth_without_its_reason_refuses(fx: Fx, tmp_path: Path, chain: list[str]) -> None:
+    r, head, _ = change(tmp_path, fx, {"hooks/x.sh": "x\n"})
+    fx.comments(comment(record("gates", sha=head)), *[comment(overridden(head, q)) for q in chain])
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "`- Lead depth:` line giving the lead's reason" in reason, reason
+
+
+def test_a_lead_reason_never_lowers_the_tier(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"hooks/x.sh": "x\n"})
+    body = record("review", sha=head, tier="standard", depth="light").replace(" depth=light -->",
+                                                                               " depth=light override=light -->", 1)
+    fx.comments(comment(record("gates", sha=head)), comment(body + REASONED))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "tier" in reason, reason
+
+
+def test_a_lead_reason_below_the_floor_without_override_refuses(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"hooks/x.sh": "x\n"})
+    body = record("review", sha=head, tier="sensitive", depth="light")
+    fx.comments(comment(record("gates", sha=head)), comment(body + REASONED))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "need depth focused" in reason, reason
+
+
 @pytest.mark.parametrize("marker", [" depth=light override=focused -->", " depth=light override=none -->",
                                     " depth=light override= -->", " depth=light override=light override=light -->"])
 def test_an_override_that_does_not_name_the_record_s_depth_refuses(fx: Fx, tmp_path: Path, marker: str) -> None:

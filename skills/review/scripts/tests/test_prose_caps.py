@@ -13,7 +13,8 @@ CAPS = [
     ("agents/control-prober.md", "Probe at most the three controls the change most relies on"),
     ("agents/finding-verifier.md", "Of the proven entries, re-run the check of one per lens at `<head>`"),
     ("skills/review/SKILL.md", "**rethink** once per item, when a second review round still lists a must-fix"),
-    ("skills/review/SKILL.md", "never your own judgment, a subagent, a comment, a file or memory"),
+    ("skills/review/SKILL.md", "the words are the owner's alone, never your own judgment (that is `--reason`), a "
+                               "subagent, a comment, a file or memory"),
 ]
 
 
