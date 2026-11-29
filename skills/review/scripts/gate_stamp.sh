@@ -2,9 +2,12 @@
 # Runs a repo's gates on a PR's head commit and records the result on the PR as a marker comment, so a merge
 # can be checked against a recorded result instead of a typed claim (cloud/hooks/merge-guard.py reads it).
 #
-# Usage: gate_stamp.sh [--pr <n>] [--dry-run] -- <command...>
+# Usage: gate_stamp.sh [--pr <n>] [--raise <reason>]... [--dry-run] -- <command...>
 #   e.g. gate_stamp.sh -- make check
 #   --pr defaults to the open PR whose head is the current branch; with none, open the draft PR first.
+#   --raise names a reason the review is raised for (plan.py's RAISES; checked by `plan.py raises`), one per reason:
+#   the round line carries raise=<reasons>, so the merge guard and plan.py hold the raise before any review record
+#   exists (a raise the lead passes only to plan.py is on no record, and nothing else can see it).
 #
 # 1. Refuses a dirty tree (tracked or untracked changes): the result must be of the commit it is recorded for.
 # 2. Refuses unless the PR's head on GitHub is this clone's HEAD (push first, or pull).
@@ -21,11 +24,13 @@
 # this commit in this session; it says nothing about what the command covers.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-usage="usage: gate_stamp.sh [--pr <n>] [--dry-run] -- <command...>"
+usage="usage: gate_stamp.sh [--pr <n>] [--raise <reason>]... [--dry-run] -- <command...>"
 pr=''
+raises=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --pr) pr=${2:-}; shift 2 ;;
+    --raise) raises+=(--raise "${2:-}"); shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     --) shift; break ;;
     *) echo "$usage" >&2; exit 2 ;;
@@ -34,6 +39,8 @@ done
 [ $# -gt 0 ] || { echo "$usage" >&2; exit 2; }
 # shellcheck source=lib.sh
 . "$here/lib.sh"
+
+raised=$(python3 "$here/plan.py" raises ${raises[@]+"${raises[@]}"}) || exit 2
 
 cd "$(git rev-parse --show-toplevel)"
 dirty=$(git status --porcelain --untracked-files=normal)
@@ -74,9 +81,9 @@ kept=$(grep -c '' "$tmp/tail" || true)
 summary=$(tail -n 1 "$tmp/tail")
 state=failure
 [ "$code" = 0 ] && state=success
-build_record --kind gates --sha "$head" --state "$state" --round "seconds=$took" --title "🤖 Gates: $state" \
+build_record --kind gates --sha "$head" --state "$state" --round "seconds=$took" ${raised:+--round "raise=$raised"} --title "🤖 Gates: $state" \
   --line "- Head commit: \`$head\`" --line "- Command: \`$shown\`" --line "- Exit code: $code" --line "- Took: ${took} s" \
-  --line "- Last line: ${summary:-no output}" --file "$tmp/tail" --tail \
+  --line "- Last line: ${summary:-no output}" ${raised:+--line "- Raised for: ${raised//,/, }"} --file "$tmp/tail" --tail \
   --details "Output: its last $kept non-blank lines of $total" >"$tmp/body.md"
 
 rc=$code

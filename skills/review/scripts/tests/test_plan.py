@@ -1198,3 +1198,106 @@ def test_every_raise_reason_is_named_in_its_lens_s_row_of_the_reviewer_table() -
             assert reason not in named, f"{reason} is named in two rows"
             named[reason] = row.group(1)
     assert named == mod.RAISES
+
+
+# A raise carried by a record holds on every later round of the PR, and only a review at light or above records it.
+
+
+def with_round_pair(body: str, pair: str) -> str:
+    """`body` with `pair` added to its round line (its third line)."""
+    lines = body.split("\n")
+    assert lines[2].endswith(" -->"), lines[2]
+    lines[2] = lines[2][:-4] + f" {pair} -->"
+    return "\n".join(lines)
+
+
+@pytest.mark.parametrize("depth", [None, "focused", "full"])
+def test_a_fix_round_after_a_raised_round_keeps_the_raised_lens(w: World, tmp_path: Path, depth: str | None) -> None:
+    reviewed = w.commit({"evals/score.py": "x = 2\n"})
+    done = verdict(w, tmp_path, reviewed, [COR, CTL, VER], "standard", "FAIL", ("CTL-1",), extra=("--raise", "scorer"))
+    assert done.returncode == 0, done.stderr
+    head = w.commit({"evals/score.py": "x = 3\n"})
+    code, p, err = plan(w, *(["--depth", depth] if depth else []))
+    assert code == 0, err
+    assert CTL in lenses_of(p) and p["raise"] == ["scorer"] and p["carried"] == ["scorer"], p
+    assert p["round"] == ("fix" if depth is None else "first"), p  # a deeper round reviews the whole change
+    done = verdict(w, tmp_path, head, [COR, VER], "standard", depth=depth)
+    assert done.returncode == 2 and CTL in done.stderr and "planned" in done.stderr, done.stderr
+    done = verdict(w, tmp_path, head, [COR, GRD, CTL, LEAK, VER], "standard", depth=depth)
+    assert done.returncode == 0, done.stderr
+    f = dict(x for x in round_fields(w.comments()[-1]["body"]) if x[0] != "lens")
+    assert f["raise"] == "scorer" and CTL in f["planned"].split(","), f
+
+
+def test_a_raise_on_an_older_record_holds_past_a_newer_record_without_it(w: World, tmp_path: Path) -> None:
+    reviewed = w.commit({"evals/score.py": "x = 2\n"})
+    assert verdict(w, tmp_path, reviewed, [COR, CTL, VER], "standard", "FAIL", extra=("--raise", "scorer")).returncode == 0
+    later = w.commit({"evals/score.py": "x = 3\n"})
+    post(w, crafted(later, later, fail_output(later), tmp=tmp_path))  # a newer record that names no raise
+    w.commit({"evals/score.py": "x = 4\n"})
+    code, p, err = plan(w)
+    assert code == 0 and CTL in lenses_of(p) and p["carried"] == ["scorer"], (p, err)
+
+
+@pytest.mark.parametrize("assoc, edited, carried", [("OWNER", True, True), ("COLLABORATOR", False, True),
+                                                    ("CONTRIBUTOR", False, False), ("NONE", False, False)])
+def test_a_raise_counts_from_any_trusted_record_edited_or_not_and_from_no_untrusted_one(
+        w: World, tmp_path: Path, assoc: str, edited: bool, carried: bool) -> None:
+    head = w.commit({"evals/score.py": "x = 2\n"})
+    post(w, with_round_pair(crafted(head, head, fail_output(head), tmp=tmp_path), "raise=scorer"), assoc, edited)
+    code, p, err = plan(w)
+    assert code == 0, err
+    assert (CTL in lenses_of(p), p["carried"]) == (carried, ["scorer"] if carried else []), p
+
+
+def test_a_raise_on_a_gates_record_is_carried_into_the_first_review(w: World, tmp_path: Path) -> None:
+    head = w.commit({"evals/score.py": "x = 2\n"})
+    done = w.run("gate_stamp.sh", "--raise", "scorer", "--raise", "scorer", "--", "true")
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    assert dict(x for x in round_fields(body) if x[0] != "lens")["raise"] == "scorer"
+    assert "- Raised for: scorer" in body
+    code, p, err = plan(w)
+    assert code == 0 and CTL in lenses_of(p) and p["carried"] == ["scorer"], (p, err)
+    done = verdict(w, tmp_path, head, [COR, VER], "standard")
+    assert done.returncode == 2 and CTL in done.stderr, done.stderr
+
+
+def test_gate_stamp_refuses_an_unknown_raise_and_posts_nothing(w: World) -> None:
+    w.commit({"src/app.py": "x = 2\n"})
+    done = w.run("gate_stamp.sh", "--raise", "sensitive", "--", "touch", str(w.repo.parent / "ran"))
+    assert done.returncode == 2 and "names no reason" in done.stderr, done.stderr
+    assert w.writes() == [] and not (w.repo.parent / "ran").exists()
+
+
+def test_a_routine_record_is_refused_while_a_record_carries_a_raise(w: World, tmp_path: Path) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    assert w.run("gate_stamp.sh", "--raise", "question-set", "--", "true").returncode == 0
+    before = len(w.writes())
+    done = w.verdict("12", "--tier", "routine")
+    assert done.returncode == 2 and "raise=question-set" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+    code, p, err = plan(w)
+    assert code == 0 and (p["depth"], lenses_of(p)) == ("light", [CTL]), (p, err)
+    head = w.git(w.repo, "rev-parse", "HEAD")
+    done = verdict(w, tmp_path, head, [CTL, VER], "standard")  # the raised round, recorded above routine
+    assert done.returncode == 0, done.stderr
+    assert w.comments()[-1]["body"].split("\n")[1].endswith(f"reviewed={head} depth=light -->")
+
+
+def test_a_repost_of_a_round_that_did_not_plan_a_carried_raise_is_refused(w: World, tmp_path: Path) -> None:
+    reviewed = w.commit({"evals/score.py": "x = 2\n"})
+    assert verdict(w, tmp_path, reviewed, [COR, VER], "standard").returncode == 0
+    merge_main(w)
+    assert w.run("gate_stamp.sh", "--raise", "scorer", "--", "true").returncode == 0  # raised after the round
+    before = len(w.writes())
+    done = repost(w, tmp_path, reviewed)
+    assert done.returncode == 2 and "did not plan" in done.stderr and CTL in done.stderr, done.stderr
+    assert len(w.writes()) == before
+
+
+def test_a_carried_raise_naming_no_reason_is_refused(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    post(w, with_round_pair(crafted(head, head, fail_output(head), tmp=tmp_path), "raise=scorer,bogus"))
+    code, _, err = plan(w)
+    assert code == 2 and "'bogus'" in err, err

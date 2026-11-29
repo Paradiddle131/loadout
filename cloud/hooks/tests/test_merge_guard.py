@@ -661,7 +661,7 @@ def test_input_json_cannot_read_fails_closed_for_a_merge(fx: Fx, clone: Path, to
     assert bool(done.stdout.strip()) is refused
 
 
-# The round line (a record's third line) is for audits: the guard never reads it.
+# The round line (a record's third line) is for audits: the guard reads only its raise= pair (below).
 
 
 def round_line_of(body: str) -> str:
@@ -1259,3 +1259,82 @@ def test_the_exactly_spelled_clone_folder_is_rated_first(fx: Fx, tmp_path: Path)
              "tool_input": {"owner": "example-owner", "repo": "example-repo", "pullNumber": 12, "expectedHeadSha": head}}
     done = run_copy(fx, guard_with_clones(tmp_path, clones), event)
     assert done.returncode == 0 and "make it sensitive" in done.stdout, done.stdout + done.stderr
+
+
+# A raise (the review skill's --raise) recorded on any trusted record of the PR holds the change to a review at light,
+# whatever its paths' floor: the guard reads the round line's raise= pair, and nothing else on that line.
+
+
+def raised(body: str, reasons: str = "question-set") -> str:
+    """`body` with raise=<reasons> on its round line, as gate_stamp.sh --raise and verdict.sh --raise write it."""
+    lines = body.split("\n")
+    lines[2] = lines[2][:-4] + f" raise={reasons} -->"
+    return "\n".join(lines)
+
+
+def test_a_raise_on_the_gates_record_holds_a_floor_none_change_for_a_review(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    fx.comments(comment(raised(record("gates", sha=head))))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "no review record" in reason and "raise=question-set" in reason, reason
+    assert check(fx, r, "--check", f"{REPO}#12").returncode == 1
+
+
+@pytest.mark.parametrize("where", ["older gates", "older review", "edited review", "collaborator gates"])
+def test_a_raise_on_any_trusted_record_of_the_pr_holds_it(fx: Fx, tmp_path: Path, where: str) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    cs = {"older gates": [comment(raised(record("gates", sha=OLD)))],
+          "older review": [comment(raised(record("review", sha=OLD, depth="light")))],
+          "edited review": [comment(raised(record("review", sha=OLD, depth="light")), edited=True)],
+          "collaborator gates": [comment(raised(record("gates", sha=OLD)), assoc="COLLABORATOR")]}[where]
+    fx.comments(*cs, comment(record("gates", sha=head)))  # the newest gates record names no raise
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "raise=question-set" in reason, reason  # refused, whatever else the review record lacks
+
+
+@pytest.mark.parametrize("assoc", ["CONTRIBUTOR", "NONE"])
+def test_a_raise_on_an_untrusted_record_does_not_hold_the_merge(fx: Fx, tmp_path: Path, assoc: str) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    fx.comments(comment(raised(record("gates", sha=head)), assoc=assoc), comment(record("gates", sha=head)))
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+def test_a_raise_below_line_three_does_not_count(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    body = record("gates", sha=head).replace("- Head commit: x", "- Head commit: x raise=scorer")
+    fx.comments(comment(body))
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+def test_a_raised_floor_none_change_merges_on_a_light_review_of_its_head(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    fx.comments(comment(raised(record("gates", sha=head))),
+                comment(raised(record("review", sha=head, tier="standard", depth="light"))))
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+@pytest.mark.parametrize("review", ["routine none", "older light"])
+def test_a_raised_floor_none_change_needs_its_head_reviewed_at_light(fx: Fx, tmp_path: Path, review: str) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    rv = (record("review", sha=head, tier="routine", depth="none") if review == "routine none"
+          else raised(record("review", sha=OLD, tier="standard", depth="light")))
+    fx.comments(comment(raised(record("gates", sha=head))), comment(rv))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    if review == "routine none":
+        assert reason and "depth none" in reason and "raise=question-set" in reason, reason
+    else:
+        assert reason and "older head" in reason and "raise=question-set" in reason, reason
+
+
+def test_without_githubs_tip_a_raised_change_is_not_advised_a_routine_record(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"}, pin=False)
+    fx.comments(comment(raised(record("gates", sha=head))))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "no review record" in reason and "--tier routine" not in reason, reason
+
+
+def test_a_raise_leaves_a_standard_change_s_light_review_merging(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"src/app.py": "x = 2\n"})
+    fx.comments(comment(raised(record("gates", sha=head), "scorer")),
+                comment(raised(record("review", sha=head), "scorer")))
+    assert mcp(fx, r, expectedHeadSha=head) is None

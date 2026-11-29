@@ -21,7 +21,9 @@
 #   override= and the basis it names, with a link to that record, and takes no --reason or --owner.
 #   --raise names what the change touches that its paths cannot show (plan.py's RAISES): the plan adds the one lens
 #   that reason calls for, so --reviewers must name it too; a floor of none becomes light. The tier stays the paths';
-#   the round line carries raise=<reasons>. A --repost carries the reposted record's raise= and takes no --raise.
+#   the round line carries raise=<reasons>. A raise= on the round line of any trusted gates or review record of the
+#   PR joins --raise on every round (plan.py's "Carried raise"), and --tier routine refuses while one is carried.
+#   A --repost carries those raises, refuses when one names a lens the reposted round did not plan, and takes no --raise.
 #   --reviewers is every agent that ran in the round, the verifier included, split by commas or blanks.
 #   --cycle (1 for a first review), --dupes (findings the verifier merged), --nits and one --lens per agent named in
 #   --reviewers, no other, say what the round cost and found (required above routine; record.py review-round checks
@@ -55,9 +57,10 @@
 #   (with --file, which then needs --reviewed, the verifier output is checked as on every tier, its header with its
 #   `Dismissals:` line and its `Blocking:` line, and its VERDICT line decides the result),
 #   the comment says the tier needs gates only, and the session that wrote the change may run it, since the
-#   paths decide the tier. It is accepted whenever the paths' depth floor is none (a routine change, or a standard
-#   one a REVIEW.md line or `Depth: none` lets merge on gates alone), and records depth=none; such a change needs
-#   no review record at all. Above routine the author may run it too, posting the verifier's output unedited.
+#   paths decide the tier. It is accepted when the paths' depth floor is none (a routine change, or a standard
+#   one a REVIEW.md line or `Depth: none` lets merge on gates alone) and no trusted record of the PR carries raise=,
+#   and records depth=none; such a change needs no review record at all (with a raise= on a record, the merge guard
+#   needs a review at light). Above routine the author may run it too, posting the verifier's output unedited.
 #
 # Posts `🤖 Review: <result> (<tier> tier)` with, on its second line,
 #   the review marker (lib.sh has the format), with sha=<head>, state, tier=<tier>, reviewed=<sha> and depth=<d>
