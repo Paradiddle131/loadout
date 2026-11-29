@@ -12,11 +12,11 @@ by the owner, a member or a collaborator whose first line is `🤖 Gates: <state
 PR's current head as a success. In a local clone holding the head and the default branch GitHub names, the review skill's
 `plan.py floor` (tier.sh's tier and the paths' depth floor) runs against that branch's tip as GitHub's branches API
 names it when the clone holds that commit, else against `origin/<that branch>`; a review below the paths' tier
-refuses, as does a record whose `depth` is below the floor unless its `override` names that depth (a set depth,
-which verdict.sh records with the lead's reason or the owner's words, and which counts only on a record that quotes
-one of them, or on a repost whose link leads, through trusted and unedited review records of the PR, to one that
-does), and so does a check that fails or runs out of time. The clone is the session's working directory, else the
-cloud's `/home/user/<repo name>`; with neither holding the head and a copy of the default branch the floor cannot be
+refuses, as does a record whose `depth` is below the floor unless its `override` names that depth (the owner's
+override, which verdict.sh records with the owner's words, and which counts only on a record that quotes them, or
+on a repost whose link leads, through trusted and unedited review records of the PR, to one that does), and so
+does a check that fails or runs out of time. The clone is the session's working directory, else the cloud's
+`/home/user/<repo name>`; with neither holding the head and a copy of the default branch the floor cannot be
 computed, and the merge is refused. A review record without `depth` never counts.
 When the floor is `none` and it was computed against GitHub's tip, no review record is needed: the gates record
 alone lets the merge go when the newest trusted review record is absent, for an older head, or an unedited,
@@ -65,15 +65,12 @@ MARKER = re.compile(r"<!-- loadout:(gates|review)((?: [a-z]+=[^\s=]+)+) -->")
 TITLE = {"gates": re.compile(r"🤖 Gates: (success|failure)"),
          "review": re.compile(r"🤖 Review: (pass|fail) \((routine|standard|sensitive) tier\)")}
 FIELDS = {"gates": {"sha", "state"}, "review": {"sha", "state", "tier", "reviewed", "depth", "override"}}
-OVERRIDES = ("light", "focused", "full")  # what verdict.sh's --reason or --owner may set a round's depth to
-# The lines verdict.sh writes under the marker of a round whose depth was set: the lead's reason or the owner's words,
-# or a repost's link to the record it carries, which the guard follows to a record that quotes one of them.
-QUOTED = [re.compile(r'- Owner override: depth (light|focused|full), by the owner\'s words: ".*\S.*"'),
-          re.compile(r'- Lead depth: depth (light|focused|full), by the lead\'s reason: ".*\S.*"')]
-CARRIED = [re.compile(r"- Owner override: depth (light|focused|full), carried from the reposted round's record "
-                      r"\((https://\S+)\), which quotes the owner"),
-           re.compile(r"- Lead depth: depth (light|focused|full), carried from the reposted round's record "
-                      r"\((https://\S+)\), which gives the lead's reason")]
+OVERRIDES = ("light", "focused", "full")  # what verdict.sh's --owner may set a round's depth to
+# The lines verdict.sh writes under the marker of an overridden round: the owner's words, or a repost's link to the
+# record it carries, which the guard follows to a record that quotes them.
+OWNER_WORDS = re.compile(r'- Owner override: depth (light|focused|full), by the owner\'s words: ".*\S.*"')
+OWNER_CARRIED = re.compile(r"- Owner override: depth (light|focused|full), carried from the reposted round's record "
+                           r"\((https://\S+)\), which quotes the owner")
 CLONES = Path("/home/user")  # where a cloud session's clones live, one per repo, by its name
 RANK = {"routine": 0, "standard": 1, "sensitive": 2}
 DEPTH = {"none": 0, "light": 1, "focused": 2, "full": 3}
@@ -173,11 +170,10 @@ def body_lines(c: dict) -> list[str]:
     return (c.get("body") or "").replace("\r\n", "\n").split("\n")
 
 
-def depth_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
-    """Whether review record `c` quotes what set its depth `override`: on its own `by the lead's reason` or `by the
-    owner's words` line, or on a repost's `carried from` line whose link names another trusted, unedited review record
-    of this PR, with the same override, that does (followed to the end of the chain; a loop, a dead link or a record
-    without a quote fails).
+def owner_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
+    """Whether review record `c` quotes the owner's words for `override`: on its own `by the owner's words` line, or on a
+    repost's `carried from` line whose link names another trusted, unedited review record of this PR, with the same
+    override, that does (followed to the end of the chain; a loop, a dead link or a record without words fails).
 
     Each linked record is read once, whatever links lead to it, so the walk is linear in the PR's comments."""
     by_url = {o.get("html_url"): o for o in trusted}
@@ -185,10 +181,9 @@ def depth_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
     while todo:
         for ln in body_lines(todo.pop())[3:]:
             s = ln.strip()
-            if any((m := rx.fullmatch(s)) and m.group(1) == override for rx in QUOTED):
+            if (m := OWNER_WORDS.fullmatch(s)) and m.group(1) == override:
                 return True
-            m = next((m for rx in CARRIED if (m := rx.fullmatch(s))), None)
-            if m and m.group(1) == override and m.group(2) not in seen:
+            if (m := OWNER_CARRIED.fullmatch(s)) and m.group(1) == override and m.group(2) not in seen:
                 seen.add(m.group(2))
                 o = by_url.get(m.group(2))
                 lines = body_lines(o) if o else []
@@ -201,7 +196,7 @@ def depth_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
 
 def record_problem(kind: str, c: dict, head: str, trusted: list[dict] | None = None) -> tuple[str, dict]:
     """Why `c`, the newest trusted marker comment of `kind`, records no success on `head` ('' when it does); `trusted`
-    is the PR's trusted comments, where a repost's override is traced to the record that quotes its basis."""
+    is the PR's trusted comments, where a repost's override is traced to the record that quotes the owner."""
     lines = body_lines(c)
     where = f"the newest {kind} record ({c.get('html_url') or 'comment ' + str(c.get('id'))})"
     if c.get("updated_at") != c.get("created_at"):
@@ -230,10 +225,9 @@ def record_problem(kind: str, c: dict, head: str, trusted: list[dict] | None = N
                 "count"), {"older": True}
     if kind == "review" and "depth" not in fields:
         return f"{where} carries no depth, so its depth floor cannot be checked", {}
-    if kind == "review" and "override" in fields and not depth_quoted(fields["override"], c, trusted or []):
-        return (f"{where} carries override={fields['override']} but no `- Lead depth:` line giving the lead's reason "
-                "nor `- Owner override:` line quoting the owner's words, or one carried from a record of this PR that "
-                "does, so the override does not count"), {}
+    if kind == "review" and "override" in fields and not owner_quoted(fields["override"], c, trusted or []):
+        return (f"{where} carries override={fields['override']} but no `- Owner override:` line quoting the "
+                "owner's words, or one carried from a record of this PR that does, so the override does not count"), {}
     if state != "success":
         return f"{where} says {state}", {"state": state}
     return "", fields
@@ -319,7 +313,7 @@ def check_merge(repo: str | None, number: str | None, expected: str | None, cwd:
         return (f"refused merging PR {number} of {repo}: the merge names head {expected}, but the PR's head "
                 f"is now {head}. Check the new head's gates and review, then merge naming it"), head
     newest: dict[str, dict] = {}
-    trusted: list[dict] = []  # every trusted marker comment, where a repost's override is traced to its quote
+    trusted: list[dict] = []  # every trusted marker comment, where a repost's override is traced to the owner's words
     ignored: dict[str, set[str]] = {"gates": set(), "review": set()}
     for c in sorted(comments(repo, number), key=lambda c: (str(c.get("created_at")), c.get("id") or 0)):
         lines = body_lines(c)

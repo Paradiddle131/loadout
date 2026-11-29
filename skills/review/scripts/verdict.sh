@@ -5,20 +5,17 @@
 # Usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] \
 #          --reviewers "<names>" --reviewed <sha> --file <verifier output> \
 #          --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... \
-#          [--depth none|light|focused|full] [--reason "<why this depth fits the change>"] [--owner "<the owner's words>"] \
-#          [--raise <reason>]... [--repost] [--dry-run]
+#          [--depth none|light|focused|full] [--owner "<the owner's words>"] [--raise <reason>]... [--repost] [--dry-run]
 #   The round's plan is plan.py's, computed here from what GitHub names (the PR's head, its default branch and that
 #   branch's tip, the PR's newest trusted review record) and REVIEW.md on that tip; plan.py's header has the rules and
 #   the table of its inputs. --depth raises the plan's depth above the paths' floor, never below it, except under
-#   --reason or --owner (light at least). Above routine, --reviewers must name every planned lens and finding-verifier, and each
+#   --owner (light at least). Above routine, --reviewers must name every planned lens and finding-verifier, and each
 #   planned lens's --lens effort must be at least its planned effort; extra lenses are accepted. The depth goes on the marker (depth=), and depth, floor and
 #   planned on the round line.
-#   --reason gives the lead's own reason for this round's depth (the review skill's depth by judgment: what the change
-#   touches and why that depth covers its risk, in plan.py's REASON shape), and --owner quotes the owner's instruction
-#   that set it: with either, --depth is taken as given (light, focused or full), below the floor too; the marker
-#   carries override=<depth>, which the merge guard accepts below the floor, and the record quotes the reason on a
-#   `- Lead depth:` line and the owner's words on a `- Owner override:` line. A --repost carries the reposted record's
-#   override= and the basis it names, with a link to that record, and takes no --reason or --owner.
+#   --owner quotes the owner's instruction that set this round's depth (the review skill's owner override): --depth is
+#   then taken as given (light, focused or full), below the floor too; the marker carries override=<depth>, which
+#   the merge guard accepts below the floor, and the record quotes the words. A --repost carries the reposted
+#   record's override= and takes no --owner.
 #   --raise names what the change touches that its paths cannot show (plan.py's RAISES): the plan adds the one lens
 #   that reason calls for, so --reviewers must name it too; a floor of none becomes light. The tier stays the paths';
 #   the round line carries raise=<reasons>. A --repost carries the reposted record's raise= and takes no --raise.
@@ -70,9 +67,8 @@
 set -euo pipefail
 export LC_ALL=C # bash's [[:space:]] in the header patterns and blocking.py's blanks agree only in the C locale
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--reason "<why>"] [--owner "<words>"] [--raise <reason>]... [--repost] [--dry-run]'
+usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--owner "<words>"] [--raise <reason>]... [--repost] [--dry-run]'
 pr='' tier='' result='' reviewers='' reviewed='' file='' cycle='' dupes='' nits='' repost='' depth='' owner='' has_owner=''
-reason='' has_reason=''
 lens=() raises=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -86,7 +82,6 @@ while [ $# -gt 0 ]; do
     --nits) nits=${2:-}; shift 2 ;;
     --depth) depth=${2:-}; shift 2 ;;
     --owner) owner=${2:-}; has_owner=1; shift 2 ;;
-    --reason) reason=${2:-}; has_reason=1; shift 2 ;;
     --lens) lens+=(--lens "${2:-}"); shift 2 ;;
     --raise) raises+=(--raise "${2:-}"); shift 2 ;;
     --repost) repost=--repost; shift ;;
@@ -194,7 +189,7 @@ head=$(pr_head "$pr")
 default=$(pr_default_branch "$pr")
 # The plan: plan.py reads its own inputs from GitHub and force-fetches the default branch's tip GitHub names.
 plan_args=(record --pr "$pr" --tier "$tier" ${depth:+--depth "$depth"} ${has_owner:+--owner "$owner"}
-  ${has_reason:+--reason "$reason"} ${raises[@]+"${raises[@]}"})
+  ${raises[@]+"${raises[@]}"})
 if [ "$tier" = routine ]; then
   plan_args+=(--routine)
 else
@@ -206,11 +201,11 @@ plan_out=$(python3 "$here/plan.py" ${plan_args[@]+"${plan_args[@]}"} 2>"$why") |
   die "${reason#plan.py: }"
 }
 rm -f "$why"
-plan_head='' plan_depth='' plan_pairs='' plan_override='' plan_record='' plan_carries=''
+plan_head='' plan_depth='' plan_pairs='' plan_override='' plan_record=''
 while read -r k v; do
   case "$k" in
     head) plan_head=$v ;; depth) plan_depth=$v ;; pairs) plan_pairs=$v ;; override) plan_override=$v ;;
-    record) plan_record=$v ;; carries) plan_carries+=" $v" ;;
+    record) plan_record=$v ;;
   esac
 done <<<"$plan_out"
 [ "$plan_head" = "$head" ] || die "PR $pr's head moved while the plan was read: run again"
@@ -269,14 +264,9 @@ lines=(--line "- Head commit: \`$head\`" --line "- Reviewed commit: \`$reviewed\
   --line "- Tier from the paths: $computed" --line "- Depth: $plan_depth (${plan_pairs// /, })"
   --line "- Reviewers: ${reviewers:-none}")
 if [ -n "$plan_override" ] && [ -n "$repost" ]; then
-  # The basis the reposted record names (plan.py's `carries`), linked so the merge guard can follow it there.
-  [[ " $plan_carries " != *" lead "* ]] ||
-    lines+=(--line "- Lead depth: depth $plan_override, carried from the reposted round's record${plan_record:+ ($plan_record)}, which gives the lead's reason")
-  [[ " $plan_carries " != *" owner "* ]] ||
-    lines+=(--line "- Owner override: depth $plan_override, carried from the reposted round's record${plan_record:+ ($plan_record)}, which quotes the owner")
+  lines+=(--line "- Owner override: depth $plan_override, carried from the reposted round's record${plan_record:+ ($plan_record)}, which quotes the owner")
 elif [ -n "$plan_override" ]; then
-  [ -z "$has_reason" ] || lines+=(--line "- Lead depth: depth $plan_override, by the lead's reason: \"$reason\"")
-  [ -z "$has_owner" ] || lines+=(--line "- Owner override: depth $plan_override, by the owner's words: \"$owner\"")
+  lines+=(--line "- Owner override: depth $plan_override, by the owner's words: \"$owner\"")
 fi
 [ "$tier" != routine ] || lines+=(--line "- The routine tier needs gates only: no reviewer was required.")
 round=()

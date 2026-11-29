@@ -31,8 +31,7 @@ only `lens` may repeat. A review round adds cycle, lenses, dupes, mustfix, nits,
 <tokens>:<seconds>:<findings> per agent, and dismissals and promoted from the verifier's one header line (a re-post:
 repost=1, lenses and mustfix only); a review record also carries depth, floor and planned (plan.py's: the depth
 the round ran at, the paths' floor, and the planned lenses with the verifier, or `none`), and raise (the reasons a
-raised round named, when it named any); a round whose depth was set (the lead's recorded reason, or the owner's words)
-carries override=<that depth> on its marker.
+raised round named, when it named any); a round whose depth the owner set carries override=<that depth> on its marker.
 """
 
 from __future__ import annotations
@@ -307,8 +306,7 @@ def build(a: argparse.Namespace) -> str:
         marker += f" depth={a.depth}"
     if a.override:
         if a.override != a.depth or a.override == "none":
-            sys.exit("record.py: --override names the depth the lead or the owner set (light, focused or full), the same "
-                     "as --depth")
+            sys.exit("record.py: --override names the depth the owner set (light, focused or full), the same as --depth")
         marker += f" override={a.override}"
     marker += " -->"
     try:
