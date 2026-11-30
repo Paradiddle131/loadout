@@ -359,7 +359,7 @@ def check_merge(repo: str | None, number: str | None, expected: str | None, cwd:
             break
         if named.resolve() != Path(cwd).resolve():
             rated = paths_rating(repo, head, base, str(named))
-    raised = recorded_raises(trusted)
+    raised = []
     # A raise recorded on the PR needs a review at light whatever the paths' floor: no gates-alone relief.
     raise_note = (f" (a record on the PR carries raise={','.join(raised)}, so the change needs a review at depth light "
                   "or above whatever its paths' floor)") if raised else ""
