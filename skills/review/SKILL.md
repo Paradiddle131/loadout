@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 20.0.0
+  version: 20.0.1
 ---
 
 # Review
@@ -70,7 +70,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 ## 4. Verify and rank
 
 - Every lens report names the head the verifier will read; a lens behind it reruns first, so no commit goes to the verifier unread.
-- Give [`finding-verifier`](../../agents/finding-verifier.md), a fresh subagent that served as no lens in the round, every reviewer's raw output, the same range, the change base, the settled findings and the quoted issue.
+- Give [`finding-verifier`](../../agents/finding-verifier.md), a fresh subagent in the foreground that served as no lens in the round, every reviewer's raw output, the same range, the change base, the settled findings and the quoted issue.
 - It reproduces each finding, drops the unconfirmed, keeps `unverified` claims apart, and ranks the rest `must-fix`, `nit` (at most five) or `pre-existing` (true at the change's merge-base with the default branch, not at the round's base).
 - It challenges every lens's unproven `Ruled out` entry, re-runs a sample of the proven ones (its Check list sets the size and when all are re-run), promotes one whose run shows the defect as `<LENS>-RO-<n>`, and counts them on its `Dismissals: re-ran <n>, promoted <m>` line, which step 7 copies onto the record.
 - A finding blocks by the harm it names: a `must-fix` carries a `harm:` line saying who acts wrongly or what breaks once the change lands, and the verifier's one-line `Blocking:` list repeats each with its harm; a real defect this change adds with no such harm is a `nit`.
@@ -115,6 +115,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
   It refuses an output with any other line that starts with `VERDICT:`, `Reviewed:` or `Blocking:`, wherever it stands, in a code fence or indented too.
 - It posts the output as a PR comment that starts with `🤖` and names the reviewed commit and the head, as the `🤖 Review` record: `success` when the verifier's `VERDICT` line says `PASS` (for `routine`, when `--result` is `pass`, its default; given a `--file`, which then needs `--reviewed`, the output is checked as on every tier, its header with its `Dismissals:` line and its `Blocking:` line, and its `VERDICT` line decides).
 - Above `routine` it also takes the round's cost and shape, refusing a malformed or missing value: `--reviewers` names every agent that ran, the verifier included; `--cycle <n>` (1 for a first review), `--dupes <n>` (findings the verifier merged), `--nits <n>`, and one `--lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"` per agent named there and no other, copied from the usage the harness printed when that agent returned (total tokens; duration in ms / 1000, rounded; findings raised, or kept for the verifier).
+  The harness prints an agent's usage only when it returns in the foreground: an agent that ran in the background hands back its report and no usage, and none follows, so record the verdict in the turn its report arrives and never end a turn waiting for usage; a round whose usage was never printed is run again in the foreground before its verdict is recorded.
   The must-fix count comes from the `Blocking:` line, and the verifier's `Dismissals: re-ran <n>, promoted <m>` line in its header adds both numbers; it refuses an output whose header has no such line, two of them, or more promoted than re-ran.
   Re-posting a verdict after a clean merge of the default branch (step 6) takes `--repost` in place of that usage: no reviewer ran, so the record carries none; it refuses when a record of the PR raises a lens the reposted round did not plan.
 - A review record's marker carries `depth=<d>`, the depth the merge guard checks; its third line, of which the guard reads only `raise=`, carries `v=<this skill's version>` and `kit=<the collection commit the scripts ran from>`, then the round's numbers and `depth`, `floor`, `planned` and any `raise` (a gates record: the command's seconds and any `raise`); a table of the per-agent numbers follows the record's list.
