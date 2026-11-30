@@ -27,7 +27,9 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
   The lead or a reviewer may raise.
   Once a gates or review record by the owner, a member or a collaborator carries `raise=` on its round line, `plan.py` and `verdict.sh` add its lenses to every later round of the PR without `--raise`, and the merge guard holds the change for a review at `light` or above (steps 7 and 8).
   A raise passed to `plan.py` alone is on no record, so nothing else sees it: put it on the gates record before the first round.
-  Limits: a record's raise holds for the life of the PR, and deleting a record, or editing its `raise=` pair away, hides that record's raise.
+  Nobody drops a raise a round has run with, by omitting it, deleting its record or editing its `raise=` pair away.
+  The scripts carry a raise while some record of the PR holds it; deleting or editing away the last one hides it, so that part of the rule is text only.
+  A record's raise holds for the life of the PR.
   An area that needs the whole sensitive set on every change goes under `REVIEW.md § Sensitive`, by the owner.
 - **Depth by judgment:** the lead, attended or unattended, chooses the depth that fits the change's risk and the lenses it adds (`--raise`, `--reviewers`); the floor is the default, not a gate to ask past.
   To go below it, set `light`, `focused` or `full` on any path, sensitive ones included, with your reason: pass `--depth <d> --reason "<what the change touches and why this depth covers its risk>"` to `plan.py` and `verdict.sh` (a test-only or report-only change on a sensitive path is the usual case); the scripts refuse a reason under four words or made of filler.

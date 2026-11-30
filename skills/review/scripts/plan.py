@@ -36,7 +36,7 @@ depth aside):
 | Answered lenses | that record's `Blocking:` ids, by their first part | a trusted record | a part that names no lens plans correctness-reviewer; the record narrows only when its tier and depth are at least this round's |
 | `--depth` | the lead's argument | the lead | the depth is the higher of it and the floor; one below the floor refuses, unless `--reason` or `--owner` is passed |
 | `--raise` | the lead's argument, a reason RAISES names | the lead | adds that reason's lens, never removes one; a floor of none becomes light; recorded as `raise=` on the round line; the tier stays the paths' |
-| Carried raise | the same comments: the `raise=` pair on the round line (third line) of every gates or review marker comment by the owner, a member or a collaborator | a trusted record on the PR | joined to `--raise` on every round, whatever that record's head, depth or shape and whether it was edited (a raise only adds a lens); a reason RAISES does not name refuses; recorded as `raise=` on the new record, a repost's included; a routine record (`--tier routine`) refuses while one is carried; deleting a record, or editing its `raise=` pair away, hides that record's raise |
+| Carried raise | the same comments: the `raise=` pair on the round line (third line) of every gates or review marker comment by the owner, a member or a collaborator | a trusted record on the PR | joined to `--raise` on every round, whatever that record's head, depth or shape and whether it was edited (a raise only adds a lens); a reason RAISES does not name refuses; recorded as `raise=` on the new record, a repost's included; a routine record (`--tier routine`) refuses while one is carried; deleting a record, or editing its `raise=` pair away, hides that record's raise, which the review skill forbids (text only) |
 | `--reason` | the lead's argument, its own words on why the depth covers the change's risk | the lead, by the review skill's rule (depth by judgment) | sets the depth to `--depth` exactly (light at least), recorded as `override=` with the reason (REASON's shape); below the floor it lowers only the depth's other lenses and so a fix round's scope, never guardrail-reviewer on sensitive paths or the lenses REVIEW.md names for the paths; a later round narrows from it only at no greater depth |
 | `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule | sets the depth as `--reason` does, alone or beside it, keeping the same lenses below the floor; recorded with the quote in its place |
 | `--reviewers`, `--lens` | the lead's arguments to verdict.sh | the lead | must cover every planned lens and the verifier, each planned lens at its planned effort or above; extra lenses are accepted |
@@ -294,8 +294,8 @@ def carried_raises(comments: list[dict]) -> list[str]:
                 found |= {r for r in m.group(1).split(",") if r}
     if unknown := sorted(found - set(RAISES)):
         raise Refused(f"a record on the PR raises {unknown[0]!r}, which names no reason this kit knows (one of "
-                      f"{', '.join(RAISES)}): a raise a round has run with is never dropped, so post the round anew "
-                      "from a kit that knows it, or ask the owner")
+                      f"{', '.join(RAISES)}): nobody drops a raise a round has run with (the review skill, step 1), "
+                      "so post the round anew from a kit that knows it, or ask the owner")
     return sorted(found)
 
 
