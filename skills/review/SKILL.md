@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 19.0.0
+  version: 20.0.0
 ---
 
 # Review
@@ -22,9 +22,14 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
   - **routine:** the globs under `REVIEW.md § Routine`; with no such list, prose documentation (`**/*.md`, `**/*.txt`, licence files) outside the sensitive set.
   - **standard:** every other path.
 - `REVIEW.md` is read from the default branch, never from the change.
-- **Raise** when the change touches what its paths cannot show: pass `--raise <reason>` to `plan.py` and `verdict.sh`, one per reason, each a reason the reviewer table in step 3 names, on every round of the change.
+- **Raise** when the change touches what its paths cannot show: pass `--raise <reason>` to `plan.py`, to `gate_stamp.sh` (step 2) and to `verdict.sh`, one per reason, each a reason the reviewer table in step 3 names.
   A raise adds the one lens its reason calls for, at the depth the round has anyway (`light` when the floor is none), with ordinary fix rounds; it never changes the tier, so the sensitive set, `focused` and the sensitive fix-round rule come only from the paths.
-  The lead or a reviewer may raise; nobody drops a raise a round has run with.
+  The lead or a reviewer may raise.
+  Once a gates or review record by the owner, a member or a collaborator carries `raise=` on its round line, `plan.py` and `verdict.sh` add its lenses to every later round of the PR without `--raise`, and the merge guard holds the change for a review at `light` or above (steps 7 and 8).
+  A raise passed to `plan.py` alone is on no record, so nothing else sees it: put it on the gates record before the first round.
+  Nobody drops a raise a round has run with, by omitting it, deleting its record or editing its `raise=` pair away.
+  The scripts carry a raise while some record of the PR holds it; deleting or editing away the last one hides it, so that part of the rule is text only.
+  A record's raise holds for the life of the PR.
   An area that needs the whole sensitive set on every change goes under `REVIEW.md § Sensitive`, by the owner.
 - **Depth by judgment:** the lead, attended or unattended, chooses the depth that fits the change's risk and the lenses it adds (`--raise`, `--reviewers`); the floor is the default, not a gate to ask past.
   To go below it, set `light`, `focused` or `full` on any path, sensitive ones included, with your reason: pass `--depth <d> --reason "<what the change touches and why this depth covers its risk>"` to `plan.py` and `verdict.sh` (a test-only or report-only change on a sensitive path is the usual case); the scripts refuse a reason under four words or made of filler.
@@ -38,9 +43,9 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
 
 ## 2. Stamp the gates
 
-- With the default branch merged in, a clean tree and the head pushed, run `$R/scripts/gate_stamp.sh [--pr <n>] -- <the repo's fast gates>`: it runs them on that head and posts the `🤖 Gates` record, a comment on the item's PR naming the head (open the draft PR first).
+- With the default branch merged in, a clean tree and the head pushed, run `$R/scripts/gate_stamp.sh [--pr <n>] [--raise <reason>]... -- <the repo's fast gates>`: it runs them on that head and posts the `🤖 Gates` record, a comment on the item's PR naming the head (open the draft PR first), with `raise=` on its round line for each `--raise` (step 1).
 - Red: back to the author, as a cycle (step 5); no reviewer starts on red.
-- Done when the gates record is `success` on the head; a change whose depth is none goes to step 6.
+- Done when the gates record is `success` on the head; a change whose depth is none, with no raise on a record of the PR, goes to step 6.
 
 ## 3. Find
 
@@ -102,6 +107,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 ## 7. Record the verdict
 
 - Run `$R/scripts/verdict.sh --reviewed <sha> [--depth <d>] [--reason "<why>"] [--raise <reason>]...` (its header gives the other arguments) with the verifier's output unedited (the author may run it; the script cannot tell the verifier's output from a typed one, so the rule is to post it unedited); for a change whose floor is none, `verdict.sh --tier routine` may record that no reviewer ran, which the change's own author may run, and no record is required.
+  A raise on a record of the PR (step 1) ends both: `verdict.sh --tier routine` refuses, and the round the plan names is recorded at `--tier standard` or above, its depth `light` at least.
 - It recomputes the tier and refuses a lower one than the paths give, and refuses unless the PR head equals the reviewed commit or differs from it only by a clean merge of the default branch.
 - It computes the plan itself (`plan.py record`) and refuses a depth below the floor (unless `--reason` gives the lead's reason or `--owner` quotes the owner's words), a `--reviewers` set missing a planned lens or `finding-verifier`, and a planned lens whose `--lens` effort is below its planned effort; extra lenses and higher efforts are accepted.
 - Above `routine` it takes the result from the output's header, its first lines: the first non-blank line `VERDICT:`, then `Reviewed:`, then `Blocking:`; it refuses an output that does not open with them, one whose lines name a commit other than `--reviewed`, one whose `Blocking:` line (right after `Reviewed:`) is missing, lists a must-fix whose harm is missing, under two words or made only of `blocking.py`'s filler words, or whose id opens no `###` line below it, fenced or not, lists none on a `FAIL` or any on a `PASS`, and a `--result` that contradicts its verdict.
@@ -110,13 +116,13 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 - It posts the output as a PR comment that starts with `🤖` and names the reviewed commit and the head, as the `🤖 Review` record: `success` when the verifier's `VERDICT` line says `PASS` (for `routine`, when `--result` is `pass`, its default; given a `--file`, which then needs `--reviewed`, the output is checked as on every tier, its header with its `Dismissals:` line and its `Blocking:` line, and its `VERDICT` line decides).
 - Above `routine` it also takes the round's cost and shape, refusing a malformed or missing value: `--reviewers` names every agent that ran, the verifier included; `--cycle <n>` (1 for a first review), `--dupes <n>` (findings the verifier merged), `--nits <n>`, and one `--lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"` per agent named there and no other, copied from the usage the harness printed when that agent returned (total tokens; duration in ms / 1000, rounded; findings raised, or kept for the verifier).
   The must-fix count comes from the `Blocking:` line, and the verifier's `Dismissals: re-ran <n>, promoted <m>` line in its header adds both numbers; it refuses an output whose header has no such line, two of them, or more promoted than re-ran.
-  Re-posting a verdict after a clean merge of the default branch (step 6) takes `--repost` in place of that usage: no reviewer ran, so the record carries none.
-- A review record's marker carries `depth=<d>`, the depth the merge guard checks; its third line, which the guard does not read, carries `v=<this skill's version>` and `kit=<the collection commit the scripts ran from>`, then the round's numbers and `depth`, `floor` and `planned` (a gates record: the command's seconds); a table of the per-agent numbers follows the record's list.
-- Done when both records are `success` on the PR's head commit, or, for a change whose floor is none, the gates record is.
+  Re-posting a verdict after a clean merge of the default branch (step 6) takes `--repost` in place of that usage: no reviewer ran, so the record carries none; it refuses when a record of the PR raises a lens the reposted round did not plan.
+- A review record's marker carries `depth=<d>`, the depth the merge guard checks; its third line, of which the guard reads only `raise=`, carries `v=<this skill's version>` and `kit=<the collection commit the scripts ran from>`, then the round's numbers and `depth`, `floor`, `planned` and any `raise` (a gates record: the command's seconds and any `raise`); a table of the per-agent numbers follows the record's list.
+- Done when both records are `success` on the PR's head commit, or, for a change whose floor is none and that no record of the PR raises, the gates record is.
 
 ## 8. Merge
 
-- Merge when both records are `success` on the PR's head commit (for a floor-none change, the gates record, where the guard's clone holds the head and GitHub's tip, and the newest review record, if any, an unedited, well-formed success or one for an older head), naming that head in the merge; the merge guard recomputes the floor, in the session's clone or the cloud's `/home/user/<repo name>`, and refuses where neither holds the head and the default branch, a review record without a `depth`, or with one below it unless its `override=` names that depth and a `- Lead depth:` line under it quotes the lead's reason or a `- Owner override:` line the owner's words, or, on a repost, links a trusted review record of the PR that does; on cloud a hook refuses it otherwise, and refuses any Bash command whose text holds `pr merge` or a `pulls/<n>/merge` endpoint, so merge there with the MCP merge tool (`expectedHeadSha`) or a script that calls the hook's `--check <owner>/<repo>#<n>` (`cloud/hooks/merge-guard.py`), as the autopilot's `merge.sh` does.
+- Merge when both records are `success` on the PR's head commit (for a floor-none change, the gates record, where the guard's clone holds the head and GitHub's tip, and the newest review record, if any, an unedited, well-formed success or one for an older head; a `raise=` on the round line of any trusted gates or review record of the PR, whatever its head or edits, voids that relief and sets the depth the review record needs to `light` at least), naming that head in the merge; the merge guard recomputes the floor, in the session's clone or the cloud's `/home/user/<repo name>`, and refuses where neither holds the head and the default branch, a review record without a `depth`, or with one below it unless its `override=` names that depth and a `- Lead depth:` line under it quotes the lead's reason or a `- Owner override:` line the owner's words, or, on a repost, links a trusted review record of the PR that does; on cloud a hook refuses it otherwise, and refuses any Bash command whose text holds `pr merge` or a `pulls/<n>/merge` endpoint, so merge there with the MCP merge tool (`expectedHeadSha`) or a script that calls the hook's `--check <owner>/<repo>#<n>` (`cloud/hooks/merge-guard.py`), as the autopilot's `merge.sh` does.
 - Where the owner keeps the merge (a repo's own rule, an autopilot profile's merge policy, or the owner's word), skip the merge and list the PR as ready; step 9 still runs.
 
 ## 9. File and brief
