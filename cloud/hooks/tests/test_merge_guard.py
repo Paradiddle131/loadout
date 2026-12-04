@@ -976,7 +976,7 @@ def test_an_override_that_does_not_name_the_record_s_depth_refuses(fx: Fx, tmp_p
 
 
 @pytest.mark.parametrize("files, tier, marker", [
-    ({"hooks/x.sh": "x\n"}, "sensitive", " depth=none override=none -->"),  # an override never skips review
+    ({"hooks/x.sh": "x\n"}, "sensitive", " depth=none override=light -->"),  # an override names its own depth
     ({"src/app.py": "x = 2\n"}, "standard", " depth=focused override=light -->"),  # above the floor, yet malformed
 ])
 def test_an_override_marker_out_of_shape_refuses_even_where_the_floor_would_not(fx: Fx, tmp_path: Path,
@@ -1338,3 +1338,82 @@ def test_a_raise_leaves_a_standard_change_s_light_review_merging(fx: Fx, tmp_pat
     fx.comments(comment(raised(record("gates", sha=head), "scorer")),
                 comment(raised(record("review", sha=head), "scorer")))
     assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+# No reviewer by a set depth (verdict.sh --depth none): the owner's words on any path; the lead's reason only where
+# nothing keeps a lens (plan.py floor's `kept none`), with no raise on the PR, rated against GitHub's tip.
+
+WAIVABLE = "## Sensitive\n- `src/**` — the app; waivable\n"
+OWNER_NONE = '- Owner override: depth none, by the owner\'s words: "Review override: no-review"\n'
+LEAD_NONE = '- Lead depth: depth none, by the lead\'s reason: "test-only change, no hook or script touched"\n'
+
+
+def no_reviewer(head: str, tier: str, quote: str) -> str:
+    return record("review", sha=head, tier=tier, depth="none").replace(" depth=none -->",
+                                                                      " depth=none override=none -->", 1) + quote
+
+
+@pytest.mark.parametrize("files, base, quote", [
+    ({"hooks/x.sh": "x\n"}, None, OWNER_NONE),  # the owner's words, on the built-in floor
+    ({"src/app.py": "x = 2\n"}, WAIVABLE, LEAD_NONE),  # the lead's reason, where every sensitive line is waivable
+    ({"src/app.py": "x = 2\n"}, WAIVABLE, OWNER_NONE + LEAD_NONE),
+])
+def test_a_no_reviewer_record_merges_where_its_basis_may_set_none(fx: Fx, tmp_path: Path, files: dict[str, str],
+                                                                  base: str | None, quote: str) -> None:
+    r, head, _ = change(tmp_path, fx, files, base={"REVIEW.md": base} if base else None)
+    fx.comments(comment(record("gates", sha=head)), comment(no_reviewer(head, "sensitive", quote)))
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+@pytest.mark.parametrize("files, base", [
+    ({"hooks/x.sh": "x\n"}, None),  # the built-in floor
+    ({"src/app.py": "x = 2\n"}, "## Sensitive\n- `src/**` — the app\n"),  # a sensitive line without `; waivable`
+    ({"src/app.py": "x = 2\n", "CLAUDE.md": "x\n"}, WAIVABLE),  # beside a built-in path
+])
+def test_the_lead_s_reason_alone_never_sets_no_reviewer_where_a_lens_is_kept(fx: Fx, tmp_path: Path,
+                                                                            files: dict[str, str],
+                                                                            base: str | None) -> None:
+    r, head, _ = change(tmp_path, fx, files, base={"REVIEW.md": base} if base else None)
+    fx.comments(comment(record("gates", sha=head)), comment(no_reviewer(head, "sensitive", LEAD_NONE)))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "keep a lens below the floor" in reason, reason
+
+
+def test_a_raise_holds_a_review_against_the_lead_s_none_but_not_the_owner_s(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"docs/guide.md": "x\n"})
+    fx.comments(comment(raised(record("gates", sha=head))), comment(no_reviewer(head, "routine", LEAD_NONE)))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "lead's reason alone" in reason and "raise=question-set" in reason, reason
+    fx.comments(comment(raised(record("gates", sha=head))), comment(no_reviewer(head, "routine", OWNER_NONE)))
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
+def test_the_lead_s_none_needs_githubs_tip(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"src/app.py": "x = 2\n"}, base={"REVIEW.md": WAIVABLE}, pin=False)
+    fx.comments(comment(record("gates", sha=head)), comment(no_reviewer(head, "sensitive", LEAD_NONE)))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "not the tip GitHub names" in reason, reason
+
+
+@pytest.mark.parametrize("quote", ["", LEAD_NONE.replace("depth none", "depth light"),
+                                   '- Owner override: depth none, by the owner\'s words: ""\n'])
+def test_a_no_reviewer_record_without_its_basis_refuses(fx: Fx, tmp_path: Path, quote: str) -> None:
+    r, head, _ = change(tmp_path, fx, {"src/app.py": "x = 2\n"}, base={"REVIEW.md": WAIVABLE})
+    fx.comments(comment(record("gates", sha=head)), comment(no_reviewer(head, "sensitive", quote)))
+    reason = mcp(fx, r, expectedHeadSha=head)
+    assert reason and "does not count" in reason, reason
+
+
+def test_a_floor_check_without_its_kept_line_refuses(fx: Fx, tmp_path: Path) -> None:
+    r, head, _ = change(tmp_path, fx, {"src/app.py": "x = 2\n"}, base={"REVIEW.md": WAIVABLE})
+    guard = tmp_path / "copy" / "cloud" / "hooks" / "merge-guard.py"
+    guard.parent.mkdir(parents=True)
+    guard.write_text(GUARD.read_text())
+    fake = tmp_path / "copy" / "skills" / "review" / "scripts" / "plan.py"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("print('sensitive focused')\n")  # an older plan.py's answer: no line saying what is kept
+    fx.comments(comment(record("gates", sha=head)), comment(no_reviewer(head, "sensitive", LEAD_NONE)))
+    done = run_copy(fx, guard, {"tool_name": "mcp__github__merge_pull_request", "cwd": str(r),
+                                "tool_input": {"owner": "example-owner", "repo": "example-repo", "pullNumber": 12,
+                                               "expectedHeadSha": head}})
+    assert done.returncode == 0 and "tier.sh failed" in done.stdout, done.stdout + done.stderr

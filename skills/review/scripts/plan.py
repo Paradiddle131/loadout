@@ -6,21 +6,25 @@
       the lead's preview: what verdict.sh will require of the round it records for PR <n> (the current branch's
       open PR when --pr is left out); --depth raises the depth, never lowers it below the floor, unless --reason gives
       the lead's own reason for that depth (its judgment of the change's risk) or --owner quotes the owner's
-      instruction that set it: either sets the depth --depth names, light, focused or full, on any path;
-      --raise names what the paths cannot show and adds the one lens that reason calls for (RAISES below).
+      instruction that set it: either sets the depth --depth names, none, light, focused or full, on any path, but
+      the lead's reason alone sets none only where lead_may_skip allows; --raise names what the paths cannot show and
+      adds the one lens that reason calls for (RAISES below).
   plan.py record --pr <n> [--depth <d>] [--reason "<why>"] [--owner "<words>"] [--raise <reason>]...
-                 --reviewers <names> --lens "<name> ... effort=<e> ..."...
+                 --reviewers <names> --lens "<name> ... effort=<e> ..."... [--accept "<ID>: <reason>"]... [--file <f>]
       what verdict.sh runs: the same plan, then refuses a reviewer set missing a planned lens or the verifier, or a
-      planned lens run below its planned effort; prints the marker's depth and the round line's pairs.
+      planned lens run below its planned effort (a set none takes no reviewer); checks each --accept against the
+      verifier's output in --file (acceptances); prints the marker's depth and the round line's pairs.
   plan.py floor --base <ref> --head <ref>
-      what the merge guard runs, like tier.sh: the tier and the depth floor of the paths, from a local clone.
+      what the merge guard runs, like tier.sh: the tier and the depth floor of the paths, from a local clone, then
+      `kept <lenses>` (or `kept none`): what a set depth keeps on them (Change.kept).
   plan.py raises [--raise <reason>]...
       what gate_stamp.sh runs: checks each reason against RAISES and prints them, deduplicated and comma-joined (an
       empty line for none), for the gates record's `raise=`.
 
 The preview and the record read the same inputs the same way, and neither takes a base, a head, a reviewed commit
 or a prior output from the lead: no option can change what verdict.sh records except to raise it, but for a set
-depth (`--reason` or `--owner`), which sets the depth named and is recorded with its reason or the owner's words.
+depth (`--reason` or `--owner`), which sets the depth named and is recorded with its reason or the owner's words, and an
+acceptance (`--accept`), recorded with its reason and the harm it accepts.
 
 Inputs, where each is read from, who controls it, and how a lead-controlled one can only raise the plan (a set
 depth aside):
@@ -37,8 +41,9 @@ depth aside):
 | `--depth` | the lead's argument | the lead | the depth is the higher of it and the floor; one below the floor refuses, unless `--reason` or `--owner` is passed |
 | `--raise` | the lead's argument, a reason RAISES names | the lead | adds that reason's lens, never removes one; a floor of none becomes light; recorded as `raise=` on the round line; the tier stays the paths' |
 | Carried raise | the same comments: the `raise=` pair on the round line (third line) of every gates or review marker comment by the owner, a member or a collaborator | a trusted record on the PR | joined to `--raise` on every round, whatever that record's head, depth or shape and whether it was edited (a raise only adds a lens); a reason RAISES does not name refuses; recorded as `raise=` on the new record, a repost's included; a routine record (`--tier routine`) refuses while one is carried; deleting a record, or editing its `raise=` pair away, hides that record's raise, which the review skill forbids (text only) |
-| `--reason` | the lead's argument, its own words on why the depth covers the change's risk | the lead, by the review skill's rule (depth by judgment) | sets the depth to `--depth` exactly (light at least), recorded as `override=` with the reason (REASON's shape); below the floor it lowers only the depth's other lenses and so a fix round's scope, never guardrail-reviewer on sensitive paths or the lenses REVIEW.md names for the paths; a later round narrows from it only at no greater depth |
-| `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule | sets the depth as `--reason` does, alone or beside it, keeping the same lenses below the floor; recorded with the quote in its place |
+| `--reason` | the lead's argument, its own words on why the depth covers the change's risk | the lead, by the review skill's rule (depth by judgment) | sets the depth to `--depth` exactly, recorded as `override=` with the reason (REASON's shape); below the floor it lowers only the depth's other lenses and so a fix round's scope, never the lenses Change.kept keeps (guardrail-reviewer on sensitive paths and the lenses REVIEW.md names for them, unless every line making a path sensitive carries `; waivable`); none only where lead_may_skip allows (no raise, nothing kept over the whole change); a later round narrows from it only at no greater depth |
+| `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule | sets the depth as `--reason` does, alone or beside it, keeping the same lenses below the floor, but none on any path, whatever is kept or raised; recorded with the quote in its place; with no `--depth`, only beside `--accept`, it sets no depth and is the owner's acceptance |
+| `--accept` | the lead's argument, `<ID>: <reason>` | the lead, by the review skill's rule (accepted risk) | each id on the verifier's `Blocking:` line, each reason in REASON's shape, and none where lead_may_skip refuses unless `--owner` is given; recorded as `accepted=` and one `- Accepted risk:` line each; the record passes only when every listed id is accepted |
 | `--reviewers`, `--lens` | the lead's arguments to verdict.sh | the lead | must cover every planned lens and the verifier, each planned lens at its planned effort or above; extra lenses are accepted |
 | `--pr` | the lead's argument | the lead | names the PR the record is posted on, so it can only describe that PR |
 | Repo (`REVIEW_REPO`, else `origin`'s URL) and the object store | the local clone | the lead | every object is read by a sha GitHub named; the code these scripts run from is stamped as `kit=` on the round line |
@@ -50,9 +55,10 @@ Depths, ranked none < light < focused < full; the floor is the highest depth amo
   sensitive path  focused, or that `Depth:` when higher (tiers.py's built-in floor and REVIEW.md's `## Sensitive`).
   A REVIEW.md line's `; depth: <d>` sets its paths' depth: higher anywhere, lower only on a path that is not
   sensitive (no line lowers a sensitive path, and a `## Sensitive` line below focused makes REVIEW.md unparsable).
+  A `## Sensitive` line's `; waivable` lowers no floor: it lets a set depth drop the lenses that line keeps.
 Lenses by depth (the tier's set: routine claims-auditor; standard correctness-reviewer; sensitive correctness-reviewer,
 guardrail-reviewer and the lenses REVIEW.md names for the changed paths):
-  none     no reviewer: gates only.
+  none     no reviewer: gates only, or a set none (recorded with override=none).
   light    one lens and the verifier: correctness-reviewer, or claims-auditor when the tier is routine.
   focused  the tier's set, correctness-reviewer first and alone (`first`), then the rest (`then`) with its findings in
            their briefs.
@@ -93,15 +99,15 @@ import blocking  # noqa: E402  (the verifier's `Blocking:` line)
 import record  # noqa: E402  (the round's --lens shape)
 import tiers  # noqa: E402  (the paths' tiers and REVIEW.md, as tier.sh reads them)
 
-COR, CLM, GRD, CTL, LEAK = ("correctness-reviewer", "claims-auditor", "guardrail-reviewer", "control-prober",
-                            "leak-hunter")
+COR, CLM, GRD, CTL, LEAK, TRIM = ("correctness-reviewer", "claims-auditor", "guardrail-reviewer", "control-prober",
+                                  "leak-hunter", "scope-trimmer")
 VERIFIER = "finding-verifier"
-LENSES = [COR, CLM, GRD, CTL, LEAK]
-PREFIX = {"COR": COR, "CLM": CLM, "GRD": GRD, "CTL": CTL, "LEAK": LEAK}
+LENSES = [COR, CLM, GRD, CTL, LEAK, TRIM]
+PREFIX = {"COR": COR, "CLM": CLM, "GRD": GRD, "CTL": CTL, "LEAK": LEAK, "TRIM": TRIM}
 TIER_SET = {"routine": [CLM], "standard": [COR], "sensitive": [COR, GRD]}
 # What a raise names (the review skill's reviewer table, "Added for"), and the one lens each calls for.
 RAISES = {"personal-data": LEAK, "access": GRD, "spend": GRD, "guardrail": GRD, "guardrail-check": CTL,
-          "security": CTL, "scorer": CTL, "question-set": CTL}
+          "security": CTL, "scorer": CTL, "question-set": CTL, "scope": TRIM}
 DEPTHS = tiers.DEPTHS
 DRANK = {d: i for i, d in enumerate(DEPTHS)}
 ERANK = {e: i for i, e in enumerate(tiers.EFFORTS)}
@@ -212,6 +218,12 @@ class Change:
 
     def named(self, paths: list[str]) -> set[str]:
         return {x for p in paths for x in self.rated[p]["lenses"]}
+
+    def kept(self, paths: list[str]) -> set[str]:
+        """The lenses a set depth keeps below the floor: on each sensitive path, guardrail-reviewer and the lenses its
+        REVIEW.md lines name, unless every line that makes it sensitive carries `; waivable` (tiers.py's `waived`)."""
+        return {x for p in paths if self.rated[p]["tier"] == "sensitive" and not self.rated[p]["waived"]
+                for x in [GRD, *self.rated[p]["held"]]}
 
     def tier_set(self, paths: list[str]) -> set[str]:
         top = self.tier_of(paths)
@@ -339,14 +351,16 @@ def one_line(text: str) -> bool:
     return bool(text.strip()) and not any(x in text for x in ("\n", "\r", "-->")) and len(text) <= 300
 
 
-def owner_quote(quote: str | None, want: str | None) -> str | None:
-    """The owner's words for an override, checked: one line, light or deeper; None when there is no override."""
+def owner_quote(quote: str | None, want: str | None, accepting: bool = False) -> str | None:
+    """The owner's words, checked: one line, setting the depth --depth names or, with no --depth, accepting the risks
+    --accept names; None when there are none."""
     if quote is None:
         return None
     if not one_line(quote):
         raise Refused("--owner quotes the owner's instruction: one line of at most 300 characters, without `-->`")
-    if want not in ("light", "focused", "full"):
-        raise Refused("--owner sets the depth --depth names: light, focused or full (an override never skips review)")
+    if want not in DEPTHS and not (want is None and accepting):
+        raise Refused("--owner sets the depth --depth names (none, light, focused or full), or with no --depth "
+                      "accepts the risks --accept names")
     return quote
 
 
@@ -363,22 +377,37 @@ REASON_FILLER = blocking.FILLER | {
     "judgment", "judgement", "my", "i", "think", "seems", "should", "do"}
 
 
+def reason_shaped(reason: str) -> bool:
+    """Whether `reason` meets REASON's shape (above)."""
+    words = [w.strip("`*_.,;:()[]\"'!?").lower() for w in reason.split()]
+    words = [w for w in words if w]
+    content = {w for w in words if w not in REASON_FILLER}  # distinct: a word repeated counts once
+    return bool(one_line(reason) and not re.fullmatch(r"\s*<[^<>]*>\s*", reason) and len(words) >= REASON_WORDS
+                and len(content) >= REASON_CONTENT)
+
+
 def lead_reason(reason: str | None, want: str | None) -> str | None:
     """The lead's reason for the depth it set, checked (REASON above); None when it gave none."""
     if reason is None:
         return None
-    words = [w.strip("`*_.,;:()[]\"'!?").lower() for w in reason.split()]
-    words = [w for w in words if w]
-    content = {w for w in words if w not in REASON_FILLER}  # distinct: a word repeated counts once
-    if (not one_line(reason) or re.fullmatch(r"\s*<[^<>]*>\s*", reason) or len(words) < REASON_WORDS
-            or len(content) < REASON_CONTENT):
+    if not reason_shaped(reason):
         raise Refused(f"--reason is the lead's own words on why this depth covers the change: what it touches and why "
                       f"that is enough, one line of at most 300 characters without `-->`, at least {REASON_WORDS} "
                       f"words and {REASON_CONTENT} distinct ones more than filler (got {reason!r})")
-    if want not in ("light", "focused", "full"):
-        raise Refused("--reason sets the depth --depth names: light, focused or full (a set depth never skips "
-                      "review)")
+    if want not in DEPTHS:
+        raise Refused("--reason sets the depth --depth names: none, light, focused or full")
     return reason
+
+
+def lead_may_skip(change: Change, raised: set[str]) -> str:
+    """'' when the lead's own reason may set no reviewer on `change` (and accept a must-fix's risk), else why not: a
+    raise on the round, or a lens a set depth keeps on its paths (Change.kept), over the whole change."""
+    if raised:
+        return f"the round is raised, which adds {', '.join(ordered(raised))}"
+    if kept := change.kept(change.paths):
+        return (f"its paths keep {', '.join(ordered(kept))} below the floor (a sensitive path whose REVIEW.md lines do "
+                "not all carry `; waivable`, or the built-in floor)")
+    return ""
 
 
 def raised_lenses(raises: list[str] | None) -> tuple[list[str], set[str]]:
@@ -392,13 +421,16 @@ def raised_lenses(raises: list[str] | None) -> tuple[list[str], set[str]]:
 
 def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: str | None,
               owner: str | None = None, raises: list[str] | None = None, reason: str | None = None,
-              carried: list[str] | None = None) -> dict:
+              carried: list[str] | None = None, accepting: bool = False) -> dict:
     if want is not None and want not in DEPTHS:
         raise Refused(f"--depth is one of {', '.join(DEPTHS)} (got {want!r})")
-    owner = owner_quote(owner, want)
+    owner = owner_quote(owner, want, accepting)
     reason = lead_reason(reason, want)
-    set_ = owner is not None or reason is not None  # a set depth: the lead's judgment, or the owner's words
+    set_ = want is not None and (owner is not None or reason is not None)  # the lead's judgment, or the owner's words
     reasons, raised = raised_lenses([*(raises or []), *(carried or [])])  # a raise on a record holds every round
+    if set_ and want == "none" and owner is None and (why_not := lead_may_skip(change, raised)):
+        raise Refused(f"--depth none by the lead's reason sets no reviewer only where nothing keeps one, but {why_not}: "
+                      "set light or deeper with your reason, or pass the owner's words (--owner)")
     floor = max(change.floor, "light", key=DRANK.get) if raised else change.floor  # a raised lens needs a round
     if not set_ and want is not None and DRANK[want] < DRANK[floor]:
         raise Refused(f"--depth {want} is below the floor the paths{' and --raise' if floor != change.floor else ''} "
@@ -411,7 +443,7 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
             for r in reasons]
     if reason is not None:
         why.append(f"set to {depth} by the lead's judgment: {reason}")
-    if owner is not None:
+    if set_ and owner is not None:
         why.append(f"set to {depth} by the owner's override")
     elif reason is None and want and want != change.floor:
         why.append(f"raised to {depth}")
@@ -428,7 +460,8 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
             paths, since, kind = fix, prior[0], "fix"
     if depth == "none":
         lenses: set[str] = set()
-        why.append("none: gates only")
+        why.append("none: no reviewer, by the owner's words" if set_ and owner is not None else
+                   "none: no reviewer, by the lead's reason" if set_ else "none: gates only")
     elif depth == "light":
         lenses = set() if raised and change.tier == "routine" else light  # a routine change's raise names its lens
     elif kind == "first" or depth == "full":
@@ -448,8 +481,8 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
     # A depth set below the floor, by the lead's reason, the owner's words or both, lowers the depth's other lenses,
     # never these: guardrail-reviewer (which checks that a guardrail-line change cites the owner's answer to a conflict
     # packet) on a round whose paths are sensitive, and every lens a REVIEW.md line names for the round's paths.
-    if set_ and DRANK[depth] < DRANK[floor]:
-        kept = change.named(paths) | ({GRD} if change.tier_of(paths) == "sensitive" else set())
+    if set_ and depth != "none" and DRANK[depth] < DRANK[floor]:
+        kept = change.kept(paths)
         if kept - lenses - raised:
             why.append(f"set below the floor, it keeps {', '.join(ordered(kept))}")
         lenses = lenses | kept
@@ -463,7 +496,8 @@ def make_plan(change: Change, prior: tuple[str, list[dict], str] | None, want: s
     return {"head": change.head, "tier": change.tier, "floor": change.floor, "depth": depth, "round": kind,
             "since": since, "first": first, "then": then, "verifier": VERIFIER if run_ else "", "effort": effort,
             "planned": run_ + ([VERIFIER] if run_ else []), "override": depth if set_ else None,
-            "reason": reason, "owner": owner, "raise": reasons, "carried": sorted(set(carried or [])), "why": why}
+            "reason": reason, "owner": owner, "raise": reasons, "carried": sorted(set(carried or [])),
+            "lead_may_skip": lead_may_skip(change, raised) == "", "why": why}
 
 
 def read_pr(repo: str, number: str) -> tuple[Change, list[dict], str]:
@@ -523,15 +557,64 @@ def check_round(p: dict, reviewers: str, lens_specs: list[str]) -> None:
                       "never lowered")
 
 
+ACCEPT = re.compile(r"\s*([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[0-9]+)\s*:\s*(.*?)\s*", re.S)
+
+
+def acceptances(accepts: list[str], output: str | None, owner: str | None, why_not: str) -> tuple[list[str], bool]:
+    """The `- Accepted risk:` lines for each `--accept "<ID>: <reason>"`, and whether they cover every id the
+    verifier's `Blocking:` line lists; refuses a reason out of REASON's shape, an id that line does not list, and any
+    acceptance where the lead's own reason could not set no reviewer (`why_not`, lead_may_skip) unless the owner's
+    words are given."""
+    if not accepts:
+        return [], False
+    if not output:
+        raise Refused("--accept accepts a must-fix the verifier's output lists: it needs --file")
+    if why_not and owner is None:
+        raise Refused(f"--accept on this round needs the owner's words (--owner), since the lead's own reason could not "
+                      f"set no reviewer here: {why_not}")
+    try:
+        items = blocking.read(record.stored(open(output, encoding="utf-8", errors="replace", newline="").read()))
+    except (OSError, ValueError) as exc:
+        raise Refused(f"--accept cannot read the verifier's `Blocking:` line: {exc}") from None
+    harm = {x.strip(): " ".join(str(b["harm"]).split()) for b in items for x in b["ids"].split(",") if x.strip()}
+    lines, ids = [], set()
+    for spec in accepts:
+        m = ACCEPT.fullmatch(spec)
+        if not m:
+            raise Refused(f"--accept is \"<ID>: <reason>\", an id the verifier's `Blocking:` line lists (got {spec!r})")
+        if m.group(1) not in harm:
+            raise Refused(f"--accept names {m.group(1)}, which the verifier's `Blocking:` line does not list "
+                          f"({', '.join(harm) or 'none'})")
+        if not reason_shaped(m.group(2)):
+            raise Refused(f"--accept {m.group(1)}: the reason is the lead's own words on why the risk is acceptable: "
+                          f"what bounds its worst case, one line of at most 300 characters without `-->`, at least "
+                          f"{REASON_WORDS} words and {REASON_CONTENT} distinct ones more than filler (got "
+                          f"{m.group(2)!r})")
+        ids.add(m.group(1))
+        lines.append(f"- Accepted risk: {m.group(1)}: {m.group(2)} (harm: {harm[m.group(1)]})")
+    return lines, ids == set(harm)
+
+
+def print_acceptances(a: argparse.Namespace, why_not: str) -> list[str]:
+    """Prints verdict.sh's `accept` and `acceptall` lines; returns the round line's `accepted=` pair, if any."""
+    lines, every = acceptances(a.accept, a.file, a.owner, why_not)
+    for ln in lines:
+        print(f"accept {ln}")
+    if lines:
+        print(f"acceptall {'yes' if every else 'no'}")
+    ids = [ln.split(":", 2)[1].strip() for ln in lines]
+    return [f"accepted={','.join(dict.fromkeys(ids))}"] if ids else []
+
+
 def record_main(a: argparse.Namespace) -> int:
     repo = repo_name()
     change, comments, _ = read_pr(repo, a.pr)
-    if a.tier != "routine" and tiers.RANK[a.tier] < tiers.RANK[change.tier]:
+    if not a.routine and tiers.RANK[a.tier] < tiers.RANK[change.tier]:
         raise Refused(f"PR {a.pr}'s paths make it {change.tier}, so --tier {a.tier} is too low (tier.sh lists the "
                       "paths)")
     if a.routine:
-        if a.owner is not None or a.reason is not None:
-            raise Refused("--tier routine runs no reviewer, so it takes no --reason or --owner")
+        if a.owner is not None or a.reason is not None or a.accept:
+            raise Refused("--tier routine runs no reviewer, so it takes no --reason, --owner or --accept")
         if a.raise_:
             raise Refused("--tier routine runs no reviewer, but --raise calls for one: record the round it plans")
         if carried := carried_raises(comments):
@@ -572,6 +655,7 @@ def record_main(a: argparse.Namespace) -> int:
         pairs = [f"depth={f['depth']}", f"floor={change.floor}", f"planned={planned}"]
         if carried_raise:
             pairs.append(f"raise={','.join(carried_raise)}")
+        pairs += print_acceptances(a, lead_may_skip(change, raised_lenses(carried_raise)[1]))
         print(f"head {change.head}\ntier {change.tier}\ndepth {f['depth']}\npairs {' '.join(pairs)}")
         if carried is not None:
             print(f"override {carried}")
@@ -581,11 +665,16 @@ def record_main(a: argparse.Namespace) -> int:
             print(f"record {reposted['html_url']}")
         return 0
     p = make_plan(change, prior_round(newest_review(comments), change), a.depth, a.owner, a.raise_, a.reason,
-                  carried_raises(comments))
-    check_round(p, a.reviewers, a.lens)
+                  carried_raises(comments), accepting=bool(a.accept))
+    if p["override"] == "none":  # no reviewer, by the owner's words or the lead's reason: nothing ran to check
+        if a.reviewers or a.lens or a.accept:
+            raise Refused("--depth none sets no reviewer, so it takes no --reviewers, --lens or --accept")
+    else:
+        check_round(p, a.reviewers, a.lens)
     pairs = [f"depth={p['depth']}", f"floor={p['floor']}", f"planned={','.join(p['planned']) or 'none'}"]
     if p["raise"]:
         pairs.append(f"raise={','.join(p['raise'])}")
+    pairs += print_acceptances(a, lead_may_skip(change, {RAISES[r] for r in p["raise"]}))
     print(f"head {change.head}\ntier {change.tier}\ndepth {p['depth']}\npairs {' '.join(pairs)}")
     if p["override"]:
         print(f"override {p['override']}")
@@ -627,6 +716,7 @@ def raises_main(a: argparse.Namespace) -> int:
 def floor_main(a: argparse.Namespace) -> int:
     change = Change(a.base, a.head)
     print(f"{change.tier} {change.floor}")
+    print(f"kept {','.join(ordered(change.kept(change.paths))) or 'none'}")
     return 0
 
 
@@ -650,6 +740,8 @@ def main(argv: list[str]) -> int:
             p.add_argument("--tier", choices=list(tiers.RANK), required=True)
             p.add_argument("--routine", action="store_true")
             p.add_argument("--repost", action="store_true")
+            p.add_argument("--accept", action="append", default=[])
+            p.add_argument("--file")
         else:
             p.add_argument("--base", required=True)
             p.add_argument("--head", required=True)

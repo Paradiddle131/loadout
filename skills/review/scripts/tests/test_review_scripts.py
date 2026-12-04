@@ -412,10 +412,11 @@ def test_tier_unparsable_review_md_fails_closed(w: World) -> None:
 
 
 def template_review_md() -> str:
-    """The `REVIEW.md` sample in templates.md, its placeholders filled: globs a/** to d/**, lenses one, two."""
+    """The `REVIEW.md` sample in templates.md, its placeholders filled: globs a/**, b/**, w/** (the waivable line),
+    c/** and d/**, lenses one, two."""
     text = (SCRIPTS.parent / "templates.md").read_text()
     block = text.split("## REVIEW.md", 1)[1].split("```markdown\n", 1)[1].split("```", 1)[0]
-    for glob in ("a/**", "b/**", "c/**", "d/**"):
+    for glob in ("a/**", "b/**", "w/**", "c/**", "d/**"):
         block = block.replace("<glob>", glob, 1)
     block = block.replace("<lens>, <lens>", "one, two")
     assert "<glob>" not in block and "<lens>" not in block

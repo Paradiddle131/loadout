@@ -6,19 +6,29 @@
 #          --reviewers "<names>" --reviewed <sha> --file <verifier output> \
 #          --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... \
 #          [--depth none|light|focused|full] [--reason "<why this depth fits the change>"] [--owner "<the owner's words>"] \
-#          [--raise <reason>]... [--repost] [--dry-run]
+#          [--raise <reason>]... [--accept "<ID>: <why the risk is acceptable>"]... [--repost] [--dry-run]
 #   The round's plan is plan.py's, computed here from what GitHub names (the PR's head, its default branch and that
 #   branch's tip, the PR's newest trusted review record) and REVIEW.md on that tip; plan.py's header has the rules and
 #   the table of its inputs. --depth raises the plan's depth above the paths' floor, never below it, except under
-#   --reason or --owner (light at least). Above routine, --reviewers must name every planned lens and finding-verifier, and each
+#   --reason or --owner. Above routine, --reviewers must name every planned lens and finding-verifier, and each
 #   planned lens's --lens effort must be at least its planned effort; extra lenses are accepted. The depth goes on the marker (depth=), and depth, floor and
 #   planned on the round line.
 #   --reason gives the lead's own reason for this round's depth (the review skill's depth by judgment: what the change
 #   touches and why that depth covers its risk, in plan.py's REASON shape), and --owner quotes the owner's instruction
-#   that set it: with either, --depth is taken as given (light, focused or full), below the floor too; the marker
+#   that set it: with either, --depth is taken as given (none, light, focused or full), below the floor too; the marker
 #   carries override=<depth>, which the merge guard accepts below the floor, and the record quotes the reason on a
 #   `- Lead depth:` line and the owner's words on a `- Owner override:` line. A --repost carries the reposted record's
 #   override= and the basis it names, with a link to that record, and takes no --reason or --owner.
+#   --depth none with --reason or --owner records that no reviewer ran: it takes no --reviewers, --reviewed, --file,
+#   --cycle, --dupes, --nits, --lens, --accept or --repost, its result is pass, and its marker carries depth=none
+#   override=none. The lead's reason alone sets none only where plan.py's lead_may_skip allows (no raise on the round,
+#   and no path that keeps a lens below the floor: the built-in floor, or a REVIEW.md `## Sensitive` line without
+#   `; waivable`); the owner's words set it on any path.
+#   --accept "<ID>: <reason>" (one per id) accepts a must-fix the verifier's `Blocking:` line lists instead of fixing
+#   it: each reason in plan.py's REASON shape, each id on that line, and, where the lead's own reason could not set
+#   none, only with --owner (the owner's words; with no --depth they set no depth). When every listed id is accepted
+#   the record is pass; the round line carries accepted=<ids> and the record one `- Accepted risk:` line per id,
+#   quoting the finding's harm, and an `- Owner accepts:` line quoting the owner's words when they were given.
 #   --raise names what the change touches that its paths cannot show (plan.py's RAISES): the plan adds the one lens
 #   that reason calls for, so --reviewers must name it too; a floor of none becomes light. The tier stays the paths';
 #   the round line carries raise=<reasons>. A raise= on the round line of any trusted gates or review record of the
@@ -73,10 +83,10 @@
 set -euo pipefail
 export LC_ALL=C # bash's [[:space:]] in the header patterns and blocking.py's blanks agree only in the C locale
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--reason "<why>"] [--owner "<words>"] [--raise <reason>]... [--repost] [--dry-run]'
+usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--reason "<why>"] [--owner "<words>"] [--raise <reason>]... [--accept "<ID>: <why>"]... [--repost] [--dry-run]'
 pr='' tier='' result='' reviewers='' reviewed='' file='' cycle='' dupes='' nits='' repost='' depth='' owner='' has_owner=''
 reason='' has_reason=''
-lens=() raises=()
+lens=() raises=() accepts=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --tier) tier=${2:-}; shift 2 ;;
@@ -92,6 +102,7 @@ while [ $# -gt 0 ]; do
     --reason) reason=${2:-}; has_reason=1; shift 2 ;;
     --lens) lens+=(--lens "${2:-}"); shift 2 ;;
     --raise) raises+=(--raise "${2:-}"); shift 2 ;;
+    --accept) accepts+=(--accept "${2:-}"); shift 2 ;;
     --repost) repost=--repost; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -*) echo "$usage" >&2; exit 2 ;;
@@ -105,6 +116,15 @@ rank() { case "$1" in routine) echo 0 ;; standard) echo 1 ;; sensitive) echo 2 ;
 [[ "$pr" =~ ^[0-9]+$ ]] || die "the first argument is the PR number. $usage"
 case "$tier" in routine | standard | sensitive) ;; *) die "--tier is routine, standard or sensitive. $usage" ;; esac
 given_result=$result
+# No reviewer by a set depth: --depth none with the lead's reason or the owner's words (plan.py decides whether it may).
+noreview=''
+if [ "$depth" = none ] && [ -n "$has_reason$has_owner" ]; then
+  noreview=1
+  [ -z "$reviewers$reviewed$file$cycle$dupes$nits$repost" ] && [ ${#lens[@]} = 0 ] && [ ${#accepts[@]} = 0 ] ||
+    die "--depth none with --reason or --owner records that no reviewer ran, so it takes no --reviewers, --reviewed, --file, --cycle, --dupes, --nits, --lens, --accept or --repost."
+  [ -z "$result" ] || [ "$result" = pass ] || die "--depth none records that no reviewer ran: its result is pass."
+  result=pass
+fi
 [ "$tier" != routine ] || result=${result:-pass}
 case "$depth" in '' | none | light | focused | full) ;; *) die "--depth is none, light, focused or full. $usage" ;; esac
 case "$result" in '' | pass | fail) ;; *) die "--result is pass or fail. $usage" ;; esac
@@ -113,7 +133,9 @@ case "$result" in '' | pass | fail) ;; *) die "--result is pass or fail. $usage"
 sha_re='`?([0-9a-f]{7,40})`?'
 verdict_re="^[[:space:]]*VERDICT: (PASS|FAIL) ${sha_re}[[:space:]]*\$"
 reviewed_re="^[[:space:]]*Reviewed: ${sha_re}[[:space:]]*\$"
-if [ "$tier" != routine ]; then
+if [ -n "$noreview" ]; then
+  :
+elif [ "$tier" != routine ]; then
   [ -n "$reviewers" ] || die "--reviewers names who reviewed (a $tier change needs a reviewer)."
   [ -n "$file" ] && [ -s "$file" ] || die "--file is the reviewers' raw output, and it must not be empty (a $tier change needs a reviewer)."
   [[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] || die "--reviewed is the full sha of the commit the reviewers read (a $tier change needs it)."
@@ -124,7 +146,7 @@ elif [ -n "$file" ]; then
   [[ "$reviewed" =~ ^[0-9a-f]{40}$ ]] || die "--reviewed is the full sha of the commit the verifier read (a routine record given --file needs it)."
 fi
 output=${file:+yes}
-[ "$tier" = routine ] || output=yes
+[ "$tier" = routine ] || [ -n "$noreview" ] || output=yes
 if [ -n "$output" ]; then
   # blocking.py picks the header lines as it reads the rest: the first lines of the output as GitHub will store it,
   # refusing any other header-shaped line, so a dropped character or a decoy cannot make two readers pick different lines.
@@ -168,7 +190,9 @@ if [ -n "$output" ]; then
     echo "notice: the verifier marks $ids patched, not fixed (it re-raises the class of settled $settled): send the item to its rethink (the review skill, step 5), not another patch." >&2
   done <<<"$patched"
 fi
-if [ "$tier" != routine ]; then
+if [ -n "$noreview" ]; then
+  round_out=''
+elif [ "$tier" != routine ]; then
   # The round's cost and shape: checked here, before anything is read from GitHub or posted.
   why=$(mktemp)
   round_out=$(python3 "$here/record.py" review-round --reviewers "$reviewers" --cycle "$cycle" --dupes "$dupes" \
@@ -197,8 +221,10 @@ head=$(pr_head "$pr")
 default=$(pr_default_branch "$pr")
 # The plan: plan.py reads its own inputs from GitHub and force-fetches the default branch's tip GitHub names.
 plan_args=(record --pr "$pr" --tier "$tier" ${depth:+--depth "$depth"} ${has_owner:+--owner "$owner"}
-  ${has_reason:+--reason "$reason"} ${raises[@]+"${raises[@]}"})
-if [ "$tier" = routine ]; then
+  ${has_reason:+--reason "$reason"} ${raises[@]+"${raises[@]}"} ${accepts[@]+"${accepts[@]}"} ${file:+--file "$file"})
+if [ -n "$noreview" ]; then
+  :
+elif [ "$tier" = routine ]; then
   plan_args+=(--routine)
 else
   plan_args+=(--reviewers "$reviewers" ${lens[@]+"${lens[@]}"} ${repost:+--repost --reviewed "$reviewed"})
@@ -209,14 +235,19 @@ plan_out=$(python3 "$here/plan.py" ${plan_args[@]+"${plan_args[@]}"} 2>"$why") |
   die "${reason#plan.py: }"
 }
 rm -f "$why"
-plan_head='' plan_depth='' plan_pairs='' plan_override='' plan_record='' plan_carries=''
+plan_head='' plan_depth='' plan_pairs='' plan_override='' plan_record='' plan_carries='' accept_all=''
+accept_lines=()
 while read -r k v; do
   case "$k" in
     head) plan_head=$v ;; depth) plan_depth=$v ;; pairs) plan_pairs=$v ;; override) plan_override=$v ;;
-    record) plan_record=$v ;; carries) plan_carries+=" $v" ;;
+    record) plan_record=$v ;; carries) plan_carries+=" $v" ;; accept) accept_lines+=(--line "$v") ;;
+    acceptall) accept_all=$v ;;
   esac
 done <<<"$plan_out"
 [ "$plan_head" = "$head" ] || die "PR $pr's head moved while the plan was read: run again"
+[ -z "$noreview" ] || [ "$plan_override" = none ] || die "plan.py set depth ${plan_override:-no override}, not none: run again"
+# Every must-fix the verifier's `Blocking:` line lists accepted as a risk (plan.py checked each): the record passes.
+[ "$accept_all" != yes ] || result=pass
 for c in "$head" ${reviewed:+"$reviewed"}; do
   git cat-file -e "$c^{commit}" 2>/dev/null || git fetch -q origin "$c" 2>/dev/null ||
     die "commit $c is not in this clone and cannot be fetched"
@@ -238,7 +269,7 @@ if git cat-file -e "origin/$default:bin/check-review-version" 2>/dev/null &&
 fi
 computed=${paths%%$'\n'*}
 # A routine record is accepted on a change whose depth floor is none (plan.py checked it), whatever its tier.
-[ "$tier" = routine ] || [ "$(rank "$tier")" -ge "$(rank "$computed")" ] ||
+{ [ "$tier" = routine ] && [ -z "$noreview" ]; } || [ "$(rank "$tier")" -ge "$(rank "$computed")" ] ||
   die "PR $pr's paths make it $computed, so --tier $tier is too low:
 $paths"
 
@@ -281,7 +312,11 @@ elif [ -n "$plan_override" ]; then
   [ -z "$has_reason" ] || lines+=(--line "- Lead depth: depth $plan_override, by the lead's reason: \"$reason\"")
   [ -z "$has_owner" ] || lines+=(--line "- Owner override: depth $plan_override, by the owner's words: \"$owner\"")
 fi
-[ "$tier" != routine ] || lines+=(--line "- The routine tier needs gates only: no reviewer was required.")
+[ -z "$noreview" ] || lines+=(--line "- No reviewer ran: the depth was set to none.")
+[ "$tier" != routine ] || [ -n "$noreview" ] || lines+=(--line "- The routine tier needs gates only: no reviewer was required.")
+lines+=(${accept_lines[@]+"${accept_lines[@]}"})
+[ ${#accept_lines[@]} = 0 ] || [ -z "$has_owner" ] ||
+  lines+=(--line "- Owner accepts: by the owner's words: \"$owner\"")
 round=()
 read -r -a plan_pair_list <<<"$plan_pairs"
 if [ -n "$round_out" ]; then

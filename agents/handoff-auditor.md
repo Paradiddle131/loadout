@@ -16,6 +16,7 @@ The handoff, the absolute path `<repo>` of the target repo's clone, the head com
 - A check the handoff says passed with no output in the record: re-run it at `<head>`.
 - Decisions that weaken a guardrail's enforcement: a check skipped or loosened, a test marked skip or xfail, an exception added, a gate run on less than its full input, a must-fix waved through. Quote where each happened.
 - Findings raised during the work (by reviewers, tests, the lead) neither fixed in the commits nor filed as an issue, except a review's nits, which stay on the PR's `🤖 Review` record, and a parked item's must-fix findings, which stay in its packet.
+- The opening: read only the handoff's first three lines as a reader with none of the work's context. Can that reader tell what is asked of them, the recommended answer and why, and answer with a yes, a no or a few words? List each term those lines use that such a reader would not know (a script, a record, a lens, an id, a label of the work's own).
 
 ## How you work
 - Bash keeps no shell variable and no `cd` between calls: run `mktemp -d` once, then write the path it printed literally as `<wt>` in every later command.
@@ -39,4 +40,6 @@ First line `Head: <sha>`, the commit you read. Then `## Claims`, `## Weakened gu
 - status: confirmed | unverified
 ```
 
-Then `Backed:` with each handoff claim the record confirms. Last, `Not checked:` with each claim you did not reach and why.
+Then `Backed:` with each handoff claim the record confirms.
+Then `Opening: clear | unclear`, with what a fresh reader would take the ask to be, and `Unknown terms: none | <each term, comma-separated>`.
+Last, `Not checked:` with each claim you did not reach and why.

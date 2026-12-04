@@ -25,7 +25,8 @@ back on the PRs, and sums both up. GitHub holds every record; the JSONL files ar
       from part of its commits is counted so (a squash or rebase of several, or GitHub's 250-commit list cap), and
       so is a PR whose window the branch has not reached yet.
   audit.py summary --dir <dir> [--session <id>] [--json]
-      prints the batch's numbers: rounds, passes, convergence, lens yield and, from the audits, how often a
+      prints the batch's numbers: rounds, passes, convergence, must-fix ids the lead accepted as risks (a round line's
+      `accepted=`), lens yield and, from the audits, how often a
       checkable finding was wrong or mattered and a must-fix was ranked too high, each with its 95% interval,
       and how many findings were ranked too low, the findings by the effort their lens ran at and the rounds by depth
       (`unstamped` for a round line without them); "merged without a pass" reads the review record the merge
@@ -285,6 +286,7 @@ def harvest(a: argparse.Namespace) -> int:
                         "lead_nits": rf["nits"] if isinstance(rf.get("nits"), int) else None,
                         "repost": rf.get("repost") == 1,
                         "lenses": rf.get("lens", []),
+                        "accepted": rf["accepted"].split(",") if isinstance(rf.get("accepted"), str) else [],
                         "depth": f.get("depth") or (rf["depth"] if isinstance(rf.get("depth"), str) else None),
                         "floor": rf["floor"] if isinstance(rf.get("floor"), str) else None,
                         "planned": (None if not isinstance(rf.get("planned"), str)
@@ -661,6 +663,7 @@ def summarize(d: Path, session: str | None) -> dict:
         "first_round_pass": wilson(sum(c["first_pass"] for c in changes), len(changes)),
         "rounds_per_merge": round(sum(c["rounds"] for c in merged) / len(merged), 2) if merged else None,
         "must_fix": sum(f["must_fix"] for f in finds),
+        "accepted": sum(len(r.get("accepted") or []) for r in rounds),
         "must_fix_with_harm": wilson(sum(bool(f["harm"]) for f in finds if f["must_fix"]),
                                      sum(f["must_fix"] for f in finds)),
         "lens": {k: dict(v) for k, v in sorted(lens.items())},
@@ -750,7 +753,8 @@ def summary(a: argparse.Namespace) -> int:
     pct = lambda w: "n/a" if w[0] is None else f"{w[0]:.0%} ({w[1]:.0%}-{w[2]:.0%})"  # noqa: E731
     rows = [("Review rounds", s["rounds"]), ("Changes reviewed", s["changes"]), ("Rounds passed", s["passes"]),
             ("First round passed", pct(s["first_round_pass"])), ("Rounds per merged change", s["rounds_per_merge"]),
-            ("Must-fix findings", s["must_fix"]), ("Must-fix naming a harm", pct(s["must_fix_with_harm"])),
+            ("Must-fix findings", s["must_fix"]), ("Must-fix accepted as a risk", s["accepted"]),
+            ("Must-fix naming a harm", pct(s["must_fix_with_harm"])),
             ("Findings audited", s["audited"]), ("Wrong, of those checkable", pct(s["wrong"])),
             ("Mattered, of those checkable", pct(s["matters"])), ("Must-fix ranked too high", pct(s["must_fix_too_high"])),
             ("Must-fix about wording only", pct(s["must_fix_wording"])), ("Ranked too low", s["too_low"])]
