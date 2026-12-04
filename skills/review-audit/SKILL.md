@@ -46,8 +46,8 @@ GitHub holds every record, so any past audit session can be read again; the JSON
 
 - Harvest again (it picks up the new audit records), then `python3 $A/scripts/audit.py summary --dir <dir> --session <id>`.
 - Give the owner its tables as they are: the headline numbers with their intervals, the lens table, the changes that need a look, the rounds by review path version (so rounds before and after a change to the path compare), and the reviewers' tokens and seconds per PR, repo, day and month with the cost estimated at list price (`audit.py` states the rate and its assumption); add a sentence only where a number needs one.
-- Every problem the audit finds in the review path itself is an issue (the `issue` skill) on the audited repo; where this collection's `FEEDBACK.md` is imported, also a `bin/friction note` in generic words (no repo name, path or finding text), as `FEEDBACK.md` says.
-- Done when the owner has the tables and the issues are filed.
+- Every problem the audit finds in the review path itself is written down on the audited repo by the standing rule (`RULES.md`); where this collection's `FEEDBACK.md` is imported, also a `bin/friction note` in generic words (no repo name, path or finding text), as `FEEDBACK.md` says.
+- Done when the owner has the tables and what the audit found is written down.
 
 ## 7. Store the session
 

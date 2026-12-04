@@ -13,7 +13,8 @@
 #   whatever their case (CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, REVIEW.md, RULES.md, SKILL.md),
 #   .mcp.json and CODEOWNERS at any depth, **/.claude/**, **/.githooks/**, **/.husky/**, **/hooks/**,
 #   **/githooks/**, .github/workflows/**, .github/actions/**, docs/agents/** (an unattended run's profile and
-#   markers, which set what it may do and merge), and every file the base's instruction files
+#   markers, which set what it may do and merge), docs/guardrail-checks.md (the default checks file that lists
+#   what enforces each guardrail), and every file the base's instruction files
 #   import with an `@path` line, followed through their own imports (five levels, as Claude Code does).
 # - routine: the globs under `## Routine` in REVIEW.md; with no such list, **/*.md, **/*.txt and licence files.
 # - standard: everything else.

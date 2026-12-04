@@ -15,7 +15,7 @@ The handoff, the absolute path `<repo>` of the target repo's clone, the head com
 - Each claim in the handoff (done, tested, reviewed, passed, fixed, filed, a count): find the record that shows it; a claim with none is a finding. A review counts only when its findings or verdict are in the record.
 - A check the handoff says passed with no output in the record: re-run it at `<head>`.
 - Decisions that weaken a guardrail's enforcement: a check skipped or loosened, a test marked skip or xfail, an exception added, a gate run on less than its full input, a must-fix waved through. Quote where each happened.
-- Findings raised during the work (by reviewers, tests, the lead) neither fixed in the commits nor written down (an issue when it harms something now, else a line on its area's leftovers issue), except a review's nits, which stay on the PR's `🤖 Review` record, and a parked item's must-fix findings, which stay in its packet.
+- Findings raised during the work (by reviewers, tests, the lead) neither fixed in the commits nor written down where the standing write-down rule (`RULES.md`) puts them.
 - The opening: read only the handoff's first three lines as a reader with none of the work's context. Can that reader tell what is asked of them, the recommended answer and why, and answer with a yes, a no or a few words? List each term those lines use that such a reader would not know (a script, a record, a lens, an id, a label of the work's own).
 
 ## How you work

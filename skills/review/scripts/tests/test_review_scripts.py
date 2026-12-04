@@ -375,6 +375,16 @@ def test_tier_floor_holds_an_unattended_runs_profile(w: World, path: str, review
     assert out == ["sensitive", path]
 
 
+@pytest.mark.parametrize("review_md", [None, "## Routine\n- `docs/**`\n- `**/*.md`\n"])
+def test_tier_floor_holds_the_default_guardrail_checks_file(w: World, review_md: str | None) -> None:
+    if review_md:
+        base_has(w, {"REVIEW.md": review_md})
+    w.commit({"docs/guardrail-checks.md": "x\n"})
+    code, out, err = tier(w)
+    assert code == 0 and "cannot be parsed" not in err, err
+    assert out == ["sensitive", "docs/guardrail-checks.md"]
+
+
 def test_tier_reads_review_md_from_the_base_not_the_change(w: World) -> None:
     (w.seed / "REVIEW.md").write_text("# Review\n\n## Sensitive\n- `src/**`; lenses: security, data\n")
     w.git(w.seed, "add", ".")

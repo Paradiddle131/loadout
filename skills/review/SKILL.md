@@ -18,7 +18,7 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
 - The depth floor is the highest among the changed paths: `routine` none (gates only), `standard` light (one lens and the verifier) or `REVIEW.md`'s `Depth:`, `sensitive` focused, or that `Depth:` when it is higher; a `REVIEW.md` line's `; depth:` raises its paths anywhere and lowers them only off the sensitive set.
   The lead may raise the depth (`--depth`), and set it below the floor only with a recorded reason (depth by judgment, below).
 - The changed paths decide, never the author or the change's size; the highest tier wins:
-  - **sensitive:** a built-in floor, always applied: agent instruction and rule files (`CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, the rule files they import), hook and agent-settings directories (`.claude/**`, `.githooks/**`, `**/hooks/**`), CI workflow files, an unattended run's profile and markers (`docs/agents/**`); plus the globs under `REVIEW.md § Sensitive`, which can only add to it.
+  - **sensitive:** a built-in floor, always applied: agent instruction and rule files (`CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, the rule files they import), hook and agent-settings directories (`.claude/**`, `.githooks/**`, `**/hooks/**`), CI workflow files, an unattended run's profile and markers (`docs/agents/**`), the default guardrail checks file (`docs/guardrail-checks.md`); plus the globs under `REVIEW.md § Sensitive`, which can only add to it.
   - **routine:** the globs under `REVIEW.md § Routine`; with no such list, prose documentation (`**/*.md`, `**/*.txt`, licence files) outside the sensitive set.
   - **standard:** every other path.
 - `REVIEW.md` is read from the default branch, never from the change.
@@ -140,7 +140,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 9. File and brief
 
-- File an issue (the `issue` skill) per unfixed `pre-existing` or `unverified` finding that harms something now; one that harms nothing yet is a line on its area's leftovers issue (`RULES.md`); every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
+- Write down each unfixed `pre-existing` or `unverified` finding by the standing rule (`RULES.md`), an issue by the `issue` skill; every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
 - The owner's brief opens with what needs the owner, in at most three plain-English lines: the decision, the recommended answer and why, worded so a yes, a no or a few words answer it.
   The review detail follows as short lines, each a link to its record: accepted risks first (each id, its harm, the lead's reason, for the owner's veto), then sensitive landings, rounds set below the floor (no reviewer included, with the lead's reason or the owner's words, quoted), unreviewed ones, and each steering line, quoted with personal or secret values redacted (a `debrief` over several runs follows its own `landings.md`).
 - A decision that weakens how a guardrail is enforced is never the session's: it is a conflict packet on its issue (`ways/guardrails.md`), labelled `needs-owner`.
