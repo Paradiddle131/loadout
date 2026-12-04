@@ -140,7 +140,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 9. File and brief
 
-- File an issue (the `issue` skill) per unfixed finding: `pre-existing`, `unverified`; every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
+- File an issue (the `issue` skill) per unfixed `pre-existing` or `unverified` finding that harms something now; one that harms nothing yet is a line on its area's leftovers issue (`RULES.md`); every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
 - The owner's brief opens with what needs the owner, in at most three plain-English lines: the decision, the recommended answer and why, worded so a yes, a no or a few words answer it.
   The review detail follows as short lines, each a link to its record: accepted risks first (each id, its harm, the lead's reason, for the owner's veto), then sensitive landings, rounds set below the floor (no reviewer included, with the lead's reason or the owner's words, quoted), unreviewed ones, and each steering line, quoted with personal or secret values redacted (a `debrief` over several runs follows its own `landings.md`).
 - A decision that weakens how a guardrail is enforced is never the session's: it is a conflict packet on its issue (`ways/guardrails.md`), labelled `needs-owner`.

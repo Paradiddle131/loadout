@@ -23,7 +23,7 @@ Cloud conditions every repo shares live in [`cloud/CLAUDE.md`](../cloud/CLAUDE.m
 - The issue body is the spec: when newer facts change the ask, rewrite the body and cite the source.
 - Park what a wake can't advance (`needs-owner`, `blocked: *`) so the next wake doesn't redo it.
 - Reproduce first, and say "red before the fix" in the handoff; reality-check a plan's claims against real data.
-- File every finding the work did not fix, related ones together; a review's nits stay on its PR record, and a parked item's must-fix findings in its packet.
+- File every finding the work did not fix that harms something now, related ones together, and put one that harms nothing yet as a line on its area's leftovers issue; a review's nits stay on its PR record, and a parked item's must-fix findings in its packet.
 - Known conditions are one line (symptom, check, workaround, dates), recorded only after a real call confirms one: a second sighting files a fix, and the fix deletes the line.
 - A known flake names itself in the test output, and the handoff quotes both counts.
 - A bot comment starts with `🤖` when bot and owner share a login.

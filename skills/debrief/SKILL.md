@@ -38,7 +38,8 @@ It is a pitch: short, plain English, visual, and built around **attention**, mea
 2. **Gather, read only:** commits on the default branch; the PRs of the window with their labels and records, read by [`landings.md`](landings.md); claims and handoffs on the issues; open owner questions; the collection's `friction` issue; and the final messages of the scheduled runs' sessions. For a large window, hand the reading to a subagent and ask it for facts, not prose.
 3. **Check, don't relay:** test each run's last word against the record (a run that says "nothing to pick" is checked against the queue itself); when reviews ran and the owner asks, or a record looks off, audit them with the `handoff-auditor` agent and give its findings the space, its passes a line.
 4. **Write down what you find but do not fix:** an issue, by the `issue` skill, or the repo's own place for review leftovers where its instructions name one; a review's nits stay on its PR record.
-5. **Build and publish** the artifact.
+5. **Build, check with a fresh reader, then publish** the artifact.
+   Before publishing, give the built deck or page to a subagent with no other context, and ask it where the work stands, what went wrong, what the owner must do next, and which terms it did not understand; fix whatever it could not tell, and ask again until it can.
 6. **Offer the way forward:** take the closing slide's answers by number, and ask in chat only what it left open: whether to clear the blockers one by one, each with a plain explanation and a recommended step the owner answers yes, no or how; a prompt for a fresh session to carry the work on comes only once the path is clear.
 
 Done when the owner can tell from the artifact alone where the work stands against its goal, what went wrong, and what they must do next.

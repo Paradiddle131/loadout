@@ -6,7 +6,7 @@ description: "Use when the owner asks how the reviews have been going, to review
 # Review audit
 
 The `review` skill leaves a `🤖 Review` record on every PR it reviews; this skill reads a batch of them back, has a fresh auditor re-check a sample of the findings, and posts the judgments as `🤖 Audit` records beside them.
-GitHub holds every record, so any past audit session can be read again; the JSONL files are a snapshot, rebuilt by harvesting.
+GitHub holds every record, so any past audit session can be read again; the JSONL files are a snapshot, rebuilt by harvesting, and the session's numbers and the owner's answers are kept in their audit log (step 7).
 `$A` is this skill's folder; `$A/scripts/audit.py` is the tool, its header gives every argument.
 
 ## 1. Name the batch
@@ -48,3 +48,11 @@ GitHub holds every record, so any past audit session can be read again; the JSON
 - Give the owner its tables as they are: the headline numbers with their intervals, the lens table, the changes that need a look, the rounds by review path version (so rounds before and after a change to the path compare), and the reviewers' tokens and seconds per PR, repo, day and month with the cost estimated at list price (`audit.py` states the rate and its assumption); add a sentence only where a number needs one.
 - Every problem the audit finds in the review path itself is an issue (the `issue` skill) on the audited repo; where this collection's `FEEDBACK.md` is imported, also a `bin/friction note` in generic words (no repo name, path or finding text), as `FEEDBACK.md` says.
 - Done when the owner has the tables and the issues are filed.
+
+## 7. Store the session
+
+- The judgments live on each PR; the session itself goes in the owner's audit log, a private artifact titled `Review audit log` whose page declares a database: one document per session at `sessions/<session id>`, holding the window, the repos, the headline numbers with their intervals, each question put to the owner with their answer, links to the report and the issues, and per judgment its change, ids, old rank and its `correct`, `matters`, `rank` and `kind` (the method and the note stay on the PR).
+- Where the session has the artifact tools: find the log by title in the owner's artifact list, create it when none exists (one page that lists the `sessions` collection, its database rule set to the owner as the only writer), write the document with the database write tool and read it back.
+  An owner's answer that arrives later is merged into the same document.
+- Where it lacks them, say so in the report: the records on GitHub still hold every judgment, and a later session can store the rest.
+- Done when the document reads back, or the gap is in the report.

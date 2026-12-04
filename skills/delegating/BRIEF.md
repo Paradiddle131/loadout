@@ -10,6 +10,7 @@ You are implementing one item in <repo>: <the goal, one line>.
 Why it matters: <the reason, one or two lines>.
 
 The item: <issue link or text>. It is done when: <the issue's done-when, verbatim>.
+Build only that, with what the rules below require: an extra (a check, a refusal, an option, a record field, a step only the owner can do, a claim in a doc) goes in your report as an option, never as a commit.
 
 Your workspace: <worktree path>, branch <branch>. Work only there and commit as you go (<the repo's commit style>).
 No push, PR or GitHub write, unless this line allows one: <none, or what>.
@@ -37,8 +38,9 @@ Reply with:
 3. Every deviation from this brief, stated as a decision with its reason.
 4. The lines the shared files need, verbatim, each with the `file:line` of the code that makes it true.
 5. Problems you met and did not fix (out of scope, or in another worker's files), each with where and how to reproduce it.
-6. What you could not verify, and why.
-7. Your head commit.
+6. Extras you saw and did not build, each as an option the owner can answer in one line.
+7. What you could not verify, and why.
+8. Your head commit.
 ```
 
 ## Reviewer brief
