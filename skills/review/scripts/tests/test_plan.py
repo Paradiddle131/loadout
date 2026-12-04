@@ -1405,6 +1405,20 @@ def test_a_no_reviewer_record_takes_nothing_a_reviewer_would_give(w: World, extr
     assert done.returncode == 2 and "no reviewer ran" in done.stderr and w.writes() == [], done.stderr
 
 
+@pytest.mark.parametrize("extra", [("--reviewers", COR), ("--lens", f"{COR} model=opus effort=high tokens=1 seconds=1 "
+                                                                    "findings=0"),
+                                   ("--accept", "COR-1: the bound is the owner's daily cap")])
+def test_plan_py_itself_refuses_a_reviewer_on_a_no_reviewer_record(w: World, extra: tuple[str, ...]) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "sensitive", "--depth", "none",
+                           "--owner", OWNER_NONE, *extra], cwd=w.repo, env=w.env, capture_output=True, text=True,
+                          timeout=60)
+    assert done.returncode == 2 and "sets no reviewer, so it takes no" in done.stderr, done.stderr
+    ok = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "sensitive", "--depth", "none",
+                         "--owner", OWNER_NONE], cwd=w.repo, env=w.env, capture_output=True, text=True, timeout=60)
+    assert ok.returncode == 0 and "override none" in ok.stdout, ok.stderr
+
+
 def test_a_no_reviewer_record_still_names_the_paths_tier(w: World) -> None:
     w.commit({"cloud/hooks/x.sh": "x\n"})
     for tier in ("routine", "standard"):
