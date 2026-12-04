@@ -51,8 +51,8 @@ GitHub holds every record, so any past audit session can be read again; the JSON
 
 ## 7. Store the session
 
-- The judgments live on each PR; the session itself goes in the owner's audit log, a private artifact titled `Review audit log` whose page declares a database: one document per session at `sessions/<session id>`, holding the window, the repos, the headline numbers with their intervals, each question put to the owner with their answer, links to the report and the issues, and per judgment its change, ids, old rank and the four verdicts (the note stays on the PR).
-- Where the session has the artifact tools: find the log by title, create it when none exists (one page that lists the `sessions` collection, its database writable by the owner alone), write the document with the database write tool and read it back.
+- The judgments live on each PR; the session itself goes in the owner's audit log, a private artifact titled `Review audit log` whose page declares a database: one document per session at `sessions/<session id>`, holding the window, the repos, the headline numbers with their intervals, each question put to the owner with their answer, links to the report and the issues, and per judgment its change, ids, old rank and its `correct`, `matters`, `rank` and `kind` (the method and the note stay on the PR).
+- Where the session has the artifact tools: find the log by title in the owner's artifact list, create it when none exists (one page that lists the `sessions` collection, its database rule set to the owner as the only writer), write the document with the database write tool and read it back.
   An owner's answer that arrives later is merged into the same document.
 - Where it lacks them, say so in the report: the records on GitHub still hold every judgment, and a later session can store the rest.
 - Done when the document reads back, or the gap is in the report.

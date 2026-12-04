@@ -11,7 +11,8 @@ Two tiers; no third.
 - A guardrail states something checkable and its reason in one clause; a wish ("keep it simple") is a default or nothing.
 - It ends with a marker, `(checked)` linked to the repo's checks file or `(text only)`, so a reviewer can tell a guarded line from one held only by care.
 - The checks file lists what enforces each guardrail (each test, hook or check, by path, and what it catches): `docs/guardrail-checks.md` by default, or a controls catalogue the repo already keeps.
-- A change to an enforcer or to the checks file is not a change to the guardrail: it is reviewed as code and needs no owner's merge, unless it lets through a case the checks caught, which is a conflict packet (below).
+- The checks file is listed under the repo's `REVIEW.md § Sensitive` with `lenses: guardrail-reviewer, control-prober`, so a dropped entry is read as a guardrail's check and never as prose.
+- A change to an enforcer or to the checks file is not a change to the guardrail: it needs no owner's merge, unless it lets through a case the checks caught, which is a conflict packet (below).
   A change to the constraint, or to its marker, is a guardrail change.
 - A merged PR is the acceptance (the owner's merge, or an agent's after review for a choice it may take; a choice only the owner makes waits as a packet); no `[owner]` or `[proposed]` tags, no status field.
 

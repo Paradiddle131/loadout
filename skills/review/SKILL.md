@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 20.0.2
+  version: 20.1.0
 ---
 
 # Review
@@ -128,7 +128,7 @@ Done when every planned lens has returned its raw findings; remove the worktrees
 
 ## 9. File and brief
 
-- File an issue (the `issue` skill) per unfixed finding: `pre-existing`, `unverified`; every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
+- File an issue (the `issue` skill) per unfixed `pre-existing` or `unverified` finding that harms something now; one that harms nothing yet is a line on its area's leftovers issue (`RULES.md`); every nit stays on the PR's `🤖 Review` record, never in an issue; a parked item's `must-fix` findings stay in its `needs-owner` packet, not also in issues.
 - The owner's brief lists sensitive landings first, then rounds set below the floor (with the lead's reason or the owner's words, quoted), then unreviewed ones (a `debrief` over several runs follows its own `landings.md`); per item: tier, reviewers run, verdict link, issues filed, and each steering line, quoted with personal or secret values redacted.
 - A decision that weakens how a guardrail is enforced is never the session's: it is a conflict packet on its issue (`ways/guardrails.md`), labelled `needs-owner`.
 - Before the owner sees it, [`handoff-auditor`](../../agents/handoff-auditor.md) checks the handoff and its decisions against the PRs and issues; fix what it confirms.
