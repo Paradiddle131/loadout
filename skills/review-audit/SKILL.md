@@ -6,7 +6,7 @@ description: "Use when the owner asks how the reviews have been going, to review
 # Review audit
 
 The `review` skill leaves a `🤖 Review` record on every PR it reviews; this skill reads a batch of them back, has a fresh auditor re-check a sample of the findings, and posts the judgments as `🤖 Audit` records beside them.
-GitHub holds every record, so any past audit session can be read again; the JSONL files are a snapshot, rebuilt by harvesting, and the session's numbers and the owner's answers are kept in their audit log (step 7).
+GitHub holds every record, so any past audit session can be read again; the JSONL files are a snapshot, rebuilt by harvesting, and, where the session has the artifact tools, the session's numbers and the owner's answers are kept in their audit log (step 7).
 `$A` is this skill's folder; `$A/scripts/audit.py` is the tool, its header gives every argument.
 
 ## 1. Name the batch

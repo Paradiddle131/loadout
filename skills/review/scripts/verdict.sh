@@ -6,7 +6,8 @@
 #          --reviewers "<names>" --reviewed <sha> --file <verifier output> \
 #          --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... \
 #          [--depth none|light|focused|full] [--reason "<why this depth fits the change>"] [--owner "<the owner's words>"] \
-#          [--raise <reason>]... [--accept "<ID>: <why the risk is acceptable>"]... [--repost] [--dry-run]
+#          [--raise <reason>]... [--accept "<ID>: <why the risk is acceptable>"]... [--owner-accepts "<the owner's words>"] \
+#          [--repost] [--dry-run]
 #   The round's plan is plan.py's, computed here from what GitHub names (the PR's head, its default branch and that
 #   branch's tip, the PR's newest trusted review record) and REVIEW.md on that tip; plan.py's header has the rules and
 #   the table of its inputs. --depth raises the plan's depth above the paths' floor, never below it, except under
@@ -20,15 +21,18 @@
 #   `- Lead depth:` line and the owner's words on a `- Owner override:` line. A --repost carries the reposted record's
 #   override= and the basis it names, with a link to that record, and takes no --reason or --owner.
 #   --depth none with --reason or --owner records that no reviewer ran: it takes no --reviewers, --reviewed, --file,
-#   --cycle, --dupes, --nits, --lens, --accept or --repost, its result is pass, and its marker carries depth=none
+#   --cycle, --dupes, --nits, --lens, --accept, --owner-accepts or --repost, its result is pass, and its marker carries depth=none
 #   override=none. The lead's reason alone sets none only where plan.py's lead_may_skip allows (no raise on the round,
 #   and no path that keeps a lens below the floor: the built-in floor, or a REVIEW.md `## Sensitive` line without
 #   `; waivable`); the owner's words set it on any path.
 #   --accept "<ID>: <reason>" (one per id) accepts a must-fix the verifier's `Blocking:` line lists instead of fixing
 #   it: each reason in plan.py's REASON shape, each id on that line, and, where the lead's own reason could not set
-#   none, only with --owner (the owner's words; with no --depth they set no depth). When every listed id is accepted
-#   the record is pass; the round line carries accepted=<ids> and the record one `- Accepted risk:` line per id,
-#   quoting the finding's harm, and an `- Owner accepts:` line quoting the owner's words when they were given.
+#   none, only with --owner-accepts quoting the owner's acceptance (--owner only sets a depth and never counts as
+#   it). When every listed id is accepted the record is pass; the round line carries accepted=<ids> and the record
+#   one `- Accepted risk:` line per id, quoting the finding's harm, and an `- Owner accepts:` line quoting
+#   --owner-accepts when it was given. A --repost carries the reposted record's own accepted risks and its
+#   `- Owner accepts:` line, and takes no --accept or --owner-accepts. That the quoted words are the owner's is text
+#   only: the same account posts the record.
 #   --raise names what the change touches that its paths cannot show (plan.py's RAISES): the plan adds the one lens
 #   that reason calls for, so --reviewers must name it too; a floor of none becomes light. The tier stays the paths';
 #   the round line carries raise=<reasons>. A raise= on the round line of any trusted gates or review record of the
@@ -83,7 +87,7 @@
 set -euo pipefail
 export LC_ALL=C # bash's [[:space:]] in the header patterns and blocking.py's blanks agree only in the C locale
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--reason "<why>"] [--owner "<words>"] [--raise <reason>]... [--accept "<ID>: <why>"]... [--repost] [--dry-run]'
+usage='usage: verdict.sh <pr> --tier routine|standard|sensitive [--result pass|fail] --reviewers "<names>" --reviewed <sha> --file <verifier output> --cycle <n> --dupes <n> --nits <n> --lens "<name> model=<m> effort=<e> tokens=<n> seconds=<n> findings=<n>"... [--depth <d>] [--reason "<why>"] [--owner "<words>"] [--raise <reason>]... [--accept "<ID>: <why>"]... [--owner-accepts "<words>"] [--repost] [--dry-run]'
 pr='' tier='' result='' reviewers='' reviewed='' file='' cycle='' dupes='' nits='' repost='' depth='' owner='' has_owner=''
 reason='' has_reason=''
 lens=() raises=() accepts=()
@@ -103,6 +107,7 @@ while [ $# -gt 0 ]; do
     --lens) lens+=(--lens "${2:-}"); shift 2 ;;
     --raise) raises+=(--raise "${2:-}"); shift 2 ;;
     --accept) accepts+=(--accept "${2:-}"); shift 2 ;;
+    --owner-accepts) accepts+=(--owner-accepts "${2:-}"); shift 2 ;;
     --repost) repost=--repost; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -*) echo "$usage" >&2; exit 2 ;;
@@ -121,7 +126,7 @@ noreview=''
 if [ "$depth" = none ] && [ -n "$has_reason$has_owner" ]; then
   noreview=1
   [ -z "$reviewers$reviewed$file$cycle$dupes$nits$repost" ] && [ ${#lens[@]} = 0 ] && [ ${#accepts[@]} = 0 ] ||
-    die "--depth none with --reason or --owner records that no reviewer ran, so it takes no --reviewers, --reviewed, --file, --cycle, --dupes, --nits, --lens, --accept or --repost."
+    die "--depth none with --reason or --owner records that no reviewer ran, so it takes no --reviewers, --reviewed, --file, --cycle, --dupes, --nits, --lens, --accept, --owner-accepts or --repost."
   [ -z "$result" ] || [ "$result" = pass ] || die "--depth none records that no reviewer ran: its result is pass."
   result=pass
 fi
@@ -315,8 +320,6 @@ fi
 [ -z "$noreview" ] || lines+=(--line "- No reviewer ran: the depth was set to none.")
 [ "$tier" != routine ] || [ -n "$noreview" ] || lines+=(--line "- The routine tier needs gates only: no reviewer was required.")
 lines+=(${accept_lines[@]+"${accept_lines[@]}"})
-[ ${#accept_lines[@]} = 0 ] || [ -z "$has_owner" ] ||
-  lines+=(--line "- Owner accepts: by the owner's words: \"$owner\"")
 round=()
 read -r -a plan_pair_list <<<"$plan_pairs"
 if [ -n "$round_out" ]; then

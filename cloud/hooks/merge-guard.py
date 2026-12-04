@@ -321,8 +321,9 @@ def paths_rating(repo: str, head: str, base: object, cwd: str) -> tuple[str, str
         raise Unreadable(f"tier.sh (plan.py floor) did not run ({exc})") from exc
     lines = done.stdout.split("\n")
     out, kept = lines[0].split(), (lines[1] if len(lines) > 1 else "").split()
+    # The kept lenses are names tiers.py's LENS_LIST reads from REVIEW.md: word characters and hyphens.
     if (done.returncode != 0 or len(out) != 2 or out[0] not in RANK or out[1] not in DEPTH or len(kept) != 2
-            or kept[0] != "kept" or not re.fullmatch(r"none|[a-z-]+(?:,[a-z-]+)*", kept[1])):
+            or kept[0] != "kept" or not re.fullmatch(r"none|[\w-]+(?:,[\w-]+)*", kept[1])):
         why = (done.stderr.strip().splitlines() or ["no output"])[-1]
         raise Unreadable(f"tier.sh failed on the head (plan.py floor): {why}")
     return out[0], out[1], pinned, kept[1] != "none"

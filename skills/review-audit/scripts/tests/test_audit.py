@@ -1344,3 +1344,11 @@ def test_harvest_and_summary_count_accepted_risks(github: dict, tmp_path: Path) 
     d = harvest(tmp_path)
     assert [r["accepted"] for r in rows(d, "rounds")] == [["COR-1", "CLM-2"], []]
     assert audit.summarize(d, None)["accepted"] == 2
+
+
+def test_a_repost_s_accepted_risks_are_not_counted_again(github: dict, tmp_path: Path) -> None:
+    d = harvest(tmp_path)
+    first = rows(d, "rounds")[0]
+    again = [dict(first, accepted=["COR-1"]), dict(first, accepted=["COR-1"], repost=True)]
+    (d / "rounds.jsonl").write_text("".join(json.dumps(r) + "\n" for r in again))
+    assert audit.summarize(d, None)["accepted"] == 1

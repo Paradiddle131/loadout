@@ -32,7 +32,7 @@ A repo's root `REVIEW.md`, read from the default branch: three headed lists of b
 `## Sensitive` only adds to the built-in floor; with no `## Routine`, routine is prose documentation outside the sensitive set; any other path is `standard`; `## Paths` sets a depth or effort for paths that keep their tier.
 The reason after ` — ` is optional plain text with no backtick and no `;`; then, in this order and each at most once: `; lenses: …` (lens names, sensitive lines only), `; depth: none|light|focused|full`, `; effort: <lens>=<level>, …` and `; waivable` (sensitive lines only).
 `; waivable` opens the line to the lead's judgment: on a path every sensitive line of which carries it, a depth the lead sets by its recorded reason may drop the lenses those lines keep, down to no reviewer; the built-in floor never opens.
-A kit older than the clause cannot parse it, and an unparsable `REVIEW.md` rates every path sensitive, so an older kit reads the clause as a higher floor, never a lower one.
+A kit older than the clause cannot parse it: it rates every path sensitive at focused and reads none of the file's clauses.
 `Depth: <d>` sets the depth of standard paths (light by default), and of sensitive paths when it is above focused; a line's depth raises its paths anywhere and lowers them only off the sensitive set, and a sensitive line's depth is focused or full.
 An effort clause sets a lens's effort (low, medium, high, xhigh or max) for its paths, the verifier's included.
 The parser reads every line, code fences included, so keep `Depth:` and the lists out of code examples.

@@ -1528,9 +1528,9 @@ def test_an_acceptance_on_a_pass_is_refused(w: World, tmp_path: Path) -> None:
 def test_an_acceptance_where_a_lens_is_kept_needs_the_owner_s_words(w: World, tmp_path: Path) -> None:
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER])
-    assert done.returncode == 2 and "needs the owner's words" in done.stderr and w.writes() == [], done.stderr
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr and w.writes() == [], done.stderr
     done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
-                        extra=("--owner", "accept COR-1"))
+                        extra=("--owner-accepts", "accept COR-1"))
     assert done.returncode == 0, done.stderr
     body = w.comments()[-1]["body"]
     lines = body.split("\n")
@@ -1543,7 +1543,71 @@ def test_an_acceptance_on_a_raised_round_needs_the_owner_s_words(w: World, tmp_p
     head = w.commit({"evals/score.py": "x = 2\n"})
     done = accept_round(w, tmp_path, head, ("CTL-1",), [f"CTL-1: {ACCEPT}"], reviewers=[COR, CTL, VER],
                         extra=("--raise", "scorer"))
-    assert done.returncode == 2 and "needs the owner's words" in done.stderr and w.writes() == [], done.stderr
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_the_owner_s_depth_words_never_accept_a_risk(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--depth", "light", "--owner", OWNER))
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr and w.writes() == [], done.stderr
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner", "accept COR-1"))  # with no --depth, --owner sets nothing and accepts nothing
+    assert done.returncode == 2 and "--owner-accepts" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_the_owner_s_acceptance_needs_an_acceptance_to_quote(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = verdict(w, tmp_path, head, [COR, VER], "standard", "FAIL", ("COR-1",),
+                   extra=("--owner-accepts", "accept COR-1"))
+    assert done.returncode == 2 and "pass --accept" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_plan_py_refuses_an_acceptance_without_the_verifier_s_output(w: World) -> None:
+    w.commit({"src/app.py": "x = 2\n"})
+    done = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "standard",
+                           "--reviewers", f"{COR}, {VER}", "--accept", f"COR-1: {ACCEPT}"],
+                          cwd=w.repo, env=w.env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 2 and "it needs --file" in done.stderr, done.stderr
+
+
+def accepted_repost(w: World, tmp: Path, head: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    return w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
+                     "--file", str(tmp / "review.txt"), "--repost", *extra, cost=False)
+
+
+def test_a_repost_carries_the_owner_s_acceptance_of_the_reposted_round(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner-accepts", "accept COR-1")).returncode == 0
+    merged = merge_main(w)
+    for extra in (("--accept", f"COR-1: {ACCEPT}"), ("--owner-accepts", "accept COR-1")):
+        done = accepted_repost(w, tmp_path, head, *extra)
+        assert done.returncode == 2 and "pass no --accept or --owner-accepts" in done.stderr, done.stderr
+    done = accepted_repost(w, tmp_path, head)
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    lines = body.split("\n")
+    assert lines[0] == "🤖 Review: pass (sensitive tier)" and f"sha={merged} state=success" in lines[1]
+    f = dict(x for x in round_fields(body) if x[0] != "lens")
+    assert (f["repost"], f["accepted"]) == ("1", "COR-1")
+    assert f"- Accepted risk: COR-1: {ACCEPT} (harm: {HARM})" in lines
+    assert '- Owner accepts: by the owner\'s words: "accept COR-1"' in lines
+    assert guard_problem(w, merged) == ""
+
+
+def test_a_repost_of_an_acceptance_with_no_owner_line_where_a_lens_is_kept_is_refused(w: World,
+                                                                                         tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner-accepts", "accept COR-1")).returncode == 0
+    cs = w.comments()
+    cs[-1]["body"] = "\n".join(ln for ln in cs[-1]["body"].split("\n") if not ln.startswith("- Owner accepts:"))
+    (w.fx / "comments.json").write_text(json.dumps(cs))
+    merge_main(w)
+    before = len(w.writes())
+    done = accepted_repost(w, tmp_path, head)
+    assert done.returncode == 2 and "record the round anew" in done.stderr and len(w.writes()) == before, done.stderr
 
 
 def test_an_acceptance_on_a_waivable_sensitive_path_takes_the_lead_s_reason(w: World, tmp_path: Path) -> None:
@@ -1560,7 +1624,7 @@ def test_a_routine_record_takes_no_acceptance(w: World) -> None:
     assert done.returncode == 2 and "--accept" in done.stderr and w.writes() == [], done.stderr
 
 
-def test_a_scope_raise_plans_the_scope_trimmer_and_its_ids_rerun_it() -> None:
+def test_the_scope_raise_and_the_trim_prefix_both_name_the_scope_trimmer() -> None:
     mod = __import__("runpy").run_path(str(PLAN))
     assert mod["RAISES"]["scope"] == "scope-trimmer" and mod["PREFIX"]["TRIM"] == "scope-trimmer"
 

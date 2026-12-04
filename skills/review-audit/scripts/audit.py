@@ -26,7 +26,7 @@ back on the PRs, and sums both up. GitHub holds every record; the JSONL files ar
       so is a PR whose window the branch has not reached yet.
   audit.py summary --dir <dir> [--session <id>] [--json]
       prints the batch's numbers: rounds, passes, convergence, must-fix ids the lead accepted as risks (a round line's
-      `accepted=`), lens yield and, from the audits, how often a
+      `accepted=`, a re-post's aside, since it carries its round's), lens yield and, from the audits, how often a
       checkable finding was wrong or mattered and a must-fix was ranked too high, each with its 95% interval,
       and how many findings were ranked too low, the findings by the effort their lens ran at and the rounds by depth
       (`unstamped` for a round line without them); "merged without a pass" reads the review record the merge
@@ -663,7 +663,8 @@ def summarize(d: Path, session: str | None) -> dict:
         "first_round_pass": wilson(sum(c["first_pass"] for c in changes), len(changes)),
         "rounds_per_merge": round(sum(c["rounds"] for c in merged) / len(merged), 2) if merged else None,
         "must_fix": sum(f["must_fix"] for f in finds),
-        "accepted": sum(len(r.get("accepted") or []) for r in rounds),
+        # a re-post carries its round's acceptances, so only the round itself counts them
+        "accepted": sum(len(r.get("accepted") or []) for r in rounds if not r.get("repost")),
         "must_fix_with_harm": wilson(sum(bool(f["harm"]) for f in finds if f["must_fix"]),
                                      sum(f["must_fix"] for f in finds)),
         "lens": {k: dict(v) for k, v in sorted(lens.items())},

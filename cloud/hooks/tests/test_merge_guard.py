@@ -1404,6 +1404,13 @@ def test_a_no_reviewer_record_without_its_basis_refuses(fx: Fx, tmp_path: Path, 
     assert reason and "does not count" in reason, reason
 
 
+def test_the_floor_check_reads_kept_lens_names_holding_a_digit_or_an_underscore(fx: Fx, tmp_path: Path) -> None:
+    base = "## Sensitive\n- `src/**` — the app; lenses: data_v2\n"
+    r, head, _ = change(tmp_path, fx, {"src/app.py": "x = 2\n"}, base={"REVIEW.md": base})
+    fx.comments(comment(record("gates", sha=head)), comment(no_reviewer(head, "sensitive", OWNER_NONE)))
+    assert mcp(fx, r, expectedHeadSha=head) is None
+
+
 def test_a_floor_check_without_its_kept_line_refuses(fx: Fx, tmp_path: Path) -> None:
     r, head, _ = change(tmp_path, fx, {"src/app.py": "x = 2\n"}, base={"REVIEW.md": WAIVABLE})
     guard = tmp_path / "copy" / "cloud" / "hooks" / "merge-guard.py"
