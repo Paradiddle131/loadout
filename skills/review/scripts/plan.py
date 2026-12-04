@@ -641,6 +641,8 @@ def record_main(a: argparse.Namespace) -> int:
         if a.raise_:
             raise Refused("--repost carries the reposted record's own raise, if it has one: pass no --raise")
         carried = f.get("override")
+        if carried == "none":
+            raise Refused("the reposted record set no reviewer (override=none): record it anew with --depth none")
         if carried is not None and carried != f["depth"]:
             raise Refused("the reposted record's override= names another depth than its depth=: record the round anew")
         if DRANK[f["depth"]] < DRANK[change.floor] and carried is None:

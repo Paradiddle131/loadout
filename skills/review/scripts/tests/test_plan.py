@@ -1549,3 +1549,15 @@ def test_a_routine_record_takes_no_acceptance(w: World) -> None:
 def test_a_scope_raise_plans_the_scope_trimmer_and_its_ids_rerun_it() -> None:
     mod = __import__("runpy").run_path(str(PLAN))
     assert mod["RAISES"]["scope"] == "scope-trimmer" and mod["PREFIX"]["TRIM"] == "scope-trimmer"
+
+
+def test_a_no_reviewer_record_is_recorded_anew_not_reposted(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert no_review(w, "sensitive", "--owner", OWNER_NONE).returncode == 0
+    merge_main(w)
+    before = len(w.writes())
+    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+                     "--file", review_file(tmp_path, head), "--repost", cost=False)
+    assert done.returncode == 2 and "record it anew with --depth none" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+    assert no_review(w, "sensitive", "--owner", OWNER_NONE).returncode == 0  # anew, on the merged head
