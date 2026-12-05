@@ -255,6 +255,22 @@ def test_session_start_repeats_every_clones_skip_and_unscanned_pushes(tree: dict
     assert not any("/home/user/d" in x for x in said)  # its latest push was scanned
 
 
+def test_session_start_lists_the_targets_answered_waiting_labels(tree: dict[str, Path]) -> None:
+    script = tree["root"] / "cloud/skills/autopilot/scripts/stale_waits.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text('[ "$PWD" = "$EXPECT" ] || exit 7\necho "#1 (needs-owner) answered? x"\n')
+    out = start(tree, EXPECT=str(tree["target"]))
+    assert "cloud: waiting label: #1 (needs-owner) answered? x" in out.splitlines()
+    script.write_text('echo "error: could not read repos/o/r/issues" >&2; exit 1\n')
+    [line] = [x for x in start(tree).splitlines() if "waiting label" in x]
+    assert line.startswith("cloud: waiting labels could not be listed (error: could not read repos/o/r/issues)")
+    script.write_text("exit 0\n")
+    assert "waiting label" not in start(tree)  # nothing answered, nothing said
+    (tree["home"] / ".claude/cloud-target").write_text(str(tree["root"]) + "\n")
+    script.write_text("echo SHOULD-NOT-RUN\n")
+    assert "SHOULD-NOT-RUN" not in start(tree)  # the collection's own clone is no target of its scripts
+
+
 def test_save_work_without_gitleaks_pushes_and_logs_it_unscanned(clone: Path, tmp_path: Path) -> None:
     (clone / "a.txt").write_text("changed\n")
     save(clone, tmp_path, None)

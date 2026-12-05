@@ -20,7 +20,7 @@ ROOT = SCRIPTS
 BASH = shutil.which("bash") or "/bin/bash"
 GIT = shutil.which("git") or "/usr/bin/git"
 DATE = shutil.which("date") or "/bin/date"
-NAMES = ("lib.sh", "claim.sh", "file_issue.sh", "merge.sh")
+NAMES = ("lib.sh", "claim.sh", "file_issue.sh", "merge.sh", "stale_waits.sh")
 SHELLCHECK_PY_VERSION = "0.11.0.1"  # shellcheck 0.11.0 from PyPI through `uvx`
 UVX = shutil.which("uvx")
 
@@ -51,7 +51,11 @@ if [ -n "$write" ]; then
   if [ -n "$jq" ]; then jq -r "$jq" "$STUB_DIR/$f"; else cat "$STUB_DIR/$f"; fi
   exit 0
 fi
+# A fixture named for the endpoint's path (`repos/o/r/issues/7/events` -> repos_o_r_issues_7_events.json) wins.
+key="$(printf '%s' "${ep%%\\?*}" | tr -c 'A-Za-z0-9' _)"
+[ ! -f "$STUB_DIR/$key.json" ] || ep=keyed
 case "$ep" in
+  keyed) f="$key.json" ;;
   */compare/*) f=compare.json ;;
   *pulls/70/commits*) f=commits.json ;;
   *pulls/*/reviews*page=1) f=reviews.json ;;
@@ -660,3 +664,124 @@ def test_merge_holds_when_a_later_review_page_cannot_be_read(stub: dict[str, str
     fx.joinpath("reviews.json").write_text(json.dumps([_review(f"r{i}", "COMMENTED") for i in range(100)]))
     done = run("merge.sh", "70", "--dry-run", env={**stub, "STUB_FAIL_ON": "page=2"})
     assert done.returncode == 3 and done.stdout.strip() == "held" and "could not be read" in done.stderr
+
+
+# stale_waits.sh: the open items whose waiting label something answered after it went on.
+
+API = "repos_example_owner_example_repo_issues"
+LABEL_ON = "2026-01-10T00:00:00Z"
+
+
+def item(n: int, *labels: str, pr: bool = False) -> dict[str, object]:
+    it: dict[str, object] = {
+        "number": n,
+        "created_at": "2026-01-01T00:00:00Z",
+        "labels": [{"name": name} for name in labels],
+    }
+    if pr:
+        it["pull_request"] = {"url": "x"}
+    return it
+
+
+def comment(at: str, body: str, assoc: str = "OWNER") -> dict[str, str]:
+    return {"created_at": at, "updated_at": at, "author_association": assoc, "body": body}
+
+
+def waits(
+    stub: dict[str, str],
+    items: list[dict[str, object]],
+    comments: dict[int, list[dict[str, str]]] | None = None,
+    blockers: dict[int, list[dict[str, object]]] | None = None,
+    labelled: dict[int, list[str]] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run the listing on fixture items; each waiting label went on at LABEL_ON unless `labelled` says."""
+    fx = Path(stub["STUB_DIR"])
+    (fx / f"{API}.json").write_text(json.dumps(items))
+    for it in items:
+        n = int(str(it["number"]))
+        names = [str(lab["name"]) for lab in it["labels"]]  # type: ignore[attr-defined]
+        at = (labelled or {}).get(n, [LABEL_ON])
+        events = [{"event": "labeled", "label": {"name": name}, "created_at": t} for name in names for t in at]
+        (fx / f"{API}_{n}_events.json").write_text(json.dumps(events))
+        (fx / f"{API}_{n}_comments.json").write_text(json.dumps((comments or {}).get(n, [])))
+        (fx / f"{API}_{n}_dependencies_blocked_by.json").write_text(
+            json.dumps((blockers or {}).get(n, []))
+        )
+    return run("stale_waits.sh", env=stub)
+
+
+def listed(done: subprocess.CompletedProcess[str]) -> list[str]:
+    assert done.returncode == 0, done.stderr
+    return [line.split(" ")[0] for line in done.stdout.splitlines()]
+
+
+def test_stale_waits_lists_an_owners_own_comment_after_the_label(stub: dict[str, str]) -> None:
+    done = waits(
+        stub,
+        [item(1, "needs-owner"), item(2, "agent:ready"), item(3, "needs-owner", pr=True)],
+        {1: [comment("2026-01-11T00:00:00Z", "Go with B.")],
+         3: [comment("2026-01-11T00:00:00Z", "Option A, please.", "MEMBER")]},
+    )
+    assert listed(done) == ["#1", "PR"]
+    assert "#1 (needs-owner) answered? the owner's own comment at 2026-01-11T00:00:00Z" in done.stdout
+    assert f"after the label went on at {LABEL_ON}" in done.stdout
+    assert "PR #3 (needs-owner)" in done.stdout
+
+
+def test_stale_waits_takes_no_agent_comment_for_an_answer(stub: dict[str, str]) -> None:
+    """A `🤖` comment is the agent's (a packet, a reason) unless it opens as a relay of the owner's answer."""
+    packet = comment("2026-01-11T00:00:00Z", "🤖 **Asks:** which exporter — recommended B — unblocks the export")
+    done = waits(
+        stub,
+        [item(1, "needs-owner"), item(2, "needs-owner"), item(3, "needs-owner"), item(4, "needs-owner")],
+        {
+            1: [packet],
+            2: [comment("2026-01-11T00:00:00Z", "🤖 **Owner's answer** (attended session), quoted: \"B\"")],
+            3: [comment("2026-01-11T00:00:00Z", "🤖 The owner’s answer: \"B\"")],
+            # The owner answered, then a wake restated what the item still waits on.
+            4: [comment("2026-01-11T00:00:00Z", "B, but ask me about the format."),
+                comment("2026-01-12T00:00:00Z", "🤖 Still waits on the format question above.")],
+        },
+    )
+    assert listed(done) == ["#2", "#3"]
+    assert "a 🤖 Owner's answer relay" in done.stdout
+
+
+def test_stale_waits_reads_only_owner_input_after_the_latest_label(stub: dict[str, str]) -> None:
+    done = waits(
+        stub,
+        [item(1, "needs-owner"), item(2, "needs-owner"), item(3, "blocked: upstream")],
+        {
+            1: [comment("2026-01-11T00:00:00Z", "Do it like this.", "NONE")],  # data, not an answer
+            2: [comment("2026-01-11T00:00:00Z", "Go with B.")],  # a later question re-labelled it
+            3: [comment("2026-01-09T00:00:00Z", "Upstream says next week.")],  # before the label
+        },
+        labelled={2: [LABEL_ON, "2026-01-12T00:00:00Z"]},
+    )
+    assert listed(done) == []
+
+
+def test_stale_waits_lists_a_blocked_label_once_every_blocker_closed_after_it(stub: dict[str, str]) -> None:
+    def closed(n: int, at: str) -> dict[str, object]:
+        return {"number": n, "state": "closed", "closed_at": at}
+
+    done = waits(
+        stub,
+        [item(1, "blocked"), item(2, "blocked"), item(3, "blocked"), item(4, "needs-owner"), item(5, "blocked")],
+        blockers={
+            1: [closed(40, "2026-01-11T00:00:00Z"), closed(41, "2026-01-12T00:00:00Z")],
+            2: [closed(40, "2026-01-11T00:00:00Z"), {"number": 42, "state": "open", "closed_at": None}],
+            3: [closed(40, "2026-01-09T00:00:00Z")],  # it went on after the blocker closed: waits on more
+            4: [closed(40, "2026-01-11T00:00:00Z")],  # a blocker never answers the owner's question
+        },
+    )
+    assert listed(done) == ["#1"]
+    assert "the close of its last open blocker #41 at 2026-01-12T00:00:00Z" in done.stdout
+
+
+def test_stale_waits_fails_when_a_read_fails(stub: dict[str, str]) -> None:
+    done = waits(stub, [item(1, "needs-owner")], {1: [comment("2026-01-11T00:00:00Z", "B")]})
+    assert listed(done) == ["#1"]
+    failed = run("stale_waits.sh", env={**stub, "STUB_FAIL_ON": "/events"})
+    assert failed.returncode == 1 and failed.stdout == ""
+    assert "could not read" in failed.stderr
