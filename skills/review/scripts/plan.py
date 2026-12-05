@@ -46,8 +46,7 @@ depth aside):
 | `--reason` | the lead's argument, its own words on why the depth covers the change's risk | the lead, by the review skill's rule (depth by judgment) | sets the depth to `--depth` exactly, recorded as `override=` with the reason (REASON's shape); below the floor it lowers only the depth's other lenses and so a fix round's scope, never the lenses Change.kept keeps (guardrail-reviewer on sensitive paths and the lenses REVIEW.md names for them, unless every line making a path sensitive carries `; waivable`); none only where lead_may_skip allows (no raise, nothing kept over the whole change); a later round narrows from it only at no greater depth |
 | `--owner` | the lead's argument, quoting the owner's instruction | the owner, by the review skill's rule (that the words are the owner's is text only) | sets the depth as `--reason` does, alone or beside it, keeping the same lenses below the floor, but none on any path, whatever is kept or raised; recorded with the quote in its place; needs `--depth`, and never counts as accepting a risk |
 | `--accept` | the lead's argument, `<ID>: <reason>` | the lead, by the review skill's rule (accepted risk) | each id on the verifier's `Blocking:` line, each reason in REASON's shape, and none where lead_may_skip refuses unless `--owner-accepts` is given; recorded as `accepted=` and one `- Accepted risk:` line each; the record passes only when every listed id is accepted; what kind of risk may be accepted (never a leak, an access grant or a guardrail's wording) is text only |
-| `--owner-accepts` | the lead's argument, quoting the owner's acceptance of the risks `--accept` names | the owner, by the review skill's rule (that the words are the owner's is text only) | only beside `--accept`; one line; recorded as an `- Owner accepts:` line |
-| Carried acceptance | on `--repost`, the reposted record's round line `accepted=` and its `- Accepted risk:` and `- Owner accepts:` lines | a trusted record on the PR | each id on the verifier's `Blocking:` line with the same harm and a reason in REASON's shape, and an `- Owner accepts:` line where lead_may_skip refuses; carried as they are; a repost takes no `--accept` or `--owner-accepts` |
+| `--owner-accepts` | the lead's argument, quoting the owner's acceptance of the risks `--accept` names | the owner, by the review skill's rule (that the words are the owner's is text only) | only beside `--accept`; one line; recorded as an `- Owner accepts:` line; a `--repost` of a round that passed by acceptance takes the same `--accept` values and the owner's acceptance words again, copied from the record being reposted |
 | `--reviewers`, `--lens` | the lead's arguments to verdict.sh | the lead | must cover every planned lens and the verifier, each planned lens at its planned effort or above; extra lenses are accepted |
 | `--pr` | the lead's argument | the lead | names the PR the record is posted on, so it can only describe that PR |
 | Repo (`REVIEW_REPO`, else `origin`'s URL) and the object store | the local clone | the lead | every object is read by a sha GitHub named; the code these scripts run from is stamped as `kit=` on the round line |
@@ -573,9 +572,6 @@ def blocking_harms(output: str) -> dict[str, str]:
     return {x.strip(): " ".join(str(b["harm"]).split()) for b in items for x in b["ids"].split(",") if x.strip()}
 
 
-OWNER_ACCEPTS = re.compile(r'- Owner accepts: by the owner\'s words: ".*\S.*"')
-
-
 def acceptances(accepts: list[str], output: str | None, owner_accepts: str | None,
                 why_not: str) -> tuple[list[str], bool]:
     """The `- Accepted risk:` lines for each `--accept "<ID>: <reason>"`, then the `- Owner accepts:` line when the
@@ -614,34 +610,6 @@ def acceptances(accepts: list[str], output: str | None, owner_accepts: str | Non
     if owner_accepts is not None:
         lines.append(f"- Owner accepts: by the owner's words: \"{owner_accepts}\"")
     return lines, ids == set(harm)
-
-
-def carried_acceptances(c: dict, output: str | None, why_not: str) -> tuple[list[str], bool]:
-    """The reposted record `c`'s own `- Accepted risk:` lines and its `- Owner accepts:` line, for a repost to carry
-    as a repost carries the record's override: each id its round line's `accepted=` names, on the verifier's
-    `Blocking:` line in `output` with the same harm and a reason in REASON's shape; refused where the lead's reason
-    could not accept (`why_not`) and the record quotes no owner's acceptance, or where the lines do not match."""
-    named = [x for x in ((record_fields(c) or {}).get("round", {}).get("accepted") or "").split(",") if x]
-    if not named:
-        return [], False
-    if not output:
-        raise Refused("--repost of a round that accepted a risk needs the verifier's output (--file)")
-    harm = blocking_harms(output)
-    body = [ln.strip() for ln in body_lines(c)[3:]]
-    lines = []
-    for x in dict.fromkeys(named):
-        head, tail = f"- Accepted risk: {x}: ", f" (harm: {harm.get(x, '')})"
-        got = [ln for ln in body if ln.startswith(head) and ln.endswith(tail)
-               and reason_shaped(ln[len(head):-len(tail)])] if x in harm else []
-        if len(got) != 1:
-            raise Refused(f"the reposted record's accepted={x} has no one `- Accepted risk:` line matching the "
-                          "verifier's `Blocking:` line: record the round anew")
-        lines.append(got[0])
-    owner = [ln for ln in body if OWNER_ACCEPTS.fullmatch(ln)]
-    if len(owner) > 1 or (why_not and not owner):
-        raise Refused("the reposted record's acceptance needs the owner's acceptance here, and it quotes "
-                      f"{'more than one' if owner else 'none'}: record the round anew")
-    return lines + owner, set(named) == set(harm)
 
 
 def print_acceptances(lines: list[str], every: bool) -> list[str]:
@@ -689,9 +657,6 @@ def record_main(a: argparse.Namespace) -> int:
                           "--owner")
         if a.raise_:
             raise Refused("--repost carries the reposted record's own raise, if it has one: pass no --raise")
-        if a.accept or a.owner_accepts is not None:
-            raise Refused("--repost carries the reposted record's own accepted risks and the owner's acceptance, if "
-                          "it has them: pass no --accept or --owner-accepts")
         carried = f.get("override")
         if carried == "none":
             raise Refused("the reposted record set no reviewer (override=none): record it anew with --depth none")
@@ -709,8 +674,8 @@ def record_main(a: argparse.Namespace) -> int:
         pairs = [f"depth={f['depth']}", f"floor={change.floor}", f"planned={planned}"]
         if carried_raise:
             pairs.append(f"raise={','.join(carried_raise)}")
-        pairs += print_acceptances(*carried_acceptances(reposted, a.file,
-                                                        lead_may_skip(change, raised_lenses(carried_raise)[1])))
+        pairs += print_acceptances(*acceptances(a.accept, a.file, a.owner_accepts,
+                                                lead_may_skip(change, raised_lenses(carried_raise)[1])))
         print(f"head {change.head}\ntier {change.tier}\ndepth {f['depth']}\npairs {' '.join(pairs)}")
         if carried is not None:
             print(f"override {carried}")

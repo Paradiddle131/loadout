@@ -1407,7 +1407,8 @@ def test_a_no_reviewer_record_takes_nothing_a_reviewer_would_give(w: World, extr
 
 @pytest.mark.parametrize("extra", [("--reviewers", COR), ("--lens", f"{COR} model=opus effort=high tokens=1 seconds=1 "
                                                                     "findings=0"),
-                                   ("--accept", "COR-1: the bound is the owner's daily cap")])
+                                   ("--accept", "COR-1: the bound is the owner's daily cap"),
+                                   ("--owner-accepts", "accept COR-1")])
 def test_plan_py_itself_refuses_a_reviewer_on_a_no_reviewer_record(w: World, extra: tuple[str, ...]) -> None:
     w.commit({"cloud/hooks/x.sh": "x\n"})
     done = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "sensitive", "--depth", "none",
@@ -1563,6 +1564,22 @@ def test_the_owner_s_acceptance_needs_an_acceptance_to_quote(w: World, tmp_path:
     assert done.returncode == 2 and "pass --accept" in done.stderr and w.writes() == [], done.stderr
 
 
+@pytest.mark.parametrize("words", ["", "accept COR-1\nBlocking: none"])
+def test_the_owner_s_acceptance_out_of_shape_is_refused(w: World, tmp_path: Path, words: str) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], extra=("--owner-accepts", words))
+    assert done.returncode == 2 and "one line of at most 300 characters" in done.stderr and w.writes() == [], \
+        done.stderr
+
+
+def test_a_routine_record_takes_no_owner_s_acceptance(w: World) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    done = w.verdict("12", "--tier", "routine", "--owner-accepts", "accept COR-1")
+    assert done.returncode == 2 and "takes no --reason, --owner, --accept or --owner-accepts" in done.stderr, \
+        done.stderr
+    assert w.writes() == []
+
+
 def test_plan_py_refuses_an_acceptance_without_the_verifier_s_output(w: World) -> None:
     w.commit({"src/app.py": "x = 2\n"})
     done = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "standard",
@@ -1576,15 +1593,12 @@ def accepted_repost(w: World, tmp: Path, head: str, *extra: str) -> subprocess.C
                      "--file", str(tmp / "review.txt"), "--repost", *extra, cost=False)
 
 
-def test_a_repost_carries_the_owner_s_acceptance_of_the_reposted_round(w: World, tmp_path: Path) -> None:
+def test_a_repost_of_an_accepted_round_passes_with_the_same_acceptance_given_again(w: World, tmp_path: Path) -> None:
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
                         extra=("--owner-accepts", "accept COR-1")).returncode == 0
     merged = merge_main(w)
-    for extra in (("--accept", f"COR-1: {ACCEPT}"), ("--owner-accepts", "accept COR-1")):
-        done = accepted_repost(w, tmp_path, head, *extra)
-        assert done.returncode == 2 and "pass no --accept or --owner-accepts" in done.stderr, done.stderr
-    done = accepted_repost(w, tmp_path, head)
+    done = accepted_repost(w, tmp_path, head, "--accept", f"COR-1: {ACCEPT}", "--owner-accepts", "accept COR-1")
     assert done.returncode == 0, done.stderr
     body = w.comments()[-1]["body"]
     lines = body.split("\n")
@@ -1596,18 +1610,27 @@ def test_a_repost_carries_the_owner_s_acceptance_of_the_reposted_round(w: World,
     assert guard_problem(w, merged) == ""
 
 
-def test_a_repost_of_an_acceptance_with_no_owner_line_where_a_lens_is_kept_is_refused(w: World,
-                                                                                         tmp_path: Path) -> None:
+def test_a_repost_of_an_accepted_round_without_the_owner_s_acceptance_is_refused(w: World, tmp_path: Path) -> None:
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
     assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
                         extra=("--owner-accepts", "accept COR-1")).returncode == 0
-    cs = w.comments()
-    cs[-1]["body"] = "\n".join(ln for ln in cs[-1]["body"].split("\n") if not ln.startswith("- Owner accepts:"))
-    (w.fx / "comments.json").write_text(json.dumps(cs))
     merge_main(w)
     before = len(w.writes())
-    done = accepted_repost(w, tmp_path, head)
-    assert done.returncode == 2 and "record the round anew" in done.stderr and len(w.writes()) == before, done.stderr
+    done = accepted_repost(w, tmp_path, head, "--accept", f"COR-1: {ACCEPT}")
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+
+
+def test_a_repost_accepting_one_of_two_blocking_ids_stays_a_fail(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1", "CLM-2"), [f"COR-1: {ACCEPT}", f"CLM-2: {ACCEPT}"]).returncode == 0
+    merged = merge_main(w)
+    done = w.verdict("12", "--tier", "standard", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+                     "--file", str(tmp_path / "review.txt"), "--repost", "--accept", f"COR-1: {ACCEPT}", cost=False)
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    assert body.startswith("🤖 Review: fail") and f"sha={merged} state=failure" in body.split("\n")[1], body
+    assert f"- Accepted risk: COR-1: {ACCEPT}" in body and "- Accepted risk: CLM-2:" not in body
 
 
 def test_an_acceptance_on_a_waivable_sensitive_path_takes_the_lead_s_reason(w: World, tmp_path: Path) -> None:
