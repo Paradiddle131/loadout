@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 21.0.0
+  version: 21.1.0
 ---
 
 # Review
@@ -38,6 +38,11 @@ The author of a change fixes it and never reviews it; with no fresh-context suba
   The record carries `override=<depth>` and quotes the reason on a `- Lead depth:` line and the words on a `- Owner override:` line, and the merge guard accepts it below the floor; the tier still holds, the set depth plans its lenses as any round's plus those a set depth keeps, and a later round narrows from a set one only at no greater depth.
   A set depth waives nothing the owner keeps, whatever set it (your reason, their words or both): below the floor it lowers only the depth's other lenses and a fix round's scope, never `guardrail-reviewer` on a round whose paths are sensitive (it checks that a guardrail change cites their answer to a conflict packet, step 3) or a lens a `REVIEW.md` line names for its paths; `plan.py` keeps them, so `verdict.sh` refuses a round without them, and only the owner's words set `none` over them (no reviewer, below).
   The owner opens an area of `REVIEW.md § Sensitive` to your judgment with `; waivable` on its line: on a path every sensitive line of which carries it, a set depth keeps none of those lenses, down to no reviewer; the built-in floor never opens, and a kit older than the clause cannot parse such a `REVIEW.md`: it rates every path sensitive at focused and reads none of the file's clauses (templates.md).
+- **Epic guide:** a `Review: <depth>` line in an epic's body is the default depth for its items' rounds.
+  Follow it unless the work shows a reason for a lighter or deeper round (`none` to `full`), and record that reason (`--depth <d> --reason "<…>"`).
+  The owner, the agent that writes the epic, and an agent working one of its items may each write or change the line, saying on the epic what changed and why.
+  The line is a guide: it never replaces the cap of three cycles before a rethink or a park (step 5), the `owner-merges` hold (step 8), the author never reviewing its own change, or what only the owner's words may lower (this step).
+  Whoever wrote the line, it is never the owner's words for depth: following it is a depth by judgment (`--reason`), with that judgment's limits.
 - **No reviewer:** `--depth none` with the owner's words sets no reviewer on any path; with your reason alone, only where a set depth keeps no lens (no path on the built-in floor or under a `REVIEW.md § Sensitive` line without `; waivable`) and no record of the PR and no `--raise` raises the round.
   It is recorded like any set depth (step 7), with `depth=none` and `override=none`.
   `owner-merges` still holds (step 8).
