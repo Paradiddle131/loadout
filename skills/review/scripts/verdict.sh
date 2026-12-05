@@ -31,7 +31,7 @@
 #   it). When every listed id is accepted the record is pass; the round line carries accepted=<ids> and the record
 #   one `- Accepted risk:` line per id, quoting the finding's harm, and an `- Owner accepts:` line quoting
 #   --owner-accepts when it was given. A --repost of a round that passed by acceptance passes the same --accept
-#   values and the owner's acceptance words (--owner-accepts) again, copied from the record being reposted. That the
+#   values and the owner's acceptance words (--owner-accepts) again; nothing compares them with the reposted record. That the
 #   quoted words are the owner's is text only: the same account posts the record.
 #   --raise names what the change touches that its paths cannot show (plan.py's RAISES): the plan adds the one lens
 #   that reason calls for, so --reviewers must name it too; a floor of none becomes light. The tier stays the paths';

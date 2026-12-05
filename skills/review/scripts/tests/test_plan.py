@@ -1633,6 +1633,28 @@ def test_a_repost_accepting_one_of_two_blocking_ids_stays_a_fail(w: World, tmp_p
     assert f"- Accepted risk: COR-1: {ACCEPT}" in body and "- Accepted risk: CLM-2:" not in body
 
 
+def test_a_repost_of_a_raised_round_needs_the_owner_s_acceptance_again(w: World, tmp_path: Path) -> None:
+    head = w.commit({"evals/score.py": "x = 2\n"})
+    assert accept_round(w, tmp_path, head, ("CTL-1",), [f"CTL-1: {ACCEPT}"], reviewers=[COR, CTL, VER],
+                        extra=("--raise", "scorer", "--owner-accepts", "accept CTL-1")).returncode == 0
+    merge_main(w)
+    before = len(w.writes())
+    done = w.verdict("12", "--tier", "standard", "--reviewers", f"{COR}, {CTL}, {VER}", "--reviewed", head,
+                     "--file", str(tmp_path / "review.txt"), "--repost", "--accept", f"CTL-1: {ACCEPT}", cost=False)
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+
+
+def test_a_plain_repost_of_an_accepted_round_is_a_fail(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"]).returncode == 0
+    merge_main(w)
+    done = w.verdict("12", "--tier", "standard", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+                     "--file", str(tmp_path / "review.txt"), "--repost", cost=False)
+    assert done.returncode == 0, done.stderr
+    assert w.comments()[-1]["body"].startswith("🤖 Review: fail")
+
+
 def test_an_acceptance_on_a_waivable_sensitive_path_takes_the_lead_s_reason(w: World, tmp_path: Path) -> None:
     base_has(w, {"REVIEW.md": WAIVABLE})
     head = w.commit({"src/app.py": "x = 2\n"})
