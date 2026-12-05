@@ -51,11 +51,9 @@ if [ -n "$write" ]; then
   if [ -n "$jq" ]; then jq -r "$jq" "$STUB_DIR/$f"; else cat "$STUB_DIR/$f"; fi
   exit 0
 fi
-# A fixture named for the endpoint's path (`repos/o/r/issues/7/events` -> repos_o_r_issues_7_events.json) wins.
-key="$(printf '%s' "${ep%%\\?*}" | tr -c 'A-Za-z0-9' _)"
-[ ! -f "$STUB_DIR/$key.json" ] || ep=keyed
 case "$ep" in
-  keyed) f="$key.json" ;;
+  *issues\\?state=open*page=1) f=open_issues.json ;;
+  *issues\\?state=open*page=2) f=open_issues_2.json; [ -f "$STUB_DIR/$f" ] || f=empty.json ;;
   */compare/*) f=compare.json ;;
   *pulls/70/commits*) f=commits.json ;;
   *pulls/*/reviews*page=1) f=reviews.json ;;
@@ -668,7 +666,7 @@ def test_merge_holds_when_a_later_review_page_cannot_be_read(stub: dict[str, str
 
 # stale_waits.sh: the open items carrying a waiting label, with when each last changed.
 
-API = "repos_example_owner_example_repo_issues"
+OPEN = "open_issues.json"
 
 
 def item(n: int, updated: str, *labels: str, pr: bool = False) -> dict[str, object]:
@@ -684,7 +682,7 @@ def item(n: int, updated: str, *labels: str, pr: bool = False) -> dict[str, obje
 
 
 def waits(stub: dict[str, str], items: list[dict[str, object]]) -> subprocess.CompletedProcess[str]:
-    Path(stub["STUB_DIR"], f"{API}.json").write_text(json.dumps(items))
+    Path(stub["STUB_DIR"], OPEN).write_text(json.dumps(items))
     return run("stale_waits.sh", env=stub)
 
 
@@ -696,6 +694,7 @@ def test_stale_waits_lists_each_waiting_item_with_its_last_change(stub: dict[str
             item(2, "2026-01-12T09:00:00Z"),
             item(3, "2026-01-05T09:00:00Z", "blocked: upstream", pr=True),
             item(4, "2026-01-06T09:00:00Z", "agent:ready", "owner-merges", "blocked-ish"),
+            item(5, "2026-01-04T09:00:00Z", "blocked"),
         ],
     )
     assert done.returncode == 0, done.stderr
@@ -706,6 +705,13 @@ def test_stale_waits_lists_each_waiting_item_with_its_last_change(stub: dict[str
     assert "IGNORE" not in done.stdout  # no title is printed
 
 
+def test_stale_waits_reads_every_page(stub: dict[str, str]) -> None:
+    Path(stub["STUB_DIR"], "open_issues_2.json").write_text(json.dumps([item(101, "2026-01-11T09:00:00Z", "needs-owner")]))
+    done = waits(stub, [item(n, "2026-01-12T09:00:00Z", "agent:ready") for n in range(1, 101)])
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == ["#101 (needs-owner) last changed 2026-01-11"]
+
+
 def test_stale_waits_prints_nothing_when_nothing_waits(stub: dict[str, str]) -> None:
     done = waits(stub, [item(2, "2026-01-12T09:00:00Z", "agent:ready")])
     assert done.returncode == 0 and done.stdout == ""
@@ -713,14 +719,14 @@ def test_stale_waits_prints_nothing_when_nothing_waits(stub: dict[str, str]) -> 
 
 def test_stale_waits_never_writes(stub: dict[str, str]) -> None:
     """The stub logs a write only under STUB_WRITES: with it set, the listing still logs none."""
-    Path(stub["STUB_DIR"], f"{API}.json").write_text(json.dumps([item(1, "2026-01-11T09:00:00Z", "blocked")]))
+    Path(stub["STUB_DIR"], OPEN).write_text(json.dumps([item(1, "2026-01-11T09:00:00Z", "needs-owner")]))
     done = run("stale_waits.sh", env={**stub, "STUB_WRITES": "1"})
-    assert done.returncode == 0 and done.stdout.strip() == "#1 (blocked) last changed 2026-01-11"
+    assert done.returncode == 0 and done.stdout.strip() == "#1 (needs-owner) last changed 2026-01-11"
     assert not Path(stub["STUB_DIR"], "writes.log").exists()
 
 
 def test_stale_waits_fails_loudly_when_the_list_cannot_be_read(stub: dict[str, str]) -> None:
-    Path(stub["STUB_DIR"], f"{API}.json").write_text(json.dumps([item(1, "2026-01-11T09:00:00Z", "needs-owner")]))
+    Path(stub["STUB_DIR"], OPEN).write_text(json.dumps([item(1, "2026-01-11T09:00:00Z", "needs-owner")]))
     failed = run("stale_waits.sh", env={**stub, "STUB_FAIL_ON": "state=open"})
     assert failed.returncode == 1 and failed.stdout == ""
     assert "could not read the open issues" in failed.stderr

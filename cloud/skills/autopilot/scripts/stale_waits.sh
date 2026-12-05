@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# stale_waits.sh: lists the open issues and PRs carrying a waiting label (`needs-owner`, `blocked`,
+# stale_waits.sh: lists the open issues and PRs carrying a waiting label (`needs-owner`,
 # `blocked: <what>`: the skill's § Labels), with when each last changed. It reads one list and writes
 # nothing; whoever reads the list opens each item and judges whether it still waits.
 # Prints `[PR ]#<n> (<labels>) last changed <date>` per item, oldest change first; nothing when none.
@@ -22,6 +22,6 @@ for page in $(seq 1 30); do
 done
 
 jq -r '[.[] | {n: .number, pr: (.pull_request != null), at: .updated_at[:10],
-          labels: [.labels[].name | select(test("^(needs-owner|blocked(:.*)?)$"; "i"))]}
+          labels: [.labels[].name | select(test("^(needs-owner|blocked: .+)$"; "i"))]}
         | select(.labels != [])] | sort_by(.at) | .[]
   | "\(if .pr then "PR " else "" end)#\(.n) (\(.labels | join(", "))) last changed \(.at)"' <<<"$open"
