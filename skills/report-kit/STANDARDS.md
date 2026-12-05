@@ -46,7 +46,7 @@ Each says when it does not apply.
   When not: a page with no outcomes uses no status colour at all.
 - **A key (legend) is for marks shown without their meaning:** a dot array, a bare row of marks, a chart's series.
   A mark, colour or shape with its own text label beside it already says what it means, and needs no separate key.
-  When not: never.
+  When not: a single-series chart, where there is nothing to tell apart.
 
 ## Structure
 
