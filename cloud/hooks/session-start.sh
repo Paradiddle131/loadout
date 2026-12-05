@@ -102,8 +102,8 @@ for said in list(state.values())[-10:]:
 EOF
 
 # 2d. A waiting label left on after what it waited for happened hides its item from every picker: list the
-#     target's items whose newest event answers theirs (the standing rules' waiting-label line). It reads only,
-#     within a bound that leaves the hook's own timeout room.
+#     target's open items still carrying one (the standing rules' waiting-label line). It reads only, within a
+#     bound that leaves the hook's own timeout room.
 if [ -n "$target" ] && [ -d "$target" ] && [ "$target" != "$ROOT" ]; then
   if waits=$(cd "$target" && timeout 30 bash "$ROOT/cloud/skills/autopilot/scripts/stale_waits.sh" 2>/tmp/stale-waits.log); then
     [ -z "$waits" ] || printf '%s\n' "$waits" | sed 's/^/cloud: waiting label: /'
