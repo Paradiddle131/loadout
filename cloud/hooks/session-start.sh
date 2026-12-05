@@ -101,6 +101,18 @@ for said in list(state.values())[-10:]:
     print("cloud: save-work " + said)
 EOF
 
+# 2d. A waiting label left on after what it waited for happened hides its item from every picker: list the
+#     target's open items still carrying one (the standing rules' waiting-label line). It reads only, within a
+#     bound that leaves the hook's own timeout room.
+if [ -n "$target" ] && [ -d "$target" ] && [ "$target" != "$ROOT" ]; then
+  if waits=$(cd "$target" && timeout 30 bash "$ROOT/cloud/skills/autopilot/scripts/stale_waits.sh" 2>/tmp/stale-waits.log); then
+    [ -z "$waits" ] || printf '%s\n' "$waits" | sed 's/^/cloud: waiting label: /'
+  else
+    reason=$(tail -n 1 /tmp/stale-waits.log 2>/dev/null)
+    echo "cloud: waiting labels could not be listed (${reason:-no message: the time bound, or a crash}); run cloud/skills/autopilot/scripts/stale_waits.sh from the target"
+  fi
+fi
+
 # 3. Multi-repo sessions start above the clones and skip the target's own hooks: run its
 #    SessionStart commands here, as Claude Code would in a single-repo session.
 if [ -n "$target" ] && [ -d "$target" ] && [ "${CLAUDE_PROJECT_DIR:-}" != "$target" ]; then

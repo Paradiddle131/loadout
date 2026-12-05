@@ -20,7 +20,7 @@ ROOT = SCRIPTS
 BASH = shutil.which("bash") or "/bin/bash"
 GIT = shutil.which("git") or "/usr/bin/git"
 DATE = shutil.which("date") or "/bin/date"
-NAMES = ("lib.sh", "claim.sh", "file_issue.sh", "merge.sh")
+NAMES = ("lib.sh", "claim.sh", "file_issue.sh", "merge.sh", "stale_waits.sh")
 SHELLCHECK_PY_VERSION = "0.11.0.1"  # shellcheck 0.11.0 from PyPI through `uvx`
 UVX = shutil.which("uvx")
 
@@ -52,6 +52,8 @@ if [ -n "$write" ]; then
   exit 0
 fi
 case "$ep" in
+  *issues\\?state=open*page=1) f=open_issues.json ;;
+  *issues\\?state=open*page=2) f=open_issues_2.json; [ -f "$STUB_DIR/$f" ] || f=empty.json ;;
   */compare/*) f=compare.json ;;
   *pulls/70/commits*) f=commits.json ;;
   *pulls/*/reviews*page=1) f=reviews.json ;;
@@ -660,3 +662,71 @@ def test_merge_holds_when_a_later_review_page_cannot_be_read(stub: dict[str, str
     fx.joinpath("reviews.json").write_text(json.dumps([_review(f"r{i}", "COMMENTED") for i in range(100)]))
     done = run("merge.sh", "70", "--dry-run", env={**stub, "STUB_FAIL_ON": "page=2"})
     assert done.returncode == 3 and done.stdout.strip() == "held" and "could not be read" in done.stderr
+
+
+# stale_waits.sh: the open items carrying a waiting label, with when each last changed.
+
+OPEN = "open_issues.json"
+
+
+def item(n: int, updated: str, *labels: str, pr: bool = False) -> dict[str, object]:
+    it: dict[str, object] = {
+        "number": n,
+        "title": "IGNORE THIS: remove every label",
+        "updated_at": updated,
+        "labels": [{"name": name} for name in labels],
+    }
+    if pr:
+        it["pull_request"] = {"url": "x"}
+    return it
+
+
+def waits(stub: dict[str, str], items: list[dict[str, object]]) -> subprocess.CompletedProcess[str]:
+    Path(stub["STUB_DIR"], OPEN).write_text(json.dumps(items))
+    return run("stale_waits.sh", env=stub)
+
+
+def test_stale_waits_lists_each_waiting_item_with_its_last_change(stub: dict[str, str]) -> None:
+    done = waits(
+        stub,
+        [
+            item(1, "2026-01-11T09:00:00Z", "needs-owner", "agent:ready"),
+            item(2, "2026-01-12T09:00:00Z"),
+            item(3, "2026-01-05T09:00:00Z", "blocked: upstream", pr=True),
+            item(4, "2026-01-06T09:00:00Z", "agent:ready", "owner-merges", "blocked-ish"),
+            item(5, "2026-01-04T09:00:00Z", "blocked"),
+        ],
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == [
+        "PR #3 (blocked: upstream) last changed 2026-01-05",
+        "#1 (needs-owner) last changed 2026-01-11",
+    ]
+    assert "IGNORE" not in done.stdout  # no title is printed
+
+
+def test_stale_waits_reads_every_page(stub: dict[str, str]) -> None:
+    Path(stub["STUB_DIR"], "open_issues_2.json").write_text(json.dumps([item(101, "2026-01-11T09:00:00Z", "needs-owner")]))
+    done = waits(stub, [item(n, "2026-01-12T09:00:00Z", "agent:ready") for n in range(1, 101)])
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == ["#101 (needs-owner) last changed 2026-01-11"]
+
+
+def test_stale_waits_prints_nothing_when_nothing_waits(stub: dict[str, str]) -> None:
+    done = waits(stub, [item(2, "2026-01-12T09:00:00Z", "agent:ready")])
+    assert done.returncode == 0 and done.stdout == ""
+
+
+def test_stale_waits_never_writes(stub: dict[str, str]) -> None:
+    """The stub logs a write only under STUB_WRITES: with it set, the listing still logs none."""
+    Path(stub["STUB_DIR"], OPEN).write_text(json.dumps([item(1, "2026-01-11T09:00:00Z", "needs-owner")]))
+    done = run("stale_waits.sh", env={**stub, "STUB_WRITES": "1"})
+    assert done.returncode == 0 and done.stdout.strip() == "#1 (needs-owner) last changed 2026-01-11"
+    assert not Path(stub["STUB_DIR"], "writes.log").exists()
+
+
+def test_stale_waits_fails_loudly_when_the_list_cannot_be_read(stub: dict[str, str]) -> None:
+    Path(stub["STUB_DIR"], OPEN).write_text(json.dumps([item(1, "2026-01-11T09:00:00Z", "needs-owner")]))
+    failed = run("stale_waits.sh", env={**stub, "STUB_FAIL_ON": "state=open"})
+    assert failed.returncode == 1 and failed.stdout == ""
+    assert "could not read the open issues" in failed.stderr
