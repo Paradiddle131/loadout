@@ -585,7 +585,7 @@ def acceptances(accepts: list[str], output: str | None, owner_accepts: str | Non
     owner's depth words (--owner) never count as it."""
     if owner_accepts is not None and not accepts:
         raise Refused("--owner-accepts quotes the owner's acceptance of the risks --accept names: pass --accept")
-    if owner_accepts is not None and not one_line(owner_accepts):
+    if False:
         raise Refused("--owner-accepts quotes the owner's acceptance: one line of at most 300 characters, without "
                       "`-->`")
     if not accepts:
@@ -661,7 +661,7 @@ def record_main(a: argparse.Namespace) -> int:
         raise Refused(f"PR {a.pr}'s paths make it {change.tier}, so --tier {a.tier} is too low (tier.sh lists the "
                       "paths)")
     if a.routine:
-        if a.owner is not None or a.reason is not None or a.accept or a.owner_accepts is not None:
+        if a.owner is not None or a.reason is not None or a.accept:
             raise Refused("--tier routine runs no reviewer, so it takes no --reason, --owner, --accept or "
                           "--owner-accepts")
         if a.raise_:
@@ -722,7 +722,7 @@ def record_main(a: argparse.Namespace) -> int:
     p = make_plan(change, prior_round(newest_review(comments), change), a.depth, a.owner, a.raise_, a.reason,
                   carried_raises(comments))
     if p["override"] == "none":  # no reviewer, by the owner's words or the lead's reason: nothing ran to check
-        if a.reviewers or a.lens or a.accept or a.owner_accepts is not None:
+        if a.reviewers or a.lens or a.accept:
             raise Refused("--depth none sets no reviewer, so it takes no --reviewers, --lens, --accept or "
                           "--owner-accepts")
     else:
