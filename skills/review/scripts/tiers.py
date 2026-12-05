@@ -4,8 +4,8 @@
   tiers.py [--base <ref>] [--head <ref>]   what tier.sh runs: prints the tier, then the paths that decided it.
 
 plan.py imports it: `changed` lists a change's paths, `load_rules` reads REVIEW.md at a ref (an unparsable one is
-`broken`: every path sensitive, no clause read), and `rate` gives each path its tier, its lenses and the depth and
-effort clauses of every REVIEW.md line that matches it.
+`broken`: every path sensitive, no clause read), and `rate` gives each path its tier, its lenses, whether a set depth
+may waive them (`waived`, `held`) and the depth and effort clauses of every REVIEW.md line that matches it.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ FLOOR_NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", "REVIEW
                ".mcp.json", "CODEOWNERS"]
 INSTRUCTION = {n.lower() for n in FLOOR_NAMES if n.endswith(".md")}
 FLOOR = ["**/.claude/**", "**/.githooks/**", "**/.husky/**", "**/hooks/**", "**/githooks/**",
-         ".github/workflows/**", ".github/actions/**", "docs/agents/**"]
+         ".github/workflows/**", ".github/actions/**", "docs/agents/**",
+         "docs/guardrail-checks.md"]
 IMPORT_DEPTH, IMPORT_FILES = 5, 500
 DEFAULT_ROUTINE = ["*.md", "*.txt", "LICENSE*", "LICENCE*", "COPYING*"]
 RANK = {"routine": 0, "standard": 1, "sensitive": 2}
@@ -99,7 +100,7 @@ class Unparsable(Exception):
 
 LENS_LIST = re.compile(r"[\w-]+(?:\s*,\s*[\w-]+)*")
 EFFORT_LIST = re.compile(r"[a-z][a-z0-9-]*=[a-z]+(?:\s*,\s*[a-z][a-z0-9-]*=[a-z]+)*")
-CLAUSES = ("lenses", "depth", "effort")  # in this order, each at most once
+CLAUSES = ("lenses", "depth", "effort", "waivable")  # in this order, each at most once; `waivable` takes no value
 DEFAULT_DEPTH = re.compile(r"^Depth:\s*(\S*)\s*$")
 
 
@@ -107,17 +108,27 @@ def empty_rules():
     return {"sensitive": [], "routine": None, "paths": [], "depth": None}
 
 
+def no_clauses():
+    return {"lenses": [], "depth": None, "effort": {}, "waivable": False}
+
+
 def clauses(text, n, section):
-    """The `; key: value` clauses after an item's globs and reason, checked: {lenses, depth, effort}."""
-    out, last = {"lenses": [], "depth": None, "effort": {}}, -1
+    """The `; key: value` clauses after an item's globs and reason, checked: {lenses, depth, effort, waivable}."""
+    out, last = no_clauses(), -1
     for part in text.split(";"):
-        m = re.fullmatch(r"\s*([a-z]+):\s*(.*?)\s*", part)
+        m = re.fullmatch(r"\s*([a-z]+):\s*(.*?)\s*", part) or re.fullmatch(r"\s*(waivable)()\s*", part)
         if not m or m.group(1) not in CLAUSES or CLAUSES.index(m.group(1)) <= last:
-            raise Unparsable(f"line {n}: after the globs and reason come only `; lenses: a, b`, `; depth: <d>` and "
-                             "`; effort: <lens>=<level>, ...`, each once and in that order")
+            raise Unparsable(f"line {n}: after the globs and reason come only `; lenses: a, b`, `; depth: <d>`, "
+                             "`; effort: <lens>=<level>, ...` and `; waivable`, each once and in that order")
         key, value = m.group(1), m.group(2)
         last = CLAUSES.index(key)
-        if key == "lenses":
+        if key == "waivable":
+            if ":" in part:
+                raise Unparsable(f"line {n}: `; waivable` takes no value")
+            if section != "sensitive":
+                raise Unparsable(f"line {n}: `; waivable` belongs to sensitive globs")
+            out["waivable"] = True
+        elif key == "lenses":
             if section != "sensitive":
                 raise Unparsable(f"line {n}: lenses belong to sensitive globs")
             if not LENS_LIST.fullmatch(value):
@@ -184,7 +195,7 @@ def parse(text):
         if not item:
             raise Unparsable(f"line {n}: under `## {section.title()}` every line is a `- ` item")
         rest, tail = split_clauses(item.group(1))
-        parsed = clauses(tail, n, section) if tail is not None else {"lenses": [], "depth": None, "effort": {}}
+        parsed = clauses(tail, n, section) if tail is not None else no_clauses()
         # The reason is plain text after ` — `: no backtick (a glob written there by mistake would vanish) and no
         # `;` (the clauses start at the first one).
         rest, dash, reason = rest.partition(" — ")
@@ -194,7 +205,7 @@ def parse(text):
         globs = re.findall(r"`([^`]+)`", rest)
         if not globs or re.sub(r"`[^`]+`", "", rest).strip(" ,"):
             raise Unparsable(f"line {n}: an item is backticked globs, optionally ` — <reason>`, then optionally "
-                             "`; lenses: a, b`, `; depth: <d>`, `; effort: <lens>=<level>`")
+                             "`; lenses: a, b`, `; depth: <d>`, `; effort: <lens>=<level>`, `; waivable`")
         for g in globs:
             if g.strip() != g or g.startswith("/") or "\\" in g or ";" in g:
                 raise Unparsable(f"line {n}: `{g}` is not a glob this script reads")
@@ -227,26 +238,32 @@ def load_rules(base, prog="tier.sh"):
 
 
 def rate(paths, rules, broken, imported):
-    """{path: {'tier', 'lenses', 'imported_by', 'depths', 'efforts'}}: `depths` and `efforts` are the clauses of every
-    REVIEW.md line whose glob matches the path, whatever its section."""
+    """{path: {'tier', 'lenses', 'held', 'waived', 'imported_by', 'depths', 'efforts'}}: `depths` and `efforts` are the
+    clauses of every REVIEW.md line whose glob matches the path, whatever its section; `held` is the lenses its
+    `## Sensitive` lines without `; waivable` name, and `waived` is True when the path is sensitive only by lines with
+    `; waivable` (never on the built-in floor or under an unparsable REVIEW.md)."""
     floor = ([glob_re(g, icase=True) for g in FLOOR_NAMES] + [glob_re(g) for g in FLOOR]
              + [re.compile(re.escape(f) + "$") for f in imported])
     sensitive = [(glob_re(e["glob"]), e) for e in rules["sensitive"]]
     routine_items = rules["routine"] if rules["routine"] is not None else [
-        {"glob": g, "lenses": [], "depth": None, "effort": {}} for g in DEFAULT_ROUTINE]
+        {"glob": g, **no_clauses()} for g in DEFAULT_ROUTINE]
     routine = [(glob_re(e["glob"]), e) for e in routine_items]
     others = [(glob_re(e["glob"]), e) for e in rules["paths"]]
     out = {}
     for path in paths:
         hits = [e for r, e in sensitive if r.match(path)]
         lines = hits + [e for r, e in routine + others if r.match(path)]
-        if broken or hits or any(r.match(path) for r in floor):
+        fixed = bool(broken) or any(r.match(path) for r in floor)
+        kept = [e for e in hits if not e["waivable"]]
+        if fixed or hits:
             t = "sensitive"
         elif any(r.match(path) for r, _ in routine):
             t = "routine"
         else:
             t = "standard"
         out[path] = {"tier": t, "lenses": sorted({x for e in hits for x in e["lenses"]}),
+                     "held": sorted({x for e in kept for x in e["lenses"]}),
+                     "waived": t == "sensitive" and not fixed and not kept,
                      "imported_by": imported.get(path),
                      "depths": [e["depth"] for e in lines if e["depth"]],
                      "efforts": [e["effort"] for e in lines if e["effort"]]}

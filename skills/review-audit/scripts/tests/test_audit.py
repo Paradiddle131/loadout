@@ -1334,3 +1334,21 @@ def test_a_merge_on_passing_gates_with_no_review_record_is_listed(github: dict, 
     unreviewed_pr(github, 9, "2030-01-04T00:00:00Z", [gates])
     [u] = audit.summarize(harvest(tmp_path), None)["unreviewed_merges"]
     assert (u["pr"], u["review_record"], u["merged_without_gates"]) == (9, None, False)
+
+
+def test_harvest_and_summary_count_accepted_risks(github: dict, tmp_path: Path) -> None:
+    c = github["data"][f"repos/{REPO}/issues/7/comments"][1]
+    lines = c["body"].split("\n")
+    lines[2] = lines[2][:-4] + " accepted=COR-1,CLM-2 -->"
+    c["body"] = "\n".join(lines)
+    d = harvest(tmp_path)
+    assert [r["accepted"] for r in rows(d, "rounds")] == [["COR-1", "CLM-2"], []]
+    assert audit.summarize(d, None)["accepted"] == 2
+
+
+def test_a_repost_s_accepted_risks_are_not_counted_again(github: dict, tmp_path: Path) -> None:
+    d = harvest(tmp_path)
+    first = rows(d, "rounds")[0]
+    again = [dict(first, accepted=["COR-1"]), dict(first, accepted=["COR-1"], repost=True)]
+    (d / "rounds.jsonl").write_text("".join(json.dumps(r) + "\n" for r in again))
+    assert audit.summarize(d, None)["accepted"] == 1

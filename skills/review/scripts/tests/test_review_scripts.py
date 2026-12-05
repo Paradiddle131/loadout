@@ -375,6 +375,16 @@ def test_tier_floor_holds_an_unattended_runs_profile(w: World, path: str, review
     assert out == ["sensitive", path]
 
 
+@pytest.mark.parametrize("review_md", [None, "## Routine\n- `docs/**`\n- `**/*.md`\n"])
+def test_tier_floor_holds_the_default_guardrail_checks_file(w: World, review_md: str | None) -> None:
+    if review_md:
+        base_has(w, {"REVIEW.md": review_md})
+    w.commit({"docs/guardrail-checks.md": "x\n"})
+    code, out, err = tier(w)
+    assert code == 0 and "cannot be parsed" not in err, err
+    assert out == ["sensitive", "docs/guardrail-checks.md"]
+
+
 def test_tier_reads_review_md_from_the_base_not_the_change(w: World) -> None:
     (w.seed / "REVIEW.md").write_text("# Review\n\n## Sensitive\n- `src/**`; lenses: security, data\n")
     w.git(w.seed, "add", ".")
@@ -412,10 +422,11 @@ def test_tier_unparsable_review_md_fails_closed(w: World) -> None:
 
 
 def template_review_md() -> str:
-    """The `REVIEW.md` sample in templates.md, its placeholders filled: globs a/** to d/**, lenses one, two."""
+    """The `REVIEW.md` sample in templates.md, its placeholders filled: globs a/**, b/**, w/** (the waivable line),
+    c/** and d/**, lenses one, two."""
     text = (SCRIPTS.parent / "templates.md").read_text()
     block = text.split("## REVIEW.md", 1)[1].split("```markdown\n", 1)[1].split("```", 1)[0]
-    for glob in ("a/**", "b/**", "c/**", "d/**"):
+    for glob in ("a/**", "b/**", "w/**", "c/**", "d/**"):
         block = block.replace("<glob>", glob, 1)
     block = block.replace("<lens>, <lens>", "one, two")
     assert "<glob>" not in block and "<lens>" not in block

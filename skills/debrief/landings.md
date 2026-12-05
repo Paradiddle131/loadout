@@ -16,7 +16,7 @@ The two reads must agree over the window: a `pr_merge` entry in the window whose
 ## Order
 
 Landings come after what needs the owner and is not a PR (a run that failed, a cost above zero, an open question).
-Among them, first and in full: what merged at the `sensitive` tier by its record or its paths, what waits on the owner (held, parked, failing, unreviewed, closed unmerged), what landed outside review or was force-pushed away, anything reviewed below its depth floor (with the lead's reason or the owner's words its record quotes) or with a record the next section flags, and any change to how a guardrail is enforced.
+Among them, first and in full: every accepted risk (a review record's `- Accepted risk:` lines, each with its id, the harm it quotes and the lead's reason, for the owner's veto), what merged at the `sensitive` tier by its record or its paths, what waits on the owner (held, parked, failing, unreviewed, closed unmerged), what landed outside review or was force-pushed away, anything reviewed below its depth floor, no reviewer included (with the lead's reason or the owner's words its record quotes) or with a record the next section flags, and any change to how a guardrail is enforced.
 Then the expected ones, one short line each: what it did and the reviewers its record names, or *gates only, no reviewer* when it names none; a change whose depth floor is none, merged on its gates record alone, is *gates only, floor none*, not a missing review.
 
 ## A full line

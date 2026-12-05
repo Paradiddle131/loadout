@@ -13,7 +13,8 @@
 #   whatever their case (CLAUDE.md, CLAUDE.local.md, AGENTS.md, GEMINI.md, REVIEW.md, RULES.md, SKILL.md),
 #   .mcp.json and CODEOWNERS at any depth, **/.claude/**, **/.githooks/**, **/.husky/**, **/hooks/**,
 #   **/githooks/**, .github/workflows/**, .github/actions/**, docs/agents/** (an unattended run's profile and
-#   markers, which set what it may do and merge), and every file the base's instruction files
+#   markers, which set what it may do and merge), docs/guardrail-checks.md (the default checks file that lists
+#   what enforces each guardrail), and every file the base's instruction files
 #   import with an `@path` line, followed through their own imports (five levels, as Claude Code does).
 # - routine: the globs under `## Routine` in REVIEW.md; with no such list, **/*.md, **/*.txt and licence files.
 # - standard: everything else.
@@ -21,7 +22,8 @@
 # REVIEW.md lists globs in backticks, one or more per `- ` line, under `## Sensitive`, `## Routine` or `## Paths`
 # (paths that keep their tier); each line is optionally followed by ` — <reason>` (plain text with no backtick and
 # no `;`) and then by clauses in this order, each at most once: `; lenses: a, b` (lens names, `## Sensitive` only),
-# `; depth: none|light|focused|full` (focused or full under `## Sensitive`) and `; effort: <lens>=<level>, ...`.
+# `; depth: none|light|focused|full` (focused or full under `## Sensitive`), `; effort: <lens>=<level>, ...` and
+# `; waivable` (`## Sensitive` only: a depth the lead sets may drop the lenses the line keeps; the tier stays).
 # One `Depth: <d>` line outside those lists sets the depth of standard paths (of sensitive ones too when above
 # focused). The tier ignores depth and effort:
 # plan.py reads them (its header has the depth rules). A glob without a slash matches the file name at any depth;

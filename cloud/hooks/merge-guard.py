@@ -18,13 +18,17 @@ one of them, or on a repost whose link leads, through trusted and unedited revie
 does), and so does a check that fails or runs out of time. The clone is the session's working directory, else the
 cloud's `/home/user/<repo name>`; with neither holding the head and a copy of the default branch the floor cannot be
 computed, and the merge is refused. A review record without `depth` never counts.
+A record whose override is `none` (no reviewer ran, verdict.sh --depth none) counts like any set depth when it quotes
+the owner's words; quoting only the lead's reason, it is refused when `plan.py floor` says the paths keep a lens
+(`kept` other than `none`), when a record of the PR carries a raise, or when the paths were not rated against
+GitHub's tip.
 When the floor is `none` and it was computed against GitHub's tip, no review record is needed: the gates record
 alone lets the merge go when the newest trusted review record is absent, for an older head, or an unedited,
 well-formed success; an edited, malformed, depth-less or failing one holds the merge.
 A raise (the review skill's `--raise`) holds the change to a review at `light` at least: when the round line (third
 line) of any gates or review marker comment of the PR by the owner, a member or a collaborator carries a `raise=` pair,
 whatever that record's head, shape or edits, the floor `none` gives no relief, and the newest review record must name
-the head at depth `light` or above, as on any other path. The guard reads that pair and no other part of the round
+the head at depth `light` or above, as on any other path, or set `none` by the owner's words. The guard reads that pair and no other part of the round
 line; a raise that was never recorded (passed to plan.py alone) is not on the PR, and the guard cannot see it.
 The merge must name the head checked (`expectedHeadSha`), so GitHub refuses it if a push lands in between. A PR
 labelled `owner-merges`, in any case, is refused whatever its records (the merge is the owner's), here and in `--check`. `enable_pr_auto_merge` is refused.
@@ -70,11 +74,11 @@ MARKER = re.compile(r"<!-- loadout:(gates|review)((?: [a-z]+=[^\s=]+)+) -->")
 TITLE = {"gates": re.compile(r"🤖 Gates: (success|failure)"),
          "review": re.compile(r"🤖 Review: (pass|fail) \((routine|standard|sensitive) tier\)")}
 FIELDS = {"gates": {"sha", "state"}, "review": {"sha", "state", "tier", "reviewed", "depth", "override"}}
-OVERRIDES = ("light", "focused", "full")  # what verdict.sh's --reason or --owner may set a round's depth to
+OVERRIDES = ("none", "light", "focused", "full")  # what verdict.sh's --reason or --owner may set a round's depth to
 # The lines verdict.sh writes under the marker of a round whose depth was set: the lead's reason or the owner's words,
 # or a repost's link to the record it carries, which the guard follows to a record that quotes one of them.
-QUOTED = [re.compile(r'- Owner override: depth (light|focused|full), by the owner\'s words: ".*\S.*"'),
-          re.compile(r'- Lead depth: depth (light|focused|full), by the lead\'s reason: ".*\S.*"')]
+QUOTED = {"owner": re.compile(r'- Owner override: depth (none|light|focused|full), by the owner\'s words: ".*\S.*"'),
+          "lead": re.compile(r'- Lead depth: depth (none|light|focused|full), by the lead\'s reason: ".*\S.*"')}
 CARRIED = [re.compile(r"- Owner override: depth (light|focused|full), carried from the reposted round's record "
                       r"\((https://\S+)\), which quotes the owner"),
            re.compile(r"- Lead depth: depth (light|focused|full), carried from the reposted round's record "
@@ -181,20 +185,19 @@ def body_lines(c: dict) -> list[str]:
     return (c.get("body") or "").replace("\r\n", "\n").split("\n")
 
 
-def depth_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
-    """Whether review record `c` quotes what set its depth `override`: on its own `by the lead's reason` or `by the
-    owner's words` line, or on a repost's `carried from` line whose link names another trusted, unedited review record
-    of this PR, with the same override, that does (followed to the end of the chain; a loop, a dead link or a record
-    without a quote fails).
+def depth_quoted(override: str, c: dict, trusted: list[dict]) -> set[str]:
+    """What review record `c` quotes as having set its depth `override` (`owner`, `lead`, both, or nothing): its own
+    `by the lead's reason` or `by the owner's words` line, or, on a repost's `carried from` line whose link names
+    another trusted, unedited review record of this PR with the same override, what that record quotes (followed to
+    the end of the chain; a loop, a dead link or a record without a quote adds nothing).
 
     Each linked record is read once, whatever links lead to it, so the walk is linear in the PR's comments."""
     by_url = {o.get("html_url"): o for o in trusted}
-    todo, seen = [c], set()
+    todo, seen, found = [c], set(), set()
     while todo:
         for ln in body_lines(todo.pop())[3:]:
             s = ln.strip()
-            if any((m := rx.fullmatch(s)) and m.group(1) == override for rx in QUOTED):
-                return True
+            found |= {k for k, rx in QUOTED.items() if (m := rx.fullmatch(s)) and m.group(1) == override}
             m = next((m for rx in CARRIED if (m := rx.fullmatch(s))), None)
             if m and m.group(1) == override and m.group(2) not in seen:
                 seen.add(m.group(2))
@@ -204,7 +207,7 @@ def depth_quoted(override: str, c: dict, trusted: list[dict]) -> bool:
                 if (o and o.get("updated_at") == o.get("created_at") and marker and marker.group(1) == "review"
                         and f" override={override} " in f" {marker.group(2)} "):
                     todo.append(o)
-    return False
+    return found
 
 
 def recorded_raises(trusted: list[dict]) -> list[str]:
@@ -250,10 +253,12 @@ def record_problem(kind: str, c: dict, head: str, trusted: list[dict] | None = N
                 "count"), {"older": True}
     if kind == "review" and "depth" not in fields:
         return f"{where} carries no depth, so its depth floor cannot be checked", {}
-    if kind == "review" and "override" in fields and not depth_quoted(fields["override"], c, trusted or []):
+    bases = depth_quoted(fields["override"], c, trusted or []) if kind == "review" and "override" in fields else set()
+    if kind == "review" and "override" in fields and not bases:
         return (f"{where} carries override={fields['override']} but no `- Lead depth:` line giving the lead's reason "
                 "nor `- Owner override:` line quoting the owner's words, or one carried from a record of this PR that "
                 "does, so the override does not count"), {}
+    fields["bases"] = bases
     if state != "success":
         return f"{where} says {state}", {"state": state}
     return "", fields
@@ -269,8 +274,9 @@ def clones_by_name(name: str) -> list[Path]:
     return sorted(found, key=lambda d: (d.name != name, d.name))
 
 
-def paths_rating(repo: str, head: str, base: object, cwd: str) -> tuple[str, str, bool] | None:
-    """(tier, depth floor, pinned) of the head's paths, from `plan.py floor` in a local clone of `repo`.
+def paths_rating(repo: str, head: str, base: object, cwd: str) -> tuple[str, str, bool, bool] | None:
+    """(tier, depth floor, pinned, kept) of the head's paths, from `plan.py floor` in a local clone of `repo`: `kept`
+    is whether a set depth keeps a lens on them (its second line, `kept <lenses>` or `kept none`).
 
     The base is the default branch's tip as GitHub's branches API names it when the clone holds that commit (pinned),
     else `origin/<base>` in the clone (not pinned: a local ref the session can move). None when no local clone holds
@@ -313,11 +319,14 @@ def paths_rating(repo: str, head: str, base: object, cwd: str) -> tuple[str, str
         raise Unreadable(f"tier.sh (plan.py floor) did not finish on the head within {budget:.0f} s") from exc
     except OSError as exc:
         raise Unreadable(f"tier.sh (plan.py floor) did not run ({exc})") from exc
-    out = done.stdout.split("\n", 1)[0].split()
-    if done.returncode != 0 or len(out) != 2 or out[0] not in RANK or out[1] not in DEPTH:
+    lines = done.stdout.split("\n")
+    out, kept = lines[0].split(), (lines[1] if len(lines) > 1 else "").split()
+    # The kept lenses are names tiers.py's LENS_LIST reads from REVIEW.md: word characters and hyphens.
+    if (done.returncode != 0 or len(out) != 2 or out[0] not in RANK or out[1] not in DEPTH or len(kept) != 2
+            or kept[0] != "kept" or not re.fullmatch(r"none|[\w-]+(?:,[\w-]+)*", kept[1])):
         why = (done.stderr.strip().splitlines() or ["no output"])[-1]
         raise Unreadable(f"tier.sh failed on the head (plan.py floor): {why}")
-    return out[0], out[1], pinned
+    return out[0], out[1], pinned, kept[1] != "none"
 
 
 def check_merge(repo: str | None, number: str | None, expected: str | None, cwd: str = ".",
@@ -408,6 +417,15 @@ def check_merge(repo: str | None, number: str | None, expected: str | None, cwd:
               and review.get("override") != review["depth"]):
             problems.append(f"the review is depth {review['depth']}, but the head's paths need depth {floor} "
                             f"(skills/review/scripts/plan.py){raise_note}; review it at that depth")
+        elif review.get("override") == "none" and "owner" not in review["bases"] and (raised or rated[3]
+                                                                                    or not rated[2]):
+            # No reviewer by the lead's reason alone: only where nothing keeps one, read against GitHub's tip.
+            why = ("a record on the PR carries raise=" + ",".join(raised) if raised else
+                   "the head's paths keep a lens below the floor (the built-in floor, or a REVIEW.md `## Sensitive` "
+                   "line without `; waivable`)" if rated[3] else
+                   f"the paths were rated against this clone's own origin/{base}, not the tip GitHub names")
+            problems.append(f"the review record sets no reviewer by the lead's reason alone, but {why}: review it, or "
+                            "record the owner's words (verdict.sh --depth none --owner)")
     if problems:
         return f"refused merging PR {number} of {repo} at head {head}: " + "; ".join(problems), head
     if require_named and not expected:

@@ -14,7 +14,8 @@ A commit range `<base>..<head>`, the absolute path `<repo>` of the target repo's
 ## Check
 - Each guardrail: kept, broken (where and how), or not touched. A change that makes one easier to break later (a check loosened, a test skipped, an exception list grown) is a finding.
 - A changed guardrail line in the repo's instruction files fails unless the PR cites the owner's answer to a conflict packet.
-- Every guardrail line names what enforces it (a test, hook or check that exists at the head and fails when the rule is broken) or ends `(text only)`; one with neither is a finding (`pre-existing` on a line the change leaves alone), and so is one naming an enforcer that does not catch a breach.
+  A change to an enforcer or to the checks file alone is not a guardrail change and needs no packet answer; it is a finding when it lets through a case the checks caught.
+- Every guardrail line ends `(checked)` or `(checked in part)`, linked to the repo's checks file, or `(text only)` (`ways/guardrails.md`), or names its enforcer in the line as repos that have not moved theirs still do; one with none of these is a finding (`pre-existing` on a line the change leaves alone), and so is a line whose enforcer, in the line or in the checks file, is not a test, hook or check that exists at the head and fails when the rule is broken.
 - A relayed owner answer in the change or its PR (a decision attributed to the owner) quotes the owner's words with a link; one stated in the author's words, or mixing the author's suggestions into it, is a finding.
 - Every grant (role, scope, token, IAM binding, ACL, sharing setting, network rule, file mode, tool permission) resolved to its effective permissions: predefined roles and wildcards expanded, inheritance from parents and groups added, principal and resource named.
 - Each effective permission the stated purpose does not use is a finding; name the narrower grant that does the job.

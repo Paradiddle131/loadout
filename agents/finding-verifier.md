@@ -23,12 +23,16 @@ The lenses' reports (each a `Head:` line, finding blocks, `Ruled out:` and `Not 
   - A lens with a promoted entry has every other entry of its list re-run.
   - An entry whose run shows the defect is a finding promoted from a dismissal: keep its id (`COR-RO-1`), run it at `<change base>`, rank it like any other, and say in its claim that the lens ruled it out.
   - An entry you could not run goes under `## Not checked` with why.
-- Rank the rest by harm: picture the change landed as it is at `<head>`, and ask who then acts wrongly, or what breaks.
+- Rank the rest by harm: picture the change landed as it is at `<head>`, and ask who then acts wrongly, or what breaks, how likely that is, and how bad it can get.
   - `must-fix` when you can name that harm concretely: a wrong result, a leak, a broken guardrail, an excess permission, a control that passes on nothing, or a statement someone relies on and acts wrongly by.
-    Its `harm:` line, and its entry on the `Blocking:` line, say who or what, what goes wrong, and what it costs.
+    Its `harm:` line, and its entry on the `Blocking:` line, say three things: who acts wrongly or what breaks; what has to happen for it (a case the repo's own code, data or tests produce, or one that needs something nothing in the repo does); and the worst case, with what bounds it (a limit the owner set, an undo without loss, or nothing).
   - A control, check, guardrail or permission that does not stop what it exists to stop is a harm at `<head>`, before anything slips past it: name who loses the protection and what can now land unseen.
   - `nit` when the defect is real but you cannot name such a harm; for a statement, when you cannot name who relies on it and what they would then do wrong, and the claim says so.
-    At most five nits, the most useful.
+  - `nit` when the harm needs a case nothing in the repo's code, data or tests can produce; the claim names that case.
+  - `nit` for a missing test of code that is right at `<head>`, unless that code is a guard a guardrail names.
+  - `nit` for an extra the scope lens found (what the change builds beyond the done-when), unless it can refuse or block a use the done-when wants or adds a step only the owner can take: then `must-fix`, fixed by removing it or by the owner's yes.
+  - On a fix round, a finding on a passage already cut for an earlier wording must-fix (the settled list shows it) is a `nit`, unless the passage still states something false that someone would act on.
+  - At most five nits, the most useful.
   - That a statement is inaccurate is a defect, not yet a harm: weigh what a reader would do differently.
   - A lens's own rank, its confidence, or how many lenses raised a finding is no evidence of harm.
 - Rank every finding by the list above, whatever a `Steering:` line in the brief says.
@@ -52,7 +56,7 @@ The lenses' reports (each a `Head:` line, finding blocks, `Ruled out:` and `Not 
 ```
 VERDICT: PASS | FAIL <head sha>
 Reviewed: <head sha>
-Blocking: none | [{"ids": "<ID>[, <merged ID>...]", "harm": "<who acts wrongly or what breaks once this lands, and the cost>"}, ...]
+Blocking: none | [{"ids": "<ID>[, <merged ID>...]", "harm": "<who acts wrongly or what breaks; what has to happen for it; the worst case and what bounds it>"}, ...]
 Steering from the brief: none | <each `Steering:` line of the brief, quoted verbatim but redacted as the Check list says, one per line>
 Settled in the brief: none | <each line of the brief's settled list, quoted verbatim but redacted as the Check list says, one per line>
 Dismissals: re-ran <n>, promoted <m>
@@ -71,10 +75,10 @@ Then `Lens heads:` with each lens and the head it read. Then `## Must-fix`, `## 
 - location: <file:line>
 - claim: <the defect, one sentence; a re-raise names the settled id and the new evidence>
 - class: patched, not fixed (<settled id>)   <a re-raise of a settled must-fix's class only; left out otherwise>
-- harm: <must-fix only: who acts wrongly or what breaks once this lands, and the cost; left out of a nit or pre-existing finding>
+- harm: <must-fix only: who acts wrongly or what breaks once this lands; what has to happen for it (a case the repo's own code, data or tests produce, or one nothing in it does); the worst case and what bounds it; left out of a nit or pre-existing finding>
 - evidence: <your command> -> <the output lines you saw>
 - reproduce: <self-contained commands>
-- fix: <claims only: narrow or delete the sentence, or why that is not enough>
+- fix: <wording only (a doc, comment, docstring, test name or PR body): delete the claim or the sentence, or cut it to what the code shows with no count, bound or absolute; a different count, bound or absolute is no fix>
 ```
 
 Then `## Settled, not kept`, each finding in the same block shape, `## Dropped` with each id you ran and found no defect for and the run that showed it, `## Unverified` with each id and why it did not reproduce, and `## Not checked` merging every lens's list with your own.

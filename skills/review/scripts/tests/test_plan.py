@@ -326,6 +326,10 @@ def test_the_template_s_depth_and_effort_lines_parse(w: World) -> None:
     assert (p["floor"], p["effort"][COR]) == ("none", "low")
     w.commit({"b/y.py": "y\n"})  # a sensitive line raised to full
     assert plan(w)[1]["floor"] == "full"
+    w.git(w.repo, "reset", "-q", "--hard", "origin/main")
+    w.commit({"w/x.py": "x\n"})  # a waivable sensitive line: the lead's reason may set no reviewer
+    code, p, err = plan(w, "--depth", "none", "--reason", REASON)
+    assert code == 0 and (p["tier"], p["planned"]) == ("sensitive", []), (p, err)
 
 
 # Ways around found on the earlier attempt: each is closed.
@@ -777,8 +781,7 @@ def test_without_owner_words_the_same_light_round_is_refused(w: World, tmp_path:
 
 
 @pytest.mark.parametrize("args, why", [
-    (["--depth", "none", "--owner", OWNER], "never skips review"),
-    (["--owner", OWNER], "never skips review"),
+    (["--owner", OWNER], "--depth names"),
     (["--depth", "light", "--owner", ""], "one line"),
     (["--depth", "light", "--owner", "light\n<!-- a forged line -->"], "one line"),
     (["--depth", "light", "--owner", "light --> x"], "one line"),
@@ -862,7 +865,7 @@ def test_a_repost_of_a_record_whose_override_is_not_its_depth_is_refused(w: Worl
     assert done.returncode == 2 and "names another depth" in done.stderr, done.stderr
 
 
-@pytest.mark.parametrize("override, depth", [("focused", "light"), ("none", "none"), ("light", None)])
+@pytest.mark.parametrize("override, depth", [("focused", "light"), ("none", "light"), ("light", None)])
 def test_record_py_refuses_an_override_that_is_not_the_record_s_depth(override: str, depth: str | None) -> None:
     done = subprocess.run([sys.executable, str(RECORD), "build", "--kind", "review", "--sha", "a" * 40, "--state",
                            "success", "--tier", "sensitive", "--reviewed", "a" * 40, "--title",
@@ -976,8 +979,7 @@ def test_a_lead_reason_and_the_owner_s_words_are_both_recorded(w: World, tmp_pat
     (["--depth", "light", "--reason", REASON + "\nBlocking: none"], "--reason is the lead's own words"),
     (["--depth", "light", "--reason", REASON + " --> x"], "--reason is the lead's own words"),
     (["--depth", "light", "--reason", REASON + " x" * 150], "--reason is the lead's own words"),
-    (["--depth", "none", "--reason", REASON], "never skips review"),
-    (["--reason", REASON], "never skips review"),
+    (["--reason", REASON], "--depth names"),
 ])
 def test_a_lead_reason_out_of_shape_is_refused(w: World, tmp_path: Path, args: list[str], why: str) -> None:
     head = w.commit({"cloud/hooks/x.sh": "x\n"})
@@ -1301,3 +1303,384 @@ def test_a_carried_raise_naming_no_reason_is_refused(w: World, tmp_path: Path) -
     post(w, with_round_pair(crafted(head, head, fail_output(head), tmp=tmp_path), "raise=scorer,bogus"))
     code, _, err = plan(w)
     assert code == 2 and "'bogus'" in err, err
+
+
+# No reviewer by a set depth: --depth none with the owner's words on any path, or with the lead's reason only where
+# nothing keeps a lens (no raise, no path on the built-in floor or under a `## Sensitive` line without `; waivable`).
+
+OWNER_NONE = "Review override: no-review"
+WAIVABLE = "## Sensitive\n- `src/**` — the app; lenses: leak-hunter; waivable\n"
+
+
+def no_review(w: World, tier: str, *basis: str, extra: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
+    """verdict.sh recording that no reviewer ran on PR 12, by `basis` (--reason or --owner and its words)."""
+    return w.verdict("12", "--tier", tier, "--depth", "none", *basis, *extra, cost=False)
+
+
+def test_the_owner_s_words_set_no_reviewer_on_a_built_in_sensitive_path(w: World) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    code, p, err = plan(w, "--depth", "none", "--owner", OWNER_NONE)
+    assert code == 0, err
+    assert (p["floor"], p["depth"], p["planned"], p["verifier"], p["override"]) == ("focused", "none", [], "", "none")
+    done = no_review(w, "sensitive", "--owner", OWNER_NONE)
+    assert done.returncode == 0, done.stderr
+    lines = w.comments()[-1]["body"].split("\n")
+    assert lines[0] == "🤖 Review: pass (sensitive tier)"
+    assert lines[1] == f"{REVIEW} sha={head} state=success tier=sensitive reviewed={head} depth=none override=none -->"
+    assert f'- Owner override: depth none, by the owner\'s words: "{OWNER_NONE}"' in lines
+    assert "- No reviewer ran: the depth was set to none." in lines and "- Reviewers: none" in lines
+    assert dict(x for x in round_fields("\n".join(lines)) if x[0] != "lens")["planned"] == "none"
+    assert guard_problem(w, head) == ""
+
+
+@pytest.mark.parametrize("files, base", [
+    ({"cloud/hooks/x.sh": "x\n"}, None),  # the built-in floor
+    ({"RULES.md": "x\n"}, None),
+    ({"src/app.py": "x = 2\n"}, "## Sensitive\n- `src/**` — the app; lenses: leak-hunter\n"),  # a line without it
+    ({"src/app.py": "x = 2\n"}, WAIVABLE + "- `src/app.py` — the entry point\n"),  # one of two lines without it
+    ({"src/app.py": "x = 2\n", "RULES.md": "x\n"}, WAIVABLE),  # a waivable path beside a built-in one
+])
+def test_the_lead_s_reason_alone_never_sets_no_reviewer_where_a_lens_is_kept(w: World, files: dict[str, str],
+                                                                            base: str | None) -> None:
+    if base:
+        base_has(w, {"REVIEW.md": base})
+    w.commit(files)
+    code, _, err = plan(w, "--depth", "none", "--reason", REASON)
+    assert code == 2 and "sets no reviewer only where nothing keeps one" in err, err
+    done = no_review(w, "sensitive", "--reason", REASON)
+    assert done.returncode == 2 and "sets no reviewer only where nothing keeps one" in done.stderr, done.stderr
+    assert w.writes() == []
+
+
+def test_a_waivable_sensitive_line_lets_the_lead_s_reason_set_no_reviewer(w: World) -> None:
+    base_has(w, {"REVIEW.md": WAIVABLE})
+    head = w.commit({"src/app.py": "x = 2\n"})
+    code, p, err = plan(w)
+    assert code == 0 and (p["tier"], p["floor"], sorted(lenses_of(p))) == ("sensitive", "focused",
+                                                                          sorted([COR, GRD, LEAK])), (p, err)
+    code, p, err = plan(w, "--depth", "none", "--reason", REASON)
+    assert code == 0 and (p["depth"], p["planned"], p["override"]) == ("none", [], "none"), (p, err)
+    done = no_review(w, "sensitive", "--reason", REASON)
+    assert done.returncode == 0, done.stderr
+    lines = w.comments()[-1]["body"].split("\n")
+    assert lines[1].endswith(f"reviewed={head} depth=none override=none -->")
+    assert f'- Lead depth: depth none, by the lead\'s reason: "{REASON}"' in lines
+    assert guard_problem(w, head) == ""
+
+
+def test_a_waivable_line_lets_a_set_light_round_drop_its_kept_lenses(w: World) -> None:
+    base_has(w, {"REVIEW.md": WAIVABLE})
+    w.commit({"src/app.py": "x = 2\n"})
+    code, p, err = plan(w, "--depth", "light", "--reason", REASON)
+    assert code == 0 and lenses_of(p) == [COR], (p, err)
+
+
+@pytest.mark.parametrize("raised", ["passed", "carried"])
+def test_a_raise_holds_a_review_against_the_lead_s_reason_but_not_the_owner_s_words(w: World, tmp_path: Path,
+                                                                                   raised: str) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    extra: tuple[str, ...] = ("--raise", "scorer") if raised == "passed" else ()
+    if raised == "carried":
+        assert w.run("gate_stamp.sh", "--raise", "scorer", "--", "true").returncode == 0
+    before = len(w.writes())
+    code, _, err = plan(w, "--depth", "none", "--reason", REASON, *extra)
+    assert code == 2 and "the round is raised" in err, err
+    done = no_review(w, "routine", "--reason", REASON, extra=extra)
+    assert done.returncode == 2 and "the round is raised" in done.stderr and len(w.writes()) == before, done.stderr
+    code, p, err = plan(w, "--depth", "none", "--owner", OWNER_NONE, *extra)
+    assert code == 0 and p["planned"] == [], (p, err)
+    done = no_review(w, "routine", "--owner", OWNER_NONE, extra=extra)
+    assert done.returncode == 0, done.stderr
+    assert dict(x for x in round_fields(w.comments()[-1]["body"]) if x[0] != "lens")["raise"] == "scorer"
+
+
+@pytest.mark.parametrize("extra", [("--reviewers", COR), ("--file", "x.txt"), ("--reviewed", "a" * 40),
+                                   ("--cycle", "1"), ("--lens", f"{COR} model=opus effort=high tokens=1 seconds=1 "
+                                                                "findings=0"),
+                                   ("--accept", "COR-1: the bound is the owner's daily cap"), ("--repost",),
+                                   ("--result", "fail")])
+def test_a_no_reviewer_record_takes_nothing_a_reviewer_would_give(w: World, extra: tuple[str, ...]) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = no_review(w, "sensitive", "--owner", OWNER_NONE, extra=extra)
+    assert done.returncode == 2 and "no reviewer ran" in done.stderr and w.writes() == [], done.stderr
+
+
+@pytest.mark.parametrize("extra", [("--reviewers", COR), ("--lens", f"{COR} model=opus effort=high tokens=1 seconds=1 "
+                                                                    "findings=0"),
+                                   ("--accept", "COR-1: the bound is the owner's daily cap"),
+                                   ("--owner-accepts", "accept COR-1")])
+def test_plan_py_itself_refuses_a_reviewer_on_a_no_reviewer_record(w: World, extra: tuple[str, ...]) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "sensitive", "--depth", "none",
+                           "--owner", OWNER_NONE, *extra], cwd=w.repo, env=w.env, capture_output=True, text=True,
+                          timeout=60)
+    assert done.returncode == 2 and "sets no reviewer, so it takes no" in done.stderr, done.stderr
+    ok = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "sensitive", "--depth", "none",
+                         "--owner", OWNER_NONE], cwd=w.repo, env=w.env, capture_output=True, text=True, timeout=60)
+    assert ok.returncode == 0 and "override none" in ok.stdout, ok.stderr
+
+
+def test_a_no_reviewer_record_still_names_the_paths_tier(w: World) -> None:
+    w.commit({"cloud/hooks/x.sh": "x\n"})
+    for tier in ("routine", "standard"):
+        done = no_review(w, tier, "--owner", OWNER_NONE)
+        assert done.returncode == 2 and "too low" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_the_floor_names_what_a_set_depth_keeps(w: World) -> None:
+    base_has(w, {"REVIEW.md": WAIVABLE})
+    for files, kept in (({"src/app.py": "x = 2\n"}, "none"), ({"RULES.md": "x\n"}, GRD),
+                        ({"docs/a.md": "x\n"}, "none")):
+        w.git(w.repo, "reset", "-q", "--hard", "origin/main")
+        head = w.commit(files)
+        done = subprocess.run([sys.executable, str(PLAN), "floor", "--base", "origin/main", "--head", head],
+                              cwd=w.repo, env=w.env, capture_output=True, text=True, timeout=60)
+        assert done.returncode == 0 and done.stdout.split("\n")[1] == f"kept {kept}", done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("line", [
+    "- `src/**`; waivable; depth: full",  # out of order
+    "- `src/**`; waivable; waivable",  # twice
+    "- `src/**`; waivable: yes",  # a value
+    "- `src/**`; waivable:",  # an empty value
+])
+def test_a_waivable_clause_out_of_shape_fails_safe(w: World, line: str) -> None:
+    base_has(w, {"REVIEW.md": f"## Sensitive\n{line}\n"})
+    w.commit({"docs/a.md": "x\n"})
+    code, p, err = plan(w, "--depth", "none", "--reason", REASON)
+    assert code == 2 and "cannot be parsed" in err, err
+
+
+@pytest.mark.parametrize("section", ["Routine", "Paths"])
+def test_waivable_belongs_to_sensitive_lines_only(w: World, section: str) -> None:
+    base_has(w, {"REVIEW.md": f"## {section}\n- `docs/**`; waivable\n"})
+    w.commit({"docs/a.md": "x\n"})
+    code, p, err = plan(w)
+    assert code == 0 and "cannot be parsed" in err and p["tier"] == "sensitive", (p, err)
+
+
+def test_the_full_clause_order_parses() -> None:
+    sys.path.insert(0, str(SCRIPTS))
+    import tiers
+    rules = tiers.parse("## Sensitive\n- `a/**` — why; lenses: leak-hunter; depth: full; effort: leak-hunter=high; "
+                        "waivable\n- `b/**`\n")
+    assert [(e["glob"], e["waivable"]) for e in rules["sensitive"]] == [("a/**", True), ("b/**", False)]
+    rated = tiers.rate(["a/x", "b/y", "CLAUDE.md"], rules, None, {})
+    assert [(rated[p]["waived"], rated[p]["held"]) for p in ("a/x", "b/y", "CLAUDE.md")] == [
+        (True, []), (False, []), (False, [])]
+
+
+# Accepted risk: --accept "<ID>: <reason>" accepts a must-fix the verifier's `Blocking:` line lists.
+
+ACCEPT = "the worst case is a stale label until the owner's nightly rebuild replaces it"
+
+
+def accept_round(w: World, tmp: Path, sha: str, ids: tuple[str, ...], accepts: list[str], tier: str = "standard",
+                 reviewers: list[str] | None = None, extra: tuple[str, ...] = ()) -> subprocess.CompletedProcess[str]:
+    args: tuple[str, ...] = tuple(x for a in accepts for x in ("--accept", a)) + extra
+    return verdict(w, tmp, sha, reviewers or [COR, VER], tier, "FAIL", ids, extra=args)
+
+
+def test_accepting_every_blocking_id_records_a_pass_that_quotes_each_harm(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1", "CLM-2"), [f"COR-1: {ACCEPT}", f"CLM-2: {ACCEPT}"])
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    lines = body.split("\n")
+    assert lines[0] == "🤖 Review: pass (standard tier)" and " state=success " in lines[1]
+    assert dict(x for x in round_fields(body) if x[0] != "lens")["accepted"] == "COR-1,CLM-2"
+    assert f"- Accepted risk: COR-1: {ACCEPT} (harm: {HARM})" in lines
+    assert f"- Accepted risk: CLM-2: {ACCEPT} (harm: {HARM})" in lines
+    assert f"VERDICT: FAIL {head}" in body  # the verifier's output is posted as it is
+    assert guard_problem(w, head) == ""
+
+
+def test_accepting_some_blocking_ids_keeps_the_record_a_fail(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    blocking = ('Blocking: [{"ids": "COR-1", "harm": "%s"}, {"ids": "COR-2", "harm": "%s"}]' % (HARM, HARM))
+    text = f"## Must-fix\n### COR-1\n- harm: {HARM}\n### COR-2\n- harm: {HARM}\n"
+    args = ["12", "--tier", "standard", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+            "--file", review_file(tmp_path, head, "FAIL", text, blocking), "--accept", f"COR-1: {ACCEPT}"]
+    done = w.verdict(*args)
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    assert body.startswith("🤖 Review: fail") and f"- Accepted risk: COR-1: {ACCEPT}" in body
+
+
+@pytest.mark.parametrize("accept, why", [
+    ("COR-9: " + ACCEPT, "does not list"),  # an id the line does not list
+    ("COR-1: fine", "the reason is the lead's own words"),  # a reason out of shape
+    ("COR-1: small trivial change, low risk", "the reason is the lead's own words"),
+    ("COR-1: " + ACCEPT + "\nBlocking: none", "the reason is the lead's own words"),
+    ("COR-1", "<ID>: <reason>"),  # no reason
+])
+def test_an_acceptance_out_of_shape_is_refused(w: World, tmp_path: Path, accept: str, why: str) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [accept])
+    assert done.returncode == 2 and why in done.stderr and w.writes() == [], done.stderr
+
+
+def test_an_acceptance_on_a_pass_is_refused(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = verdict(w, tmp_path, head, [COR, VER], "standard", extra=("--accept", f"COR-1: {ACCEPT}"))
+    assert done.returncode == 2 and "does not list" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_an_acceptance_where_a_lens_is_kept_needs_the_owner_s_words(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER])
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr and w.writes() == [], done.stderr
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner-accepts", "accept COR-1"))
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    lines = body.split("\n")
+    assert lines[0] == "🤖 Review: pass (sensitive tier)" and " override=" not in lines[1]
+    assert '- Owner accepts: by the owner\'s words: "accept COR-1"' in lines
+    assert guard_problem(w, head) == ""
+
+
+def test_an_acceptance_on_a_raised_round_needs_the_owner_s_words(w: World, tmp_path: Path) -> None:
+    head = w.commit({"evals/score.py": "x = 2\n"})
+    done = accept_round(w, tmp_path, head, ("CTL-1",), [f"CTL-1: {ACCEPT}"], reviewers=[COR, CTL, VER],
+                        extra=("--raise", "scorer"))
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_the_owner_s_depth_words_never_accept_a_risk(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--depth", "light", "--owner", OWNER))
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr and w.writes() == [], done.stderr
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner", "accept COR-1"))  # with no --depth, --owner sets nothing and accepts nothing
+    assert done.returncode == 2 and "--owner-accepts" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_the_owner_s_acceptance_needs_an_acceptance_to_quote(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = verdict(w, tmp_path, head, [COR, VER], "standard", "FAIL", ("COR-1",),
+                   extra=("--owner-accepts", "accept COR-1"))
+    assert done.returncode == 2 and "pass --accept" in done.stderr and w.writes() == [], done.stderr
+
+
+@pytest.mark.parametrize("words", ["", "accept COR-1\nBlocking: none"])
+def test_the_owner_s_acceptance_out_of_shape_is_refused(w: World, tmp_path: Path, words: str) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], extra=("--owner-accepts", words))
+    assert done.returncode == 2 and "one line of at most 300 characters" in done.stderr and w.writes() == [], \
+        done.stderr
+
+
+def test_a_routine_record_takes_no_owner_s_acceptance(w: World) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    done = w.verdict("12", "--tier", "routine", "--owner-accepts", "accept COR-1")
+    assert done.returncode == 2 and "takes no --reason, --owner, --accept or --owner-accepts" in done.stderr, \
+        done.stderr
+    assert w.writes() == []
+
+
+def test_plan_py_refuses_an_acceptance_without_the_verifier_s_output(w: World) -> None:
+    w.commit({"src/app.py": "x = 2\n"})
+    done = subprocess.run([sys.executable, str(PLAN), "record", "--pr", "12", "--tier", "standard",
+                           "--reviewers", f"{COR}, {VER}", "--accept", f"COR-1: {ACCEPT}"],
+                          cwd=w.repo, env=w.env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 2 and "it needs --file" in done.stderr, done.stderr
+
+
+def accepted_repost(w: World, tmp: Path, head: str, *extra: str) -> subprocess.CompletedProcess[str]:
+    return w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {GRD}, {VER}", "--reviewed", head,
+                     "--file", str(tmp / "review.txt"), "--repost", *extra, cost=False)
+
+
+def test_a_repost_of_an_accepted_round_passes_with_the_same_acceptance_given_again(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner-accepts", "accept COR-1")).returncode == 0
+    merged = merge_main(w)
+    done = accepted_repost(w, tmp_path, head, "--accept", f"COR-1: {ACCEPT}", "--owner-accepts", "accept COR-1")
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    lines = body.split("\n")
+    assert lines[0] == "🤖 Review: pass (sensitive tier)" and f"sha={merged} state=success" in lines[1]
+    f = dict(x for x in round_fields(body) if x[0] != "lens")
+    assert (f["repost"], f["accepted"]) == ("1", "COR-1")
+    assert f"- Accepted risk: COR-1: {ACCEPT} (harm: {HARM})" in lines
+    assert '- Owner accepts: by the owner\'s words: "accept COR-1"' in lines
+    assert guard_problem(w, merged) == ""
+
+
+def test_a_repost_of_an_accepted_round_without_the_owner_s_acceptance_is_refused(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, VER],
+                        extra=("--owner-accepts", "accept COR-1")).returncode == 0
+    merge_main(w)
+    before = len(w.writes())
+    done = accepted_repost(w, tmp_path, head, "--accept", f"COR-1: {ACCEPT}")
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+
+
+def test_a_repost_accepting_one_of_two_blocking_ids_stays_a_fail(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1", "CLM-2"), [f"COR-1: {ACCEPT}", f"CLM-2: {ACCEPT}"]).returncode == 0
+    merged = merge_main(w)
+    done = w.verdict("12", "--tier", "standard", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+                     "--file", str(tmp_path / "review.txt"), "--repost", "--accept", f"COR-1: {ACCEPT}", cost=False)
+    assert done.returncode == 0, done.stderr
+    body = w.comments()[-1]["body"]
+    assert body.startswith("🤖 Review: fail") and f"sha={merged} state=failure" in body.split("\n")[1], body
+    assert f"- Accepted risk: COR-1: {ACCEPT}" in body and "- Accepted risk: CLM-2:" not in body
+
+
+def test_a_repost_of_a_raised_round_needs_the_owner_s_acceptance_again(w: World, tmp_path: Path) -> None:
+    head = w.commit({"evals/score.py": "x = 2\n"})
+    assert accept_round(w, tmp_path, head, ("CTL-1",), [f"CTL-1: {ACCEPT}"], reviewers=[COR, CTL, VER],
+                        extra=("--raise", "scorer", "--owner-accepts", "accept CTL-1")).returncode == 0
+    merge_main(w)
+    before = len(w.writes())
+    done = w.verdict("12", "--tier", "standard", "--reviewers", f"{COR}, {CTL}, {VER}", "--reviewed", head,
+                     "--file", str(tmp_path / "review.txt"), "--repost", "--accept", f"CTL-1: {ACCEPT}", cost=False)
+    assert done.returncode == 2 and "needs the owner's acceptance" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+
+
+def test_a_plain_repost_of_an_accepted_round_is_a_fail(w: World, tmp_path: Path) -> None:
+    head = w.commit({"src/app.py": "x = 2\n"})
+    assert accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"]).returncode == 0
+    merge_main(w)
+    done = w.verdict("12", "--tier", "standard", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+                     "--file", str(tmp_path / "review.txt"), "--repost", cost=False)
+    assert done.returncode == 0, done.stderr
+    assert w.comments()[-1]["body"].startswith("🤖 Review: fail")
+
+
+def test_an_acceptance_on_a_waivable_sensitive_path_takes_the_lead_s_reason(w: World, tmp_path: Path) -> None:
+    base_has(w, {"REVIEW.md": WAIVABLE})
+    head = w.commit({"src/app.py": "x = 2\n"})
+    done = accept_round(w, tmp_path, head, ("COR-1",), [f"COR-1: {ACCEPT}"], "sensitive", [COR, GRD, LEAK, VER])
+    assert done.returncode == 0, done.stderr
+    assert w.comments()[-1]["body"].startswith("🤖 Review: pass (sensitive tier)")
+
+
+def test_a_routine_record_takes_no_acceptance(w: World) -> None:
+    w.commit({"docs/guide.md": "x\n"})
+    done = w.verdict("12", "--tier", "routine", "--accept", f"COR-1: {ACCEPT}")
+    assert done.returncode == 2 and "--accept" in done.stderr and w.writes() == [], done.stderr
+
+
+def test_the_scope_raise_and_the_trim_prefix_both_name_the_scope_trimmer() -> None:
+    mod = __import__("runpy").run_path(str(PLAN))
+    assert mod["RAISES"]["scope"] == "scope-trimmer" and mod["PREFIX"]["TRIM"] == "scope-trimmer"
+
+
+def test_a_no_reviewer_record_is_recorded_anew_not_reposted(w: World, tmp_path: Path) -> None:
+    head = w.commit({"cloud/hooks/x.sh": "x\n"})
+    assert no_review(w, "sensitive", "--owner", OWNER_NONE).returncode == 0
+    merge_main(w)
+    before = len(w.writes())
+    done = w.verdict("12", "--tier", "sensitive", "--reviewers", f"{COR}, {VER}", "--reviewed", head,
+                     "--file", review_file(tmp_path, head), "--repost", cost=False)
+    assert done.returncode == 2 and "record it anew with --depth none" in done.stderr, done.stderr
+    assert len(w.writes()) == before
+    assert no_review(w, "sensitive", "--owner", OWNER_NONE).returncode == 0  # anew, on the merged head
