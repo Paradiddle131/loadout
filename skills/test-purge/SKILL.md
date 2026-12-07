@@ -16,9 +16,9 @@ Cut every test that gives no clear signal, keep one clear test per real behaviou
 
 ## 2. Protect
 
-- List every test the repo names outside its test tree: `git grep -ohE 'tests/[A-Za-z0-9_/]+\.py(::\w+)?' -- ':!tests'` (control catalogues, guardrail lines, Makefile targets, docs).
+- List every test the repo names outside its test tree, as two files: the protected names (`git grep -ohE 'tests/[A-Za-z0-9_/]+\.py::\w+' -- ':!tests'`) and the citing lines, whole (`git grep -nE 'tests/[A-Za-z0-9_/]+\.py' -- ':!tests'`), from control catalogues, guardrail lines, Makefile targets and docs.
 - A `path::name` entry stays under that name, untouched.
-- A file-level entry stays as a file, with the test that proves the behaviour the citing line names.
+- A file a citing line names stays as a file, with a case for every behaviour that line names (a guardrail line listing several cases keeps each of them, whatever category the rows fall in).
 - Live or opt-in tests the default run deselects stay: they cost the gate nothing.
 - Done when both lists are files the workers can read.
 

@@ -25,7 +25,7 @@ Your files (touch no others): <batch>
 ## Keep
 
 - Every test in <protected tests file>, under its exact name, with the fixtures and constants it uses.
-- The one test proving each behaviour <citations file> names for your files; keep a cited file.
+- For each line of <citing lines file> that names one of your files, a case for every behaviour the line names, even where category C or E would cut it; keep a cited file.
 - Core product behaviour: data correctness, access decisions, money and cost checks, security checks; one clear test each.
 - Tests the default run deselects (live, opt-in markers).
 - Shared helper modules (conftest and any non-test module): do not edit them.
