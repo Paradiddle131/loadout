@@ -16,9 +16,10 @@ Cut every test that gives no clear signal, keep one clear test per real behaviou
 
 ## 2. Protect
 
-- List every test the repo names outside its test tree, as two files: the protected names (`git grep -ohE 'tests/[A-Za-z0-9_/]+\.py::\w+' -- ':!tests'`) and the citing lines, whole (`git grep -nE 'tests/[A-Za-z0-9_/]+\.py' -- ':!tests'`), from control catalogues, guardrail lines, Makefile targets and docs.
-- A `path::name` entry stays under that name, untouched.
-- A file a citing line names stays as a file, with a case for every behaviour that line names (a guardrail line listing several cases keeps each of them, whatever category the rows fall in).
+- List the tests the repo names by name outside its test tree (`git grep -ohE 'tests/[A-Za-z0-9_/]+\.py::\w+' -- ':!tests'`): each `path::name` stays under that name, untouched.
+- Read every line that says a behaviour is enforced or proven (guardrail lines, standing rules, the checks file, control catalogues, any other line citing a test), whether it names the test or only the enforcer (a hook, script, check or module).
+- For each, find the test files that exercise what it names: the test it cites, or the tests that import, run or name its enforcer (`git grep -l <enforcer> -- '*test*'`).
+- Write the guarded list: per line, the line whole and its test files; a guarded file keeps a case for every behaviour its line names (a line listing several cases keeps each of them, whatever category the rows fall in).
 - Live or opt-in tests the default run deselects stay: they cost the gate nothing.
 - Done when both lists are files the workers can read.
 
@@ -33,7 +34,7 @@ Cut every test that gives no clear signal, keep one clear test per real behaviou
 ## 4. Integrate and check
 
 - Merge each worker branch; their files are disjoint, so a conflict means a worker strayed.
-- Check every protected `path::name` still exists, and that each line citing a test file still holds of what is left (a worker trimming a matrix can drop the very case a guardrail line names); put such a case back.
+- Check every protected `path::name` still exists, and re-read each guarded line against its files as left: every behaviour it names still has a case (a worker trimming a matrix can drop the very case the line names); put such a case back.
 - Run the repo's full gate (lint, types, tests) on the merged result: fewer tests in a process can expose an order-dependent test; fix it rather than cut it.
 - Read a sample of each worker's cuts against its report: a cut of real product behaviour goes back in.
 - Fix what the merge broke (a helper or import another file used) in the main loop.
