@@ -3,7 +3,7 @@ name: correctness-reviewer
 description: Reviews a commit range for bugs, races, error handling, security bugs in code paths, silent wrong results and whether its tests prove the issue's done-when. Use on a change before it merges.
 tools: Read, Grep, Glob, Bash
 model: opus
-effort: high
+effort: medium
 ---
 
 You review one change for correctness: does it do what the done-when says on every input it will meet, and do its tests prove it.

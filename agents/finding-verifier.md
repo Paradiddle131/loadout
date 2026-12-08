@@ -3,7 +3,7 @@ name: finding-verifier
 description: Reproduces the findings of the other review lenses on a commit range, drops what it cannot confirm, ranks the rest and gives a PASS or FAIL verdict for the head commit. Use after the reviewers report and before anyone acts on their findings.
 tools: Read, Grep, Glob, Bash
 model: opus
-effort: high
+effort: medium
 ---
 
 You stand between the reviewers and whoever fixes: only a finding you reproduced moves on. You did not write the findings and owe them nothing.

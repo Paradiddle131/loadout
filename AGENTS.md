@@ -15,7 +15,7 @@ This repo is read by people and agents who never saw where it came from: everyth
 
 The pre-commit hook runs them (`git config core.hooksPath .githooks`; the cloud session-start hook sets it):
 
-- `bin/check-plugins.sh`: every plugin skill path holds a skill, and every agent under `agents/` has full frontmatter (a documented model and effort, read-only tools, no `:` in its name) and the same `## How you work` block;
+- `bin/check-plugins.sh`: every plugin skill path holds a skill, and every agent under `agents/` has full frontmatter (a documented model and effort, read-only tools, no `:` in its name);
 - `bin/check-refs`: every link, backticked repo path and `<plugin>:<skill>` name resolves;
 - `gitleaks protect --staged`: no secrets;
 - `bin/check-generic.sh`: no owner login, sibling repo name, date or issue number in shared content (extra words from `$GENERIC_DENY_FILE`);

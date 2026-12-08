@@ -285,3 +285,13 @@ def test_floor_prints_what_the_merge_guard_reads(gh: tuple[Path, Path]) -> None:
     commit(gh[0], {"secure/f.py": "x\n"})
     done = script("plan.py", "floor", "--base", "main", "--head", "HEAD")
     assert done.stdout == "sensitive focused\nkept control-prober,guardrail-reviewer\n"
+
+
+def test_a_raise_at_light_adds_to_correctness_review(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"src/a.py": "a = 2\n"}, raises=["security"])
+    assert p["lenses"] == ["correctness-reviewer", "control-prober"]
+
+
+def test_a_merged_finding_heading_holds_each_blocking_id() -> None:
+    text = output("abc1234", "FAIL", '[{"ids": "COR-1, GRD-1", "harm": "rows drop"}]', "### COR-1, GRD-1")
+    assert plan.read_output(text)[2][0]["ids"] == "COR-1, GRD-1"

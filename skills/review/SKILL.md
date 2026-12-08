@@ -19,7 +19,7 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 - Choose the depth the risk needs. To go below the floor, pass `--depth <d> --reason "<what the change touches and why that depth covers it>"`. Below the floor, sensitive paths still keep `guardrail-reviewer` and the lenses `REVIEW.md` names.
 - Never ask the owner which depth to use. An epic's `Review: <depth>` line is the default for its items.
 - Raise when the change touches what its paths cannot show: `--raise <reason>` adds the lens the reason calls for (table below).
-- Pass the same `--depth`, `--reason` and `--raise` to every script of the round.
+- Pass the same `--depth`, `--reason` and `--raise` to `plan.py` and `verdict.sh` on every round.
 - Before the first round, cut the change to its done-when. Every extra is more to review.
 
 ## 2. Stamp the gates
@@ -81,4 +81,4 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 - The owner's brief opens with what needs them, in at most three plain lines: the decision, the recommendation and why.
 - Then link the sensitive landings, the rounds set below the floor (with the reason), and anything unreviewed.
 - A choice that weakens how a guardrail is enforced is a conflict packet on its issue, labelled `needs-owner` (`ways/guardrails.md`).
-- Before the owner sees the brief, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record. Fix what it confirms.
+- Before the owner sees the brief, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR. Fix what it confirms.

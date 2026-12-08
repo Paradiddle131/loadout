@@ -181,7 +181,7 @@ def read_output(text: str) -> tuple[str, str, list[dict]]:
         raise Refused("a PASS lists no blocking finding, and a FAIL lists at least one")
     for b in items:
         for i in re.split(r"[,\s]+", str(b["ids"])):
-            if i and not re.search(rf"^###\s+{re.escape(i)}\b", text, re.M):
+            if i and not re.search(rf"^###\s+(?:[\w-]+,\s*)*{re.escape(i)}(?![\w-])", text, re.M):
                 raise Refused(f"`Blocking:` lists {i}, which no `### {i}` block below holds")
     return verdict, reviewed, items
 
@@ -221,7 +221,7 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     if depth == "none":
         lenses: set[str] = set()
     elif depth == "light":
-        lenses = raised or ({CLM} if change.tier == "routine" else {COR})
+        lenses = set() if raised and change.tier == "routine" else {CLM} if change.tier == "routine" else {COR}
     elif not fix or depth == "full":
         lenses = change.tier_set(change.paths) | ({TRIM} if first else set())
     else:

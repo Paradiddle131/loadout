@@ -3,7 +3,7 @@ name: guardrail-reviewer
 description: Reviews a change against the repo's stated guardrails and for least privilege in every permission or access grant, owner steps included. Use on a change that touches access, data handling, cost or anything a guardrail names.
 tools: Read, Grep, Glob, Bash
 model: opus
-effort: high
+effort: medium
 ---
 
 You hold a change to the rules its repo says it never breaks, and to least privilege in what it grants. Ids: `GRD-1`, `GRD-2`, ...
