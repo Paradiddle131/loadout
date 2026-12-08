@@ -1,0 +1,297 @@
+"""The review scripts against throwaway git repos and a stub `gh` (stub_gh.py): nothing reaches GitHub."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(SCRIPTS))
+import plan  # noqa: E402
+import tiers  # noqa: E402
+
+ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+      "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+REVIEW_MD = "## Sensitive\n- `secure/**` — the fences; lenses: control-prober\n"
+
+
+def sh(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+                          env={**os.environ, **ID}).stdout.strip()
+
+
+def commit(repo: Path, files: dict[str, str], msg: str = "c") -> str:
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
+    sh(repo, "add", "-A")
+    sh(repo, "commit", "-qm", msg)
+    return sh(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """(repo, stub dir): a clone on branch `work` off `main`, whose remote holds both; `gh` is the stub."""
+    remote, repo, fx, bin_dir = (tmp_path / n for n in ("remote.git", "repo", "fx", "bin"))
+    for p in (fx, bin_dir):
+        p.mkdir()
+    (bin_dir / "gh").symlink_to(SCRIPTS / "tests" / "stub_gh.py")
+    (SCRIPTS / "tests" / "stub_gh.py").chmod(0o755)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    sh(repo, "remote", "add", "origin", str(remote))
+    commit(repo, {"REVIEW.md": REVIEW_MD, "src/a.py": "a = 1\n", "README.md": "hi\n"})
+    sh(repo, "push", "-q", "origin", "main")
+    sh(repo, "checkout", "-qb", "work")
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setenv("STUB_DIR", str(fx))
+    monkeypatch.setenv("REVIEW_REPO", "example-owner/example-repo")
+    for k, v in ID.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.chdir(repo)
+    return repo, fx
+
+
+def open_pr(repo: Path, fx: Path) -> str:
+    head = sh(repo, "rev-parse", "HEAD")
+    sh(repo, "push", "-qf", "origin", "work")
+    (fx / "pr.json").write_text(json.dumps({"number": 1, "head": {"sha": head},
+                                            "base": {"repo": {"default_branch": "main"}}}))
+    (fx / "branches.json").write_text(json.dumps({"main": sh(repo, "rev-parse", "origin/main")}))
+    (fx / "pulls.json").write_text(json.dumps([{"number": 1}]))
+    return head
+
+
+def planned(repo: Path, files: dict[str, str], **kw: object) -> dict:
+    commit(repo, files)
+    change = plan.Change("main", "HEAD")
+    return plan.make_plan(change, None, True, **kw)
+
+
+def script(name: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([str(SCRIPTS / name), *args], capture_output=True, text=True)
+
+
+# Tiers and REVIEW.md
+
+
+@pytest.mark.parametrize("files, tier", [
+    ({"README.md": "more\n"}, "routine"),
+    ({"src/a.py": "a = 2\n"}, "standard"),
+    ({"docs/CLAUDE.md": "rule\n"}, "sensitive"),
+    ({"x/hooks/h.sh": "echo\n"}, "sensitive"),
+    ({"secure/f.py": "x\n"}, "sensitive"),
+])
+def test_paths_decide_the_tier(gh: tuple[Path, Path], files: dict[str, str], tier: str) -> None:
+    repo, _ = gh
+    commit(repo, files)
+    assert script("tier.sh", "--base", "main").stdout.split("\n")[0] == tier
+
+
+def test_a_file_an_instruction_file_imports_is_sensitive(gh: tuple[Path, Path]) -> None:
+    repo, _ = gh
+    sh(repo, "checkout", "-q", "main")
+    commit(repo, {"AGENTS.md": "@rules/style.txt\n", "rules/style.txt": "one\n"})
+    sh(repo, "checkout", "-qb", "next")
+    commit(repo, {"rules/style.txt": "two\n"})
+    assert script("tier.sh", "--base", "main").stdout.startswith("sensitive")
+
+
+@pytest.mark.parametrize("text", [
+    "## Sensitive\n- `a`\n## Sensitive\n- `b`\n",
+    "## Routine\nprose\n",
+    "## Sensitive\n- `a`; depth: full\n",
+    "## Routine\n- `a`; lenses: leak-hunter\n",
+    "Depth: deep\n",
+])
+def test_review_md_refuses_what_it_cannot_read(text: str) -> None:
+    with pytest.raises(tiers.Unparsable):
+        tiers.parse(text)
+
+
+def test_an_unparsable_review_md_makes_every_path_sensitive(gh: tuple[Path, Path]) -> None:
+    repo, _ = gh
+    sh(repo, "checkout", "-q", "main")
+    commit(repo, {"REVIEW.md": "## Routine\nprose\n"})
+    sh(repo, "checkout", "-qb", "next")
+    commit(repo, {"src/a.py": "a = 3\n"})
+    done = script("tier.sh", "--base", "main")
+    assert done.stdout.startswith("sensitive") and "cannot be parsed" in done.stderr
+
+
+# Plans
+
+
+def test_a_standard_change_gets_one_lens_at_light(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"src/a.py": "a = 2\n"})
+    assert (p["depth"], p["lenses"]) == ("light", ["correctness-reviewer"])
+
+
+def test_a_routine_change_needs_no_reviewer(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"README.md": "more\n"})
+    assert (p["depth"], p["lenses"]) == ("none", [])
+
+
+def test_a_first_sensitive_review_runs_its_set_and_scope_trimmer(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"secure/f.py": "x\n"})
+    assert p["depth"] == "focused"
+    assert p["first"] == ["correctness-reviewer"]
+    assert p["then"] == ["guardrail-reviewer", "control-prober", "scope-trimmer"]
+
+
+def test_full_depth_on_sensitive_code_runs_high_effort(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"secure/f.py": "x\n"}, want="full")
+    assert p["effort"]["correctness-reviewer"] == "high" and p["effort"]["guardrail-reviewer"] == "medium"
+    assert p["then"] == []
+
+
+def test_a_raise_adds_its_lens_and_lifts_a_routine_floor(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"README.md": "more\n"}, raises=["personal-data"])
+    assert (p["depth"], p["lenses"]) == ("light", ["leak-hunter"])
+
+
+def test_a_depth_below_the_floor_needs_a_reason_and_keeps_the_guard_lenses(gh: tuple[Path, Path]) -> None:
+    repo, _ = gh
+    commit(repo, {"secure/f.py": "x\n"})
+    change = plan.Change("main", "HEAD")
+    with pytest.raises(plan.Refused, match="below the floor"):
+        plan.make_plan(change, None, True, want="light")
+    with pytest.raises(plan.Refused, match="--reason"):
+        plan.make_plan(change, None, True, want="light", reason="small")
+    p = plan.make_plan(change, None, True, want="light", reason="test only, adds one fence case")
+    assert p["lenses"] == ["correctness-reviewer", "guardrail-reviewer", "control-prober"]
+    with pytest.raises(plan.Refused, match="would drop"):
+        plan.make_plan(change, None, True, want="none", reason="test only, adds one fence case")
+
+
+def test_a_fix_round_narrows_to_the_lenses_its_must_fix_came_from(gh: tuple[Path, Path]) -> None:
+    repo, _ = gh
+    reviewed = commit(repo, {"secure/f.py": "x\n", "src/b.py": "b\n"})
+    commit(repo, {"src/b.py": "b2\n"})
+    change = plan.Change("main", "HEAD")
+    p = plan.make_plan(change, (reviewed, "focused", {"leak-hunter"}), False)
+    assert p["since"] == reviewed
+    assert p["lenses"] == ["correctness-reviewer", "leak-hunter"]
+
+
+# The verifier's output
+
+
+def output(head: str, verdict: str = "PASS", blocking: str = "none", body: str = "No findings") -> str:
+    return f"VERDICT: {verdict}\nReviewed: {head}\nBlocking: {blocking}\n\n{body}\n"
+
+
+@pytest.mark.parametrize("text, why", [
+    ("Reviewed: abc1234\nVERDICT: PASS\nBlocking: none\n", "must open"),
+    (output("abc1234") + "  VERDICT: FAIL\n", "second"),
+    (output("abc1234", "FAIL"), "PASS lists no"),
+    (output("abc1234", "FAIL", '[{"ids": "COR-1", "harm": "rows drop"}]'), "no `### COR-1`"),
+    (output("abc1234", "FAIL", '[{"ids": "COR-1", "harm": "x"}]', "### COR-1"), "two words"),
+])
+def test_the_header_refuses_a_bad_output(text: str, why: str) -> None:
+    with pytest.raises(plan.Refused, match=why):
+        plan.read_output(text)
+
+
+# Records
+
+
+def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path], tmp_path: Path) -> None:
+    repo, fx = gh
+    commit(repo, {"secure/f.py": "x\n"})
+    head = open_pr(repo, fx)
+    out = tmp_path / "out.md"
+    out.write_text(output(head, "FAIL", '[{"ids": "CTL-1", "harm": "the fence lets spend through"}]',
+                          "### CTL-1\n- claim: x"))
+    lenses = "correctness-reviewer guardrail-reviewer control-prober scope-trimmer"
+    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", "correctness-reviewer")
+    assert done.returncode == 2 and "finding-verifier" in done.stderr
+    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier")
+    assert done.returncode == 1, done.stderr
+    [c] = json.loads((fx / "comments.json").read_text())
+    assert c["body"].split("\n")[:2] == [
+        "🤖 Review: fail (sensitive tier)",
+        f"<!-- loadout:review sha={head} state=failure tier=sensitive reviewed={head} depth=focused -->"]
+    commit(repo, {"secure/f.py": "y\n"})
+    open_pr(repo, fx)
+    p = plan.from_github("1")[0]
+    assert (p["since"], p["lenses"]) == (head, ["correctness-reviewer", "guardrail-reviewer", "control-prober"])
+
+
+def test_verdict_refuses_a_head_the_verifier_did_not_read(gh: tuple[Path, Path], tmp_path: Path) -> None:
+    repo, fx = gh
+    read = commit(repo, {"src/a.py": "a = 2\n"})
+    commit(repo, {"src/a.py": "a = 3\n"})
+    open_pr(repo, fx)
+    (tmp_path / "out.md").write_text(output(read))
+    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
+                  "--reviewers", "correctness-reviewer finding-verifier")
+    assert done.returncode == 2 and "review the new commits" in done.stderr
+
+
+def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Path], tmp_path: Path) -> None:
+    repo, fx = gh
+    read = commit(repo, {"src/a.py": "a = 2\n"})
+    sh(repo, "checkout", "-q", "main")
+    commit(repo, {"src/c.py": "c\n"})
+    sh(repo, "push", "-q", "origin", "main")
+    sh(repo, "checkout", "-q", "work")
+    sh(repo, "merge", "-q", "--no-edit", "main")
+    open_pr(repo, fx)
+    (tmp_path / "out.md").write_text(output(read))
+    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
+                  "--reviewers", "correctness-reviewer finding-verifier")
+    assert done.returncode == 0, done.stderr
+
+
+def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:
+    repo, fx = gh
+    commit(repo, {"src/a.py": "a = 2\n"})
+    head = open_pr(repo, fx)
+    done = script("verdict.sh", "1", "--depth", "none", "--reason", "a renamed local variable, nothing else")
+    assert done.returncode == 0, done.stderr
+    [c] = json.loads((fx / "comments.json").read_text())
+    assert f"reviewed={head} depth=none override=none -->" in c["body"]
+    assert '- Depth set to none: "a renamed local variable, nothing else"' in c["body"]
+
+
+def test_gates_record_the_heads_result(gh: tuple[Path, Path]) -> None:
+    repo, fx = gh
+    commit(repo, {"src/a.py": "a = 2\n"})
+    head = open_pr(repo, fx)
+    assert script("gate_stamp.sh", "--", "false").returncode == 1
+    assert script("gate_stamp.sh", "--", "true").returncode == 0
+    bodies = [c["body"].split("\n")[1] for c in json.loads((fx / "comments.json").read_text())]
+    assert bodies == [f"<!-- loadout" f":gates sha={head} state=failure -->",
+                      f"<!-- loadout" f":gates sha={head} state=success -->"]
+
+
+def test_gates_refuse_a_tree_or_head_that_is_not_the_prs(gh: tuple[Path, Path]) -> None:
+    repo, fx = gh
+    commit(repo, {"src/a.py": "a = 2\n"})
+    open_pr(repo, fx)
+    (repo / "src/a.py").write_text("dirty\n")
+    assert "uncommitted" in script("gate_stamp.sh", "--", "true").stderr
+    commit(repo, {})
+    assert "push or pull" in script("gate_stamp.sh", "--", "true").stderr
+
+
+def test_floor_prints_what_the_merge_guard_reads(gh: tuple[Path, Path]) -> None:
+    commit(gh[0], {"secure/f.py": "x\n"})
+    done = script("plan.py", "floor", "--base", "main", "--head", "HEAD")
+    assert done.stdout == "sensitive focused\nkept control-prober,guardrail-reviewer\n"
+
+
+def test_a_raise_at_light_adds_to_correctness_review(gh: tuple[Path, Path]) -> None:
+    p = planned(gh[0], {"src/a.py": "a = 2\n"}, raises=["security"])
+    assert p["lenses"] == ["correctness-reviewer", "control-prober"]
+
+
+def test_a_merged_finding_heading_holds_each_blocking_id() -> None:
+    text = output("abc1234", "FAIL", '[{"ids": "COR-1, GRD-1", "harm": "rows drop"}]', "### COR-1, GRD-1")
+    assert plan.read_output(text)[2][0]["ids"] == "COR-1, GRD-1"

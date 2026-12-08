@@ -23,7 +23,7 @@ def listed_checks() -> list[str]:
 
 
 def test_agents_md_lists_the_checks() -> None:
-    assert listed_checks() == ["bin/check-plugins.sh", "bin/check-refs", "bin/check-review-version", "gitleaks",
+    assert listed_checks() == ["bin/check-plugins.sh", "bin/check-refs", "gitleaks",
                                "bin/check-generic.sh", "cloud/githooks/check-process-ids.py"]
 
 

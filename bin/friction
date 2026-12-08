@@ -50,7 +50,7 @@ LABEL = "friction"
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 # The guards this collection ships and their rule ids: anything else is posted as `unnamed`.
 KNOWN = {"merge-guard": {"pr-merge", "merge-endpoint", "merge-mutation", "no-verify", "hooks-path", "auto-merge",
-                         "merge-records", "unreadable", "guard-error"},
+                         "merge-records", "unreadable"},
          "gcp-guard": {"spend", "guard-error"}}
 MAX_TEXT = 500
 MAX_COMMENT = 60_000
