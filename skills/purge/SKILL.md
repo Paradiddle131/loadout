@@ -9,9 +9,10 @@ Ask of each thing: who would notice if it were gone, and how?
 
 - Measure per file first. A few files usually hold most of the cost.
 - Before cutting, list every sentence that says something is tested or enforced, with its proof. Cut a proof only together with its sentence.
-- Never cut a guard, a check that refuses something. Offer that cut to the owner.
+- Never cut a guard, a check that refuses something, unless the owner accepts losing checks. Even then keep those protecting personal data, spend or access.
 - Keep tests born of a real failure; the commit that added one shows it.
-- Bloat pools in parametrized matrices, tests of wording, docstrings that restate code, and docs that keep history.
+- Bloat pools in parametrized matrices, tests of wording, docstrings that restate code, docs that keep history, and gates that refuse every imagined bypass.
+- Cases that each rerun a slow tool (a parse, a build) can share one run and edit its output.
 - Rewrite a mostly-sediment document from scratch.
 - Give workers disjoint files and the promise list. Read a sample of each worker's cuts.
 - When cutting prose in code, prove nothing else changed: compare the syntax tree with docstrings and comments stripped.
