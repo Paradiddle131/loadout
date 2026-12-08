@@ -28,6 +28,10 @@ Steering lines (SKILL.md § Steering) at the top of pinned issue #<n>'s body, wh
 1. <epic or map link>: its sub-issues in order.
 2. <next source>.
 
+## Environment holds
+
+<none | `<label>`: the item needs <what>, and `<check command>` says this environment lacks it>.
+
 ## Gates
 
 `cloud` (every wake runs them through the gate stamp; counts in the handoff):
