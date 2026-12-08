@@ -17,4 +17,5 @@ Ask of each thing: who would notice if it were gone, and how?
 - When cutting prose in code, prove nothing else changed: compare the syntax tree with docstrings and comments stripped.
 - Prove a cut test is covered: break what it checked and watch another test fail.
 - Restoring cuts one by one does not converge. Keep guarded files whole from the start.
+- Guard the result: list each purged document in a word budget that only goes down (`bin/check-word-budgets`).
 - Report before and after, and a "lost on purpose" list the owner can veto.

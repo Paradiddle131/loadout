@@ -21,7 +21,7 @@ Ways of working: [ways](https://github.com/<owner>/<collection>/tree/main/ways) 
 - `README.md`: what it is and how to run it.
 - One architecture document: the current design, and each major choice with its reason and the rejected option, in a sentence or two.
 - `DESIGN.md`, only for a repo with a UI.
-Any other document must earn its place. Each standing document fits about two screens.
+Any other document must earn its place. Keep each under a word budget (`bin/check-word-budgets`).
 
 ## Tracker
 
@@ -40,4 +40,3 @@ Any other document must earn its place. Each standing document fits about two sc
 
 - [`review.md`](review.md): before any change lands on a default branch.
 - [`guardrails.md`](guardrails.md): writing an owner's standing constraints, or when evidence conflicts with one.
-- Skills: `pr`, `issue`, `delegating`, and `autopilot` for unattended cloud runs.
