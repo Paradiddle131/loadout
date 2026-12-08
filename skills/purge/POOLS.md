@@ -13,7 +13,7 @@ A pool is a place to look harder, never a licence to cut: every candidate still 
 - Trivia: constants, fields, "the file parses". **Keep** a cap, region, allowlist or required field a promise names.
 - Slow or timed tests: child test runs, fresh repositories, sleeps, timeouts; measure first, since a few files usually hold most of the run time. **Keep** the sole test of a real behaviour.
 - Tests of what a library, the shell or git does. **Keep** a test of how the repo calls it.
-- Hardening of the repo's own tooling against a deliberate cheat (symlinks, encodings, injected variables). No cheap question separates a keeper: decide by the repo's stage, cut the guard, its tests and its claim together, and list it as an owner option where a guardrail names it.
+- Hardening of the repo's own tooling against a deliberate cheat (symlinks, encodings, injected variables). The guard stays: say what the repo's stage suggests, and list cutting the guard, its tests and its claim together as an option for the owner.
 
 ## Prose
 
@@ -29,8 +29,8 @@ A pool is a place to look harder, never a licence to cut: every candidate still 
 ## Code and config
 
 - The same recipe pasted into every target. **Keep** one copy the others call.
-- Guards against hostile environments in single-owner tooling. **Keep** by stage, as with hardening above.
+- Guards against hostile environments in single-owner tooling. **Keep** each, as with hardening above.
 - Test files that are mostly fixtures, stubs and case tables; duplicate helpers. **Keep** the fixtures kept tests use and one copy of each helper.
 - Flags, options, targets and dependencies nothing uses. **Keep** what anything calls (search the repo, its CI and the commands its docs show).
 
-This list is where agents were seen to pile things up; a purge that finds a new pool adds its line here by a PR to this collection.
+This list is where agents were seen to pile things up; a purge that finds a new pool names it in its PR body, and where this collection's `FEEDBACK.md` is imported also proposes its line here by a PR, in generic words.
