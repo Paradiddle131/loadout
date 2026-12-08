@@ -10,7 +10,8 @@ Two tiers; no third.
 - Guardrails live in `CLAUDE.md § Guardrails`, one line each, under a short bold name. Defaults are the architecture document's choices; `CLAUDE.md` holds no list of them.
 - A guardrail states something checkable and its reason in one clause; a wish ("keep it simple") is a default or nothing.
 - It ends with a marker, `(checked)` or `(checked in part)` linked to the repo's checks file, or `(text only)`, so a reviewer can tell a guarded line from one held only by care.
-- The checks file lists what enforces each guardrail (each test, hook or check, by path, and what it catches), and for a line `(checked in part)` what no check catches: `docs/guardrail-checks.md` by default, or a controls catalogue the repo already keeps.
+- The checks file lists what enforces each guardrail, by path, one line each: `docs/guardrail-checks.md` by default, or a controls catalogue the repo already keeps.
+  What no check catches is the default and is not listed.
 - The `review` skill's built-in sensitive floor covers the default `docs/guardrail-checks.md`; a repo that keeps its checks elsewhere lists that file under `REVIEW.md § Sensitive` with `lenses: guardrail-reviewer, control-prober`, so a change to it runs those lenses.
 - A change to an enforcer or to the checks file is not a change to the guardrail: it needs no owner's merge, unless it lets through a case the checks caught, which is a conflict packet (below).
   A change to the constraint, or to its marker, is a guardrail change.

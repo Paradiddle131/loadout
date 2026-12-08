@@ -2,7 +2,7 @@
 name: review
 description: "Use before any change lands on a default branch, in any repo, attended or unattended: tier the change, stamp its gates, run fresh reviewers, verify their findings, fix, record the verdict, merge."
 metadata:
-  version: 21.2.0
+  version: 22.0.0
 ---
 
 # Review
@@ -71,7 +71,7 @@ A raise's reason plans the lens in its row of the table below (step 1); any othe
 | [`guardrail-reviewer`](../../agents/guardrail-reviewer.md) | sensitive at focused or full | `access` (permissions and access grants), `spend`, `guardrail` (a guardrail's wording or scope); review machinery |
 | [`leak-hunter`](../../agents/leak-hunter.md) | by `REVIEW.md` | `personal-data` (personal data, or output from real data) |
 | [`control-prober`](../../agents/control-prober.md) | by `REVIEW.md` | `security` (security controls), `guardrail-check` (the code that enforces a guardrail), `scorer` (an evaluation's scorers), `question-set` (an evaluation's frozen question sets); review machinery |
-| [`scope-trimmer`](../../agents/scope-trimmer.md) | by `REVIEW.md` | `scope` (a change that builds something new: a script, a check, a refusal, a record field, an owner step) |
+| [`scope-trimmer`](../../agents/scope-trimmer.md) | the lead adds it to every first review at focused or full | `scope` (a change that builds something new: a script, a check, a refusal, a record field, an owner step) |
 
 A `REVIEW.md` line's `lenses: a, b` plans those lenses for its paths.
 A change to a line of the repo's guardrails section fails `guardrail-reviewer` unless the PR cites the owner's answer to a conflict packet (`ways/guardrails.md`).
@@ -101,8 +101,10 @@ Done when every planned lens has returned its raw findings; remove the worktrees
   A `--repost` (step 6) of a round that passed by acceptance: pass the same `--accept` values and the owner's acceptance words (`--owner-accepts`) again, copied from the record being reposted.
 - On a sensitive change a fix round changes only what that `Blocking:` line lists.
 - On every tier the verifier's nits stay on the PR's `🤖 Review` record, in the verifier's output it holds (which a very long output clips): a nit is applied only when cheap, never blocks, and never becomes an issue.
-- A fix to code covers the finding's class (every place the same defect occurs) with a test that goes red without it.
+- A fix to code closes the finding's class (every place the same defect occurs).
+  Add a test only for a mistake someone could really make that no existing test catches; extend the nearest test where one exists.
 - A must-fix about wording (a doc, comment, docstring, test name or PR body) is fixed by cutting: delete the claim or the sentence, or cut it to what the code shows with no count, bound or absolute in it; replacing one count, bound or absolute with another is not a fix.
+  Nor is adding a list of what the code does not cover: a limit worth knowing goes on the issue.
 - A finding the verifier marks `patched, not fixed` (another case of a settled must-fix's class) sends its item to its rethink below, not to another patch; `verdict.sh` prints a notice when a block holds that line exactly.
 - Then steps 2 to 4 on the new commits only (`<reviewed>..<new head>`), each brief carrying the settled list, built from the earlier `🤖 Review` records: each finding's ids, its rank as that record posted it (on a record with a `Blocking:` line, a must-fix is one that line lists; on an older one, one its `## Must-fix` section holds), and the record's link (templates.md).
   The lenses are what `plan.py` prints, from the PR's newest trusted `🤖 Review` record, when that record's tier and depth are at least this round's (else the whole change is reviewed again):

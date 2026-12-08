@@ -15,8 +15,8 @@ A commit range `<base>..<head>`, the absolute path `<repo>` of the target repo's
 - Claims on added lines of `git -C <repo> diff <base>..<head>`: docs, comments, docstrings, test names, the PR body.
 - Claims on unchanged lines the change makes false: grep the repo for each name, flag, file and behaviour the diff changes, and read every doc, table and check description that describes it.
 - For each claim find what backs it (the line that enforces it, or the test that computes and asserts the same value), run it and compare the value with the text.
-- A number no test computes is a finding, even when it looks right.
-- An absolute is a finding when one input breaks it (show the input) or when only the inputs a test tried hold it.
+- A number or absolute the code contradicts is a finding: show the input.
+- One no test computes is a nit. Its fix is to cut it from the text, never a test that pins it.
 - A test name that claims more than its assertions check is a finding: quote both.
 - A claim about another system (a product limit, a default) with no source beside it is `unverified`.
 - Offer the cheapest true fix first: narrow or delete the sentence; a replacement sentence claims no more than you checked.
