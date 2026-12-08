@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when a commit adds a process id to a checked-in file (RULES.md, ways/finished.md).
+"""Fails when a commit adds a process id to a checked-in file (RULES.md, ways/README.md).
 
 A process id is a reference into the work's history: an issue or PR reference (a bare hash and number,
 "issue" or "PR" and a number, a link to this repo's own tracker), a phase, stage, milestone, sprint or
@@ -80,7 +80,7 @@ HINT_IDS = ("check-process-ids: name the work for what it does (its behaviour, i
             "goes in .process-ids; a test fixture's line takes ref-ok.")
 HINT_NAMES = ("check-process-ids: keep the roadmap, plan, progress, lessons and decisions on the tracker "
               "(epics and sub-issues, a decision weighed on its issue); the architecture document holds the "
-              "current design and each choice's reason (ways/finished.md).")
+              "current design and each choice's reason (ways/README.md).")
 
 
 def git(*args: str, cwd: Path) -> str:

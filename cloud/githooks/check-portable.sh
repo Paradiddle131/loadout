@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails when a repo's content names its GitHub owner literally. Code, config and docs that act on the repo take
 # <owner>/<repo> from the origin remote, and links to its own tracker are relative (../../issues), so a fork
-# builds, syncs and links against itself (ways/portable.md). The owner comes from `git remote get-url origin`.
+# builds, syncs and links against itself (ways/README.md). The owner comes from `git remote get-url origin`.
 # By default it checks the lines the staged commit adds, so a literal already in the repo never blocks unrelated
 # work; --all checks every tracked file, for an audit. History keeps its facts: ledgers, changelogs and
 # lockfiles are not checked. A deliberate literal is the owner's to commit, by hand past the hook; an agent derives

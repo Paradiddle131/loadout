@@ -4,7 +4,6 @@ This repo is read by people and agents who never saw where it came from: everyth
 
 - Name roles, not instances: `<owner>` and `<repo>` for an account and a repository, derived at run time (`git remote get-url origin`) where a command needs the value; examples are invented (`example-owner/example-repo`).
 - A line's history is git's: dates, issue and PR numbers, and what one project measured go in the PR body, where `git log -S` finds them.
-- [`ways/portable.md`](ways/portable.md) is the long form of both rules.
 - A skill adapted from another repo keeps `metadata.upstream*` in its frontmatter and that repo's licence beside it; take upstream changes by hand after `bin/check-upstream --diff <skill>`, then move `upstream-commit`.
 - A review agent goes in `agents/` (one lens each, read-only, model and effort explicit; the shared way of working is in the review brief, `skills/review/templates.md`) and is added to nothing else.
 - A new skill goes in `skills/` (any machine) or `cloud/skills/` (Claude Code on the web only), and is added to nothing else: the plugins pick up every folder there.
