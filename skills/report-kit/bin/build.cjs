@@ -1,15 +1,11 @@
 #!/usr/bin/env node
-// Inlines report-kit into report pages, so each stays one standalone HTML file. A page names what it uses in
-// three opening markers; the build writes the kit's current files after each, up to its closing marker:
+// Inlines report-kit into report pages so each stays one HTML file; rerunning replaces what it inlined. Markers
+// name the components; a component's deps come with it, and "all" means every one. A missing closing marker is
+// added. Vendored files are checked against their checksums first. scope=<selector> nests the CSS under a selector
+// and wires the scripts only inside it.
 //   /* report-kit:css tokens base section table-sort tip */ ... /* /report-kit:css */   (inside a <style>)
 //   /* report-kit:js table-sort tip */ ... /* /report-kit:js */                         (inside a <script>)
 //   <!-- report-kit:vendor plot --> ... <!-- /report-kit:vendor -->                    (where scripts may go)
-// A missing closing marker is added, so a generator may write the opening markers alone; running the build
-// again replaces what it inlined before. A component's dependencies come with it (dots brings marks); "all"
-// names every component. Vendored files are checked against kit/vendor/checksums.txt before they are inlined.
-// scope=<selector> in the css and js markers runs the kit inside part of a page: the CSS is nested under the
-// selector (:root and body map onto it, so the tokens and the ground live on the scope and nothing leaks out), and
-// the scripts wire only what sits inside each element the selector matches.
 // Usage: node bin/build.cjs <page.html>...      (or: --list, to print the components)
 const fs = require('fs');
 const path = require('path');
@@ -17,7 +13,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 
 const KIT = path.join(__dirname, '..', 'kit');
-// Every component, in the order its CSS and JS are inlined; deps come along when a page names the component.
+// Components, in the order their CSS and JS are inlined.
 const ORDER = ['tokens', 'base', 'section', 'marks', 'dots', 'bar', 'range', 'grade', 'tint', 'slope', 'tabs', 'switch', 'filter', 'fold', 'step', 'dialog', 'table-sort', 'tip', 'highlight', 'plot-theme'];
 const DEPS = { dots: ['marks'], slope: ['marks'], highlight: ['marks'] };
 const VENDOR = { d3: ['d3-7.9.0.min.js'], plot: ['d3-7.9.0.min.js', 'plot-0.6.17.umd.min.js'] };
@@ -36,7 +32,6 @@ function expand(names, ext, file) {
   return ORDER.filter(n => want.has(n) && has(n, ext));
 }
 
-// opening marker (its list in group 1), then either everything up to the closing marker or nothing
 function region(src, open, close, file, body) {
   const re = new RegExp(`(${open})([\\s\\S]*?)(${esc(close)})`);
   const lone = new RegExp(open);
@@ -48,16 +43,14 @@ const words = marker => marker.replace(/^.*?report-kit:\w+\s*/, '').replace(/\s*
 const listOf = marker => words(marker).filter(w => !w.includes('='));
 const scopeOf = marker => { const w = words(marker).find(x => x.startsWith('scope=')); return w ? w.slice(6) : null; };
 
-// nests the kit's CSS under a scope selector: @keyframes move out (they cannot nest), a :root rule becomes
-// ":root <scope>" (the static checker still sees its token blocks), html and body become the scope itself
+// @keyframes move out (they cannot nest); :root becomes ":root <scope>" so the static checker still sees its tokens
 function scoped(css, sel) {
   const frames = [];
   css = css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, m => { frames.push(m); return ''; });
   css = css.replace(/(^|[},;]\s*|\n\s*)((?::root[^{,]*?|html|body))(\s*[{,])/g, (_, pre, s, post) => `${pre}${s === 'html' || s === 'body' ? '&' : `${s} &`}${post}`);
   return `${sel} {\n${css}\n}\n${frames.join('\n')}`;
 }
-// runs after the components: ReportKit.init(root) wires every component inside root; the page's roots are the
-// scope's matches, else the whole document
+// runs after the components: ReportKit.init(root) wires each root, the scope's matches or else the document
 const BOOT = `(() => {
   const RK = (window.ReportKit = window.ReportKit || {});
   const on = new WeakSet();

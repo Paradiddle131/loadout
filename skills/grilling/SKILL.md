@@ -8,28 +8,31 @@ metadata:
   upstream-commit: 4ae2317ddb22b046e26455e4f9c9b3aaaf62212d
 ---
 
-Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
+Interview the user until you both share one understanding of the plan.
 
-Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
+Map the plan as a design tree. Each decision branches into the decisions that depend on it.
 
-Format a round like so:
+Ask in rounds.
+
+- The frontier is every decision whose prerequisites are settled.
+- Ask the whole frontier in one round. Number each question.
+- Give a recommended answer for each question.
+- Word each question so that "yes" accepts your recommendation.
+- Then wait for the answers.
+
+Format each question like this:
 
 ```
-❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
-
-➡️ <your recommended answer>
-
----
-
-❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+❓ **Q1** - **<question title>**: <question body>
 
 ➡️ <your recommended answer>
 ```
 
-Word each question so "yes" accepts your recommended answer.
+- A question that depends on an open question waits for a later round.
+- Recompute the frontier after each round.
 
-Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
+Facts come from a subagent. Decisions come from the user.
+Never ask the user for a fact you can look up.
+Do not wait on a running lookup. Ask the rest of the frontier.
 
-Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
-
-The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
+Done when the frontier is empty. Do not act until the user confirms shared understanding.

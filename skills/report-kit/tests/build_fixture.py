@@ -243,9 +243,8 @@ def grid():
 
 
 def one_at_a_time():
-    """A side column to choose from beside a stage that shows the choice: the levels inside a section (a stage head,
-    a figure with its key and caption, two parts side by side), each fact said once. Static: the second option is
-    the chosen one."""
+    """A side column of choices beside a stage that shows the chosen one, each fact said once. Static: the second
+    option is the chosen one."""
     chosen, before = "Bike courier", "Own van"
     current = ' aria-current="true"'
     picks = "".join(

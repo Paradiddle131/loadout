@@ -1,19 +1,11 @@
 #!/usr/bin/env bash
-# merge.sh <pr> [--dry-run]: the skill's merge step.
-# Squash-merges the PR at the head it read, and only when every condition holds: open, not a draft,
-# based on the default branch, no hold (among the PR's labels, in any case: `needs-owner`, `needs-review`,
-# `needs-local-verify`, `owner-merges`, $AUTOPILOT_HOLD_LABELS; a `[speculative` title;
-# AUTOPILOT_MERGE_POLICY=owner), no commit of
-# another open agent PR among its own (a stack aimed at the default branch carries held work), the
-# merge guard's `--check` passing (the gates and review records on the head; the guard owns that
-# rule), and the head not behind the base.
-# The merge names the head sha, so a push after the reads makes GitHub refuse it.
-# Also held: the latest review of any owner, member or collaborator requests changes (or the reviews cannot
-# be read, paged by hand); the default
-# branch is the one the PR read names. Prints the case on stdout. Exit 0: `merged` (the merge sha on
-# stderr); 3: `held`, `draft`, `stacked`, `carries`, `unreviewed` or `moved` (the head moved between
-# the reads and the guard's check; the reason on stderr; nothing written); 4: `behind` (merge
-# the base in, push, stamp the gates and the verdict again); 1: usage or API error, or a refused merge.
+# merge.sh <pr> [--dry-run]: squash-merges the PR at the head it read, unless a hold applies: a draft, a hold label
+# or `[speculative` title, a stack, commits of another open agent PR, or a standing change request from an owner,
+# member or collaborator. The guard's `--check` owns the review-records rule. The merge names the head it
+# checked, so a push in between makes GitHub refuse it.
+# Prints the case on stdout. Exit 0: `merged` (sha on stderr); 3: `held`, `draft`, `stacked`, `carries`,
+# `unreviewed` or `moved`, nothing written; 4: `behind` (merge the base in, push, stamp the gates and verdict again);
+# 1: usage, API error or refused merge.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -46,7 +38,7 @@ hold="$(jq -r --arg holds "$HOLDS" '($holds | split(" ") | map(select(. != "") |
   | [.labels[].name | select(ascii_downcase as $l | $h | index([$l]))][0] // empty' <<<"$pr")"
 [ -z "$hold" ] || stop held "PR #$PR carries $hold"
 
-# Another open agent PR whose commits are among this PR's: this PR would merge that work too.
+# Another open agent PR's commits among this PR's would merge that work too.
 mine="$(gh_get "repos/$REPO/pulls/$PR/commits?per_page=100" --jq '.[].sha')"
 [ -n "$mine" ] || die "could not list the commits of PR #$PR; nothing merged"
 others="$(gh_get "repos/$REPO/pulls?state=open&per_page=100" \
@@ -59,8 +51,8 @@ for other in $others; do
   fi
 done
 
-# Each owner's, member's or collaborator's latest verdict-bearing review: any one requesting changes holds
-# the PR, and so does a failed read. Reviews are paged by hand (`--paginate` follows links proxies refuse).
+# A requested change in an owner's, member's or collaborator's latest review holds the PR, and so does an unreadable
+# review list. Pages are fetched by hand: `--paginate` follows links the proxy refuses.
 pages="$(mktemp)"
 for page in $(seq 1 30); do
   if ! got="$(gh_get "repos/$REPO/pulls/$PR/reviews?per_page=100&page=$page")" ||
@@ -80,7 +72,7 @@ requesting="$(jq -rs 'add |
 rm -f "$pages"
 [ -z "$requesting" ] || stop held "PR #$PR: the latest review of $requesting requests changes"
 
-# The records rule is the merge guard's: it prints the head it checked, or refuses with its reason.
+# The guard prints the head it checked, or refuses with its reason.
 err="$(mktemp)"; trap 'rm -f "$err"' EXIT
 checked="$(python3 "$GUARD" --check "$REPO#$PR" 2>"$err")" \
   || stop unreviewed "PR #$PR: the merge guard refuses: $(cat "$err")"

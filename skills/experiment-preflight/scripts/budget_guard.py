@@ -1,21 +1,14 @@
 #!/usr/bin/env python3
 """A hard stop for a measured pass: run count, cost and infrastructure failures, enforced by exit code.
 
-Usage (limits are fixed when the state is created; a later call that names different ones is refused):
+Limits are fixed at init; a later call naming others is refused. Stop the loop on any non-zero exit: 3 is a reached limit, 2 a refusal (such as no --cost under a cost limit). `--go` quotes or links the owner's go; more than two infrastructure failures need a `--go` that names that number. A symlink shares its target's state.
+
+Usage:
 
     budget_guard.py --state S --max-runs N [--max-cost X] [--max-infra-failures 2] --go TEXT init
     budget_guard.py --state S start                  # reserve one run; exit 3 once any limit is reached
     budget_guard.py --state S record --outcome ok|wrong|infra [--cost C]
     budget_guard.py --state S status
-
-Exit codes: 0 go on, 3 a limit is reached (stop the pass), 2 refused (missing or corrupt state,
-limits that differ from the state's, a missing cost under a cost limit). Any non-zero exit stops the
-loop, so every failure of the guard itself stops the pass rather than letting it run unguarded.
-`start` reserves its slot under the lock, so concurrent workers never start more than N runs.
-`record` without `start` also counts. `--go` holds a quote of or link to the owner's go and is kept
-in the state; more than two infrastructure failures need a `--go` that names that number.
-The state path is resolved first, so a link and its target share one lock and one count.
-Stdlib only; POSIX (`fcntl`).
 """
 
 from __future__ import annotations

@@ -14,17 +14,16 @@ const has = name => { const i = args.indexOf(`--${name}`); return i >= 0 ? (args
 const kit = path.join(__dirname, '..');
 
 const COVERAGE = [0.25, 0.4]; // the band add-logo.cjs normalises every mark into
-// A headline is read in one glance: 60 characters, a title tag's or a commit subject's length, spans about
-// half the sheet at its size and stays legible where a README scales the sheet down.
+// A headline is read in one glance: at most 60 characters, about a commit subject's length, legible where a README scales the sheet down.
 const HEADLINE_MAX = 60;
-// A card says what a thing is, not how it is configured: its title and lines hold at most this many words
-// (a package's overline aside); a config list or a sentence belongs in the doc beside the sheet.
+// A card says what a thing is, not how it is configured: at most this many words in its title and lines,
+// the package overline aside.
 const CARD_WORDS = 12;
-// A package card must read apart from a plain card in both themes: the CIELAB lightness step between
-// --card and --pkg (light's #fff to #ebeae5 is 7.4; a luminance ratio flattens dark steps, so it is not used).
+// CIELAB lightness step between --card and --pkg, so a package card reads apart in both themes (a
+// luminance ratio flattens dark steps, so it is not used).
 const PKG_STEP = 6;
 
-// Runs in the page once per theme: the palette's own pairs, which hold whether or not a sheet uses them.
+// Runs in the page once per theme, on the palette's pairs whether or not a sheet uses them.
 function palette({ pkgStep }) {
   const probe = document.createElement('i');
   document.body.append(probe);
@@ -95,12 +94,10 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
         }
       }
     }
-    // contrast against what is behind it: a step badge's dot, its card's fill, its band, or the paper
     const fg = rgb(getComputedStyle(a.t).fill);
     const dot = a.t.closest('.step') ? dots.find(d => inside(anchor, d, 2)) : null;
-    // the band it sits on: the innermost frame with a fill (depth banding), or the paper
     const band = bands.filter(f => inside(anchor, f)).sort((p, q) => p.w * p.h - q.w * q.h)[0];
-    // a screened band is paper under fine dots: measure against the paper
+    // a screened band counts as paper under its dots
     const bandFill = band ? getComputedStyle(band.n).fill : '';
     const bg = rgb(dot ? getComputedStyle(dot.n).fill : holder ? getComputedStyle(holder.n).fill : band && /^(rgb|#)/.test(bandFill) ? bandFill : getComputedStyle(document.body).backgroundColor);
     if (fg.length === 3 && bg.length === 3) {
@@ -108,7 +105,6 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
       if (ratio < 4.5) out.push(`contrast ${ratio.toFixed(2)}:1 under 4.5:1: "${a.s}"`);
     }
   }
-  // words per card: the title and lines of each card, its package overline aside
   for (const r of cards) {
     if (r.n.closest('.legend')) continue;
     const own = texts.filter(a => !a.t.classList.contains('over') && inside({ x: a.x + 1, y: a.y + a.h / 2 }, r) && cards.filter(c => inside({ x: a.x + 1, y: a.y + a.h / 2 }, c)).sort((p, q) => p.w * p.h - q.w * q.h)[0] === r);
@@ -119,7 +115,6 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
     const a = texts[i], b = texts[j];
     if (overlap({ x: a.x, y: a.y + 2, w: a.w, h: a.h - 4 }, { x: b.x, y: b.y + 2, w: b.w, h: b.h - 4 })) out.push(`texts overlap: "${a.s}" / "${b.s}"`);
   }
-  // the headline: exactly one, one short line that is not the page title, above everything else
   const heads = all('text.headline');
   if (heads.length !== 1) out.push(heads.length ? `${heads.length} headlines: a sheet carries exactly one` : "no headline: pass Sheet(svg, {headline: '…'}), the question the sheet answers or its takeaway");
   for (const h of heads) {
@@ -136,10 +131,9 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
       ...edges.map(e => [`edge ${e.getAttribute('d')}`, box(e)]), ...logos.map(l => [`logo "${l.getAttribute('data-logo')}"`, userBox(l)])];
     for (const [what, r] of rest) if (r.y < floor) out.push(`${what} at y ${Math.round(r.y)} reaches the headline: start the drawing at y ${Math.ceil(floor)} or below`);
   }
-  // every shape is the kit's: a rect without its classes falls back to SVG's default black fill
+  // a rect without a kit class falls back to SVG's black fill
   for (const r of all('rect')) if (!r.closest('pattern, marker') && !r.getAttribute('class') && !r.getAttribute('fill')) out.push(`a rect without a kit class at ${Math.round(+r.getAttribute('x'))},${Math.round(+r.getAttribute('y'))} (it would fill black)`);
-  // nesting: a box inside another keeps MIN_INSET clear of it on every side (a border never sits on, or
-  // a hair inside, its container's), and two boxes either nest or stay apart, never half overlap
+  // nesting: a box keeps MIN_INSET clear of the box around it on every side, and boxes nest or stay apart
   const MIN_INSET = 8;
   const boxes = [...cards.map(b => ({ ...b, kind: 'card' })), ...outlines.map(b => ({ ...b, kind: b.n.classList.contains('frame') ? 'frame' : b.n.classList.contains('region') ? 'region' : 'chain outline' }))];
   const name = b => `${b.kind} at ${Math.round(b.x)},${Math.round(b.y)}`;
@@ -152,7 +146,7 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
       for (const [side, g] of Object.entries(gaps)) if (g < MIN_INSET) out.push(`${name(a)} sits ${Math.round(g)} from the ${side} of the ${name(b)} around it (keep ${MIN_INSET})`);
     } else if (!bInA && a.x < b.x) out.push(`${name(a)} and ${name(b)} half overlap: nest one in the other or move them apart`);
   }
-  // crossings: the kit bridges every one it can; one it could not (too near both ends) is a finding
+  // crossings: the kit bridges each one it can; an unbridged one is a finding
   const unbridged = Number(svg.dataset.unbridged ?? 0);
   if (unbridged) out.push(`${unbridged} edge crossing(s) too near both segments' ends to bridge: move a lane`);
   let crossings = 0;
@@ -179,7 +173,6 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
     crossings += Number(e.dataset.hops ?? 0);
   }
 
-  // logos: registry marks only, once each, one size, in a slot, clear of text, normalised ink
   const seen = {};
   for (const n of logos) {
     const id = n.getAttribute('data-logo');
@@ -198,8 +191,7 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
     for (const a of texts) if (overlap(a, b, 3)) out.push(`logo "${id}" crowds text "${a.s}"`);
   }
   if (Object.keys(seen).length > maxLogos) out.push(`${Object.keys(seen).length} logos, more than ${maxLogos}: keep the core ones`);
-  // completeness: a technology the registry knows, named on the sheet, shows its logo once (or the sheet
-  // says why not, in S.done({unmarked}))
+  // a technology named on the sheet shows its logo once, or S.done({unmarked}) says why not
   const unmarked = window.__sheet?.unmarked ?? {};
   for (const [id, names] of Object.entries(aliases)) {
     if (seen[id] || unmarked[id]) continue;

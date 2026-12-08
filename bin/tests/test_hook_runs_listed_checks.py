@@ -1,5 +1,5 @@
-"""The pre-commit hook runs every check AGENTS.md's `## Checks` lists: the hook is run with each check replaced by a stub
-that logs its call, so a hook line that no longer runs a check (deleted, guarded off, echoed) turns this red."""
+"""Checks that the pre-commit hook runs every check AGENTS.md's `## Checks` lists. Each check is a logging stub, so a hook
+line that stops running one (deleted, guarded off, echoed) fails here."""
 
 from __future__ import annotations
 
@@ -23,13 +23,12 @@ def listed_checks() -> list[str]:
 
 
 def test_agents_md_lists_the_checks() -> None:
-    assert listed_checks() == ["bin/check-plugins.sh", "bin/check-refs", "gitleaks",
+    assert listed_checks() == ["bin/check-plugins.sh", "bin/check-refs", "bin/check-word-budgets", "gitleaks",
                                "bin/check-generic.sh", "cloud/githooks/check-process-ids.py"]
 
 
 def without_gitleaks(mirror: Path) -> list[str]:
-    """The PATH directories, each one that holds a `gitleaks` replaced by a mirror of its other entries, so the hook
-    finds every tool it needs but no scanner, wherever the host installed one."""
+    """PATH with each directory holding a `gitleaks` replaced by a mirror of its other entries: the hook finds its tools, no scanner."""
     dirs = []
     for i, d in enumerate(os.environ["PATH"].split(":")):
         if not (Path(d) / "gitleaks").exists():

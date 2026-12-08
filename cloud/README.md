@@ -1,35 +1,34 @@
 # Claude Code on the web
 
-A cloud session's `~/.claude` starts empty, so this folder brings the setup along: the plugins, the standing rules, session hooks, and fixes for the cloud VM's known conditions.
+A cloud session starts with an empty `~/.claude`. This folder adds the plugins, the standing rules, session hooks, and fixes for known cloud VM problems.
 
 ## Set up an environment
 
-1. Attach this repo to the environment beside the repo you work on (the target).
-2. Set the environment's Setup field, naming the target:
+1. Attach this repo to the environment, beside the repo you work on (the target).
+2. Set the environment's Setup field to this line, naming the target:
 
    ```bash
    f=/home/user/loadout/cloud/setup.sh; if [ -f "$f" ]; then bash "$f" <target-repo>; else echo "loadout not cloned: setup skipped"; fi
    ```
 
-   The guard keeps a session that starts with no repositories (a scheduled task's fresh session) from failing before Claude starts.
+   If this repo is not cloned, the line skips setup, and the session still starts.
 
-The setup result is cached for days; the session-start hook re-runs the setup whenever the clone's `setup.sh` or `plugins.txt` has changed since, so a merged change reaches the next session without touching the field.
+The session-start hook reruns setup when `setup.sh` or `plugins.txt` changes. A merged change reaches the next session without editing the field.
 
 ## What it does
 
 | Piece | Effect |
 |---|---|
-| [`setup.sh`](setup.sh) | installs this repo's plugins (read in place from the clone; one the marketplace no longer lists is uninstalled) and the pinned ones in [`plugins.txt`](plugins.txt), writes `~/.claude/CLAUDE.md` ([`memory.sh`](memory.sh)), installs gitleaks, points Docker at a pull-through mirror, and runs the target's `docs/agents/cloud-setup.local.sh` if it has one |
-| [`CLAUDE.md`](CLAUDE.md) | the cloud VM's known conditions, imported after [`RULES.md`](../RULES.md) and [`FEEDBACK.md`](../FEEDBACK.md) |
-| [`hooks/`](hooks/hooks.json) | session start (rules, `dockerd`, the target's own SessionStart hooks in multi-repo sessions, commit guards in the other clones), save-work (unsaved work pushed to `claude/wip/*` when a turn ends on an API error, and every 20 minutes, unless gitleaks finds a secret in it; a skipped push is repeated at the next session start; then the friction log is flushed, [`bin/friction`](../bin/friction): a comment on this collection's `friction` issue, posted only when the origin's owner is the authenticated account, off with `LOADOUT_FRICTION_POST=0`), and the merge guard ([`merge-guard.py`](hooks/merge-guard.py): a merge needs passing gates and review records on the PR's head) |
-| [`gcp/`](gcp/README.md) | a guard and a session-start status that keep an attached GCP project at $0.00 |
-| [`githooks/`](githooks/pre-commit) | the pre-commit set in the other clones: a commit may not add the repo owner's login, nor a process id (an issue, PR, phase or decision reference) to a checked-in file, nor a secret gitleaks finds in what is staged |
-| [`skills/`](skills/) | `autopilot` (one unattended wake of a scheduled run), `image-cache` (Docker layers shared through ghcr.io) |
+| [`setup.sh`](setup.sh) | installs this repo's plugins and the pinned ones in [`plugins.txt`](plugins.txt), writes `~/.claude/CLAUDE.md`, installs gitleaks, and runs the target's `docs/agents/cloud-setup.local.sh` if it has one |
+| [`CLAUDE.md`](CLAUDE.md) | the cloud VM's known conditions |
+| [`hooks/`](hooks/hooks.json) | session start sets up the session; save-work pushes unsaved work to `claude/wip/*`; the merge guard requires passing gates and review records |
+| [`gcp/`](gcp/README.md) | keeps an attached GCP project at $0.00 |
+| [`githooks/`](githooks/pre-commit) | pre-commit checks in the other clones: no owner login, process id or secret in a commit |
+| [`skills/`](skills/) | `autopilot`, `image-cache` |
 
 ## What a target repo declares
 
-A target carries no agent setup of its own; two optional files under its `docs/agents/` adjust the session (a change anywhere under that folder, the autopilot profile included, is reviewed at the `sensitive` tier):
+Two optional files under its `docs/agents/` adjust the session:
 
-- `cloud-setup.local.sh`: tools only that repo needs, run by `setup.sh` with the clone's path.
-- `no-session-gcp`: the repo must not use the environment's GCP project (it has its own); its first line is the reason.
-  The session-start hook then skips `gcp/status.sh` (no cost line, no `~/.bigqueryrc`) and prints one line saying so.
+- `cloud-setup.local.sh`: tools only that repo needs. Setup runs it.
+- `no-session-gcp`: the repo does not use the environment's GCP project. Its first line gives the reason. The session then skips the GCP status.

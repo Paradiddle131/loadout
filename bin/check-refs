@@ -1,17 +1,9 @@
 #!/usr/bin/env python3
-"""Every reference in this repo's shared files must resolve.
+"""Fails when a reference in the repo's tracked Markdown, HTML, shell or Python files does not resolve.
 
-Checked in every tracked Markdown, HTML, shell and Python file:
+Checks relative Markdown links, backticked repo paths and `<plugin>:<name>` skill names from marketplace.json. Links into a tracker, URLs, placeholders and paths outside the repo are skipped.
 
-- relative Markdown links `[text](path)`, anchors stripped, must name a file or directory;
-- repo paths written in backticks (`skills/<name>/SKILL.md`, `bin/check-generic.sh`) must exist, from the
-  repo root, the file's folder or its skill's root;
-- plugin skill names (`<plugin>:<name>`, for each plugin in `.claude-plugin/marketplace.json`) must name a
-  skill that plugin ships.
-
-Links into a tracker (`../../issues/N`), URLs, placeholders (`<name>`, `*`, `{a,b}`) and paths
-outside the repo are skipped. Run with no arguments; exits 1 and lists each broken reference.
-The pre-commit hook runs it, so deleting or renaming a file that something still names fails.
+Usage: bin/check-refs   (exits 1 and lists each broken reference; the pre-commit hook runs it)
 """
 
 import json

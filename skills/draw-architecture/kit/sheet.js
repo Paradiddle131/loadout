@@ -2,8 +2,7 @@
    sheet:js markers; edit it here, never in a copy. SKILL.md documents the calls. */
 function Sheet(svg, opt = {}) {
   const NS = 'http://www.w3.org/2000/svg';
-  // the one logo size on a sheet, in user units: 14 in the sheet style, 20 on the board, where colour
-  // carries more of the picture
+  // the logo size in user units: 14 in the sheet style, 20 on the board, where colour does more work
   const LOGO = opt.style === 'board' ? 20 : 14;
   const INSET = 8; // a card's logo slot: this far in from its right edge, centred on its first text row
   const modes = opt.modes ?? [];
@@ -41,8 +40,8 @@ function Sheet(svg, opt = {}) {
     return t;
   };
   const len = t => (t.textContent ? t.getBBox().width : 0); // the glyphs' box, wider than the advance in some fonts
-  // A knock-out: the patch of a line a title sits on, in two halves (above and below the line), so each
-  // half takes the fill of whatever surrounds it once done() knows the banding.
+  // A knock-out: the patch of a line a title sits on, in two halves (above and below it), each taking
+  // the fill of what surrounds it once done() knows the banding.
   const knock = (y, parent = svg, before = null) => {
     const g = document.createElementNS(NS, 'g');
     parent.insertBefore(g, before);
@@ -51,14 +50,14 @@ function Sheet(svg, opt = {}) {
     return { set: (x, w) => halves.forEach(r => { r.setAttribute('x', x); r.setAttribute('width', w); }) };
   };
 
-  // A logo: a registry mark in a fixed 14-unit box, drawn only through a card's or a frame's slot.
+  // A logo: a registry mark in a LOGO-unit box, drawn only through a card's or a frame's slot.
   const logo = (parent, id, slot) => {
     const box = el('svg', { width: LOGO, height: LOGO, viewBox: '0 0 24 24', class: 'logo', 'data-slot': slot }, parent);
     const set = () => {
       const now = pick(id);
       if (now && !logos[now]) throw new Error(`draw-architecture: no logo "${now}" in the registry`);
-      // both copies are drawn; the sheet's CSS shows the colour one, or the one-ink copy in a theme where
-      // the registry measured the colours as not reading against the card
+      // both copies are drawn; CSS shows the colour one, or the one-ink copy where the registry measured
+      // the colours as not reading on the card
       box.innerHTML = now ? `<g class="lc">${logos[now].body}</g><g class="lm">${logos[now].mono}</g>` : '';
       if (now) Object.assign(box.dataset, { logo: now, light: logos[now].light, dark: logos[now].dark });
       else box.removeAttribute('data-logo');
@@ -82,8 +81,8 @@ function Sheet(svg, opt = {}) {
   el('rect', { width: 6, height: 6, class: 'screen-bg' }, screen);
   el('circle', { cx: 3, cy: 3, r: 0.75, class: 'screen-dot' }, screen);
 
-  // The headline: the one line above the drawing that says the question the sheet answers, or its
-  // takeaway; drawn first, at the top left, so the drawing starts below it (the checker holds the rest).
+  // The headline: the one line above the drawing, the question the sheet answers or its takeaway.
+  // The drawing starts below it; check.cjs enforces the rest.
   if (opt.headline !== undefined) text(svg, HEAD[0], HEAD[1], opt.headline, 'headline');
 
   // A frame: no fill; [logo] title and note knocked into its top line, or its bottom line with
@@ -108,8 +107,7 @@ function Sheet(svg, opt = {}) {
 
   // A card: an optional overline (the package a grey card is), a title, then lines: a string is sans,
   // {mono: '...'} is mono; any text may be {<mode>: '...'}. The logo sits in the top-right slot.
-  // accent: 'teal' | 'violet' | 'amber' marks the card's role with a bar on its left edge in the board
-  // style (the legend says which role each hue is); the sheet style, two pencils only, draws no bar.
+  // accent: 'teal' | 'violet' | 'amber' puts a bar on the left edge in the board style only; the legend says what each hue means.
   const ACCENTS = ['teal', 'violet', 'amber'];
   const card = ({ x, y, w, h, title = '', lines = [], pkg, hatch: hatched, cls = '', tcls = 'title', logo: id, accent }) => {
     if (accent && !ACCENTS.includes(accent)) throw new Error(`draw-architecture: no accent "${accent}" (${ACCENTS.join(', ')})`);
@@ -233,15 +231,13 @@ function Sheet(svg, opt = {}) {
     opt.bar?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
     try { if (opt.storageKey) localStorage.setItem(opt.storageKey, m); } catch (e) { /* storage off */ }
   };
-  // Depth banding: a frame inside an odd number of frames (a second, fourth, ... level) is screened with
-  // a fine dot pattern, the levels between stay paper, the outermost have no fill. Frames move beneath
-  // everything, outermost first, and each knock-out half takes the fill of the frame it sits in.
+  // Depth banding: a frame inside an odd number of frames is screened with fine dots, the even levels stay
+  // paper, the outermost have no fill. Each knock-out half takes the fill of the frame it sits in.
   const inside = (a, b) => a !== b && a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
   const band = () => {
     for (const f of frames) f.depth = frames.filter(o => inside(f, o)).length;
     for (const f of frames) f.rect.classList.add(f.depth === 0 ? 'band-open' : f.depth % 2 ? 'band-tint' : 'band-paper');
-    // each knock-out half is painted like the band it sits on: outside every frame, an outermost frame,
-    // an odd level (screened) or an even one; the style decides the fill of each
+    // a knock-out half takes the band it sits on: outside every frame, the outermost, odd (screened) or even
     const first = svg.querySelector('defs')?.nextSibling ?? svg.firstChild;
     for (const f of [...frames].sort((a, b) => a.depth - b.depth)) svg.insertBefore(f.rect, first);
     for (const r of knocks) {
@@ -253,9 +249,8 @@ function Sheet(svg, opt = {}) {
     }
   };
 
-  // Bridges: where two edges cross at right angles, one hops over the other with a small arc, the way a
-  // circuit drawing shows wires that do not join. The horizontal one hops, unless the crossing sits too
-  // close to its ends, then the vertical one; a crossing neither can take is reported to the checker.
+  // Bridges: where two edges cross at right angles, the horizontal one hops over the vertical with a small arc,
+  // unless the crossing sits too near its ends; then the vertical one hops. A crossing neither can take goes to check.cjs.
   const bridge = () => {
     const polys = edges.map(e => {
       const out = []; let cur = null, x = 0, y = 0;
@@ -333,8 +328,8 @@ function Sheet(svg, opt = {}) {
   return { el, text, frame, card, phantom, region, edge, tick, equal, step, legend, done, setMode, LOGO, TOP, style };
 }
 
-// Resolves once the sheet's three faces are loaded. document.fonts.ready alone is not enough: a face
-// loads lazily, on first use, so text drawn before any mono text exists is measured in a fallback font.
+// Resolves once the sheet's faces are loaded. document.fonts.ready alone is not enough: a face loads lazily,
+// on first use, so text drawn before its first use is measured in a fallback font.
 Sheet.ready = () => Promise.all([
   '700 13px "Atkinson Hyperlegible Next"', '400 11px "Atkinson Hyperlegible Next"', '400 11px "Atkinson Hyperlegible Mono"',
   '700 11px "Atkinson Hyperlegible Next"',

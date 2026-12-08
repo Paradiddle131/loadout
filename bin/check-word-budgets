@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Fails when a document is over its word budget, or a budget went up. Any repo can run it.
+
+  check-word-budgets [--budgets <file>] [--base <ref>]
+
+The budgets file (default `.word-budgets` at the repo root) holds `<words> <path or glob>` lines; `#` starts a
+comment. A file takes the budget of its exact-path line, else the lowest of its glob lines.
+With --base (default: the merge-base with origin's default branch, when there is one), a file whose budget there
+is now higher or gone fails: budgets only go down. It reads the working tree.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import subprocess
+import sys
+from pathlib import Path
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], capture_output=True, text=True)
+
+
+def parse(text: str, where: str) -> dict[str, int]:
+    budgets = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        words, _, pattern = line.partition(" ")
+        if not words.isdigit() or not pattern.strip():
+            sys.exit(f"check-word-budgets: {where}:{n}: write `<words> <path or glob>`")
+        budgets[pattern.strip()] = int(words)
+    return budgets
+
+
+def budget_of(path: str, budgets: dict[str, int]) -> int | None:
+    if path in budgets:
+        return budgets[path]
+    hits = [b for p, b in budgets.items() if fnmatch.fnmatch(path, p)]
+    return min(hits) if hits else None
+
+
+def default_base() -> str | None:
+    head = git("symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").stdout.strip() or "origin/main"
+    done = git("merge-base", "HEAD", head)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(prog="check-word-budgets")
+    p.add_argument("--budgets", default=".word-budgets")
+    p.add_argument("--base")
+    a = p.parse_args()
+    root = Path(git("rev-parse", "--show-toplevel").stdout.strip() or ".")
+    path = root / a.budgets
+    budgets = parse(path.read_text(), a.budgets) if path.is_file() else {}
+    files = git("-C", str(root), "ls-files").stdout.splitlines()
+    bad = []
+    for f in files:
+        limit = budget_of(f, budgets)
+        if limit is not None and (root / f).is_file():
+            words = len((root / f).read_text(errors="replace").split())
+            if words > limit:
+                bad.append(f"{f}: {words} words, budget {limit}: cut before you add")
+    base = a.base or default_base()
+    old = parse(git("-C", str(root), "show", f"{base}:{a.budgets}").stdout, f"{base}:{a.budgets}") if base else {}
+    for f in files:
+        was, now = budget_of(f, old), budget_of(f, budgets)
+        if was is not None and (now is None or now > was):
+            bad.append(f"{f}: budget {'removed' if now is None else f'raised to {now}'} from {was}; budgets only go "
+                       "down")
+    if bad:
+        print("check-word-budgets:", *bad, sep="\n  ", file=sys.stderr)
+        return 1
+    print(f"check-word-budgets: {len(budgets)} budgets hold")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

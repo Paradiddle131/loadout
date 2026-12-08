@@ -19,7 +19,7 @@ Mode: <Operate (a table a person scans), Read (a page a person studies) or Persu
 ## Rules
 
 - <The decisions a later edit must keep: the order rows start in, which numbers sit in the number size, what is never highlighted.>
-- <Departures from STANDARDS.md, each with its reason.>
+- <Departures from the kit defaults (REFERENCE.md), each with its reason.>
 
 ## Layout
 

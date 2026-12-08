@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""Report upstream changes to the skills this repo adapted from someone else's; never apply them.
+"""Reports upstream changes to skills this repo adapted from another repo; never applies them.
 
-A skill that started from another repo's says so in its SKILL.md frontmatter:
+A skill's SKILL.md frontmatter names its source in `metadata`:
 
     metadata:
       upstream: https://github.com/<owner>/<repo>
       upstream-path: <folder of the skill in that repo>
       upstream-commit: <the commit our copy last took in>
 
-For each, this fetches the upstream repo (a blob-less clone cached under ~/.cache) and lists the upstream
-commits since the pinned one that touch the skill's folder. Merging them is a by-hand edit: read the diff
-(`--diff <skill>`), carry over what fits the local changes, then set `upstream-commit` to the commit printed.
+Merging an upstream change is a by-hand edit: read it with `--diff <skill>`, carry over what fits, then set `upstream-commit` to the commit printed.
 
 Usage: bin/check-upstream [--diff <skill>]   (exit 0 always; it only reports)
 """

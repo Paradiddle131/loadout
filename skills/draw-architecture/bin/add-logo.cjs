@@ -1,25 +1,7 @@
 #!/usr/bin/env node
-// Adds (or replaces) a logo in logos/registry.json, in its brand colours and normalised so every logo
-// reads at the same size and weight:
-//  1. keep the mark as drawn: fills, strokes, gradients, masks, clip paths and filters stay, every id
-//     prefixed with the logo's id so two logos on one page never share one (a <style> block's class
-//     paints are inlined first; styles and metadata go); a single-colour mark takes its brand colour
-//     (--hex). A one-ink copy is kept beside it (every paint outside a mask becomes currentColor) for the
-//     theme where the colours do not read;
-//  2. fit: the ink a raster shows (not the shapes' box, which a mask can hide) is scaled to fill a
-//     24-unit square, centred;
-//  3. weigh: rasterised at 240 px, the share of the square the ink covers is measured; a mark denser
-//     than the target is shrunk by sqrt(target / coverage) (never below MIN_SCALE), so a solid disc and
-//     a thin outline carry about the same ink;
-//  4. embolden: a mark lighter than the target keeps the full square and gets a thin stroke (at most
-//     MAX_WEIGHT units of 24) until it reaches 80% of the target, as a typeface's optical size would, so an
-//     outline does not fade to a hairline at 14 px: a single-colour mark in its colour, a multi-colour
-//     mark each shape in its own fill;
-//  5. contrast: on each theme's card, the share of its ink pixels at VISIBLE:1 or more against the card
-//     is measured; under a third (READS), that theme draws the one-ink copy instead, so a mark whose
-//     pale tints sit beside darker parts keeps its colours and only a mark that vanishes goes one ink. The bar is visibility, not
-//     WCAG's 3:1 for graphics: a sheet always prints the technology's name beside its logo, so the
-//     logo carries no information of its own, and 3:1 would turn dbt's orange or BigQuery's blue grey.
+// Adds or replaces a logo in logos/registry.json. The mark keeps its brand colours, is scaled to a
+// 24-unit square and weighed so every logo carries about the same ink; a one-ink copy is stored beside
+// it for a theme where the colours do not read on the card.
 // Usage: node bin/add-logo.cjs <id> <file.svg> --title "Name" --source <where> --license <licence>
 //          [--hex RRGGBB] [--aliases "Name,Other name"]
 const fs = require('fs');
@@ -30,6 +12,8 @@ const TARGET = 0.36;
 const MIN_SCALE = 0.7;
 const MAX_WEIGHT = 1.2;
 const VISIBLE = 2;
+// visibility, not WCAG's 3:1: a sheet prints the name beside each logo, and 3:1 would grey dbt's orange and BigQuery's blue.
+// share of ink that must read; below it the theme draws the one-ink copy
 const READS = 1 / 3;
 const CARDS = { light: '#ffffff', dark: '#1c1d20' }; // kit/sheet.css --card per theme
 const regPath = path.join(__dirname, '..', 'logos', 'registry.json');
@@ -57,8 +41,7 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
         for (const c of sel.split(',')) Object.assign((rules[c.trim().replace(/^\./, '')] ??= {}), props);
       }
       for (const n of root.querySelectorAll('[class]')) for (const c of n.getAttribute('class').split(/\s+/)) for (const [k, v] of Object.entries(rules[c] ?? {})) if (!n.hasAttribute(k)) n.setAttribute(k, v);
-      // masks, clip paths and filters stay: they draw the mark (Gemini's sparkle is blurred colour under a
-      // mask), and their ids are prefixed below like a gradient's, so two logos on a page never share one
+      // masks, clip paths and filters stay: they draw the mark, and their ids are prefixed like a gradient's
       root.querySelectorAll('title, desc, metadata, style, script').forEach(n => n.remove());
       // an invisible shape (a product icon's bounding square) would pick up the emboldening stroke
       root.querySelectorAll('[fill="none"]:not([stroke]):not(g):not(svg)').forEach(n => { if (!n.closest('mask, clipPath')) n.remove(); });
@@ -68,7 +51,6 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
       }
       return root;
     };
-    // every id gets a prefix, and every reference to one follows it
     const prefix = (root, pre) => {
       for (const n of root.querySelectorAll('[id]')) n.id = `${pre}${n.id}`;
       for (const n of root.querySelectorAll('*')) {
@@ -79,12 +61,10 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
     const effect = n => !!n.closest('mask, clipPath, filter'); // paint inside these shapes the mark, it is not the mark's ink
     const inner = root => [...root.childNodes].map(n => new XMLSerializer().serializeToString(n)).join('').replace(/ xmlns="[^"]*"/g, '').replace(/\s+/g, ' ').trim();
 
-    // 1. the colour copy, as drawn: ids prefixed; a single-colour mark painted in its brand colour
     const colour = strip(parse());
     if (colour.nodeName !== 'svg') throw new Error('not an SVG file');
     prefix(colour, `${id}-`);
     const rootFill = colour.getAttribute('fill') === 'none' ? 'none' : hex ? `#${hex}` : 'currentColor';
-    //    the one-ink copy
     const mono = strip(parse());
     mono.querySelectorAll('linearGradient, radialGradient').forEach(n => n.remove());
     prefix(mono, `${id}-m-`);
@@ -97,7 +77,6 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
     const monoFill = mono.getAttribute('fill') === 'none' ? 'none' : 'currentColor';
     const vb = colour.getAttribute('viewBox') ?? `0 0 ${parseFloat(colour.getAttribute('width'))} ${parseFloat(colour.getAttribute('height'))}`;
     const colourInner = inner(colour), monoInner = inner(mono);
-    //    the colour copy with each painted shape outlined in its own fill, for emboldening a multi-colour mark
     const outlined = colour.cloneNode(true);
     for (const n of outlined.querySelectorAll('path, rect, circle, ellipse, polygon, polyline')) {
       if (effect(n)) continue;
@@ -107,7 +86,6 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
     const outlinedInner = inner(outlined);
     const multi = !hex && /fill="(?!none|currentColor)[^"]+"|stroke="(?!none|currentColor)[^"]+"|Gradient/.test(colourInner);
 
-    // 2. fit the bounding box into the 24-unit square
     const probe = document.createElementNS(NS, 'svg');
     probe.setAttribute('viewBox', vb);
     const g = document.createElementNS(NS, 'g');
@@ -135,7 +113,7 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
       x.drawImage(img, 0, 0);
       return x.getImageData(0, 0, 240, 240).data;
     };
-    //    then fit again to the ink a raster shows: a mask or a clip path can hide much of the shapes' box
+    // the ink a raster shows: a mask or a clip path can hide much of the shapes' box
     {
       const d = await raster(colourBody(1, 0));
       let x0 = 240, y0 = 240, x1 = -1, y1 = -1;
@@ -145,16 +123,13 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
         b = { x: (x0 / 10 - tx) / k, y: (y0 / 10 - ty) / k, width: (x1 + 1 - x0) / 10 / k, height: (y1 + 1 - y0) / 10 / k };
       }
     }
-    // 3. weigh: the share of the square the ink covers
     const coverage = async body => { const d = await raster(body); let ink = 0; for (let i = 3; i < d.length; i += 4) ink += d[i] / 255; return ink / (240 * 240); };
     const full = await coverage(colourBody(1, 0));
     const scale = Math.max(MIN_SCALE, Math.min(1, Math.sqrt(TARGET / full)));
-    // 4. embolden a light mark in its own colours
     let weight = 0;
     if (full < 0.8 * TARGET) {
       for (let w = 0.2; w <= MAX_WEIGHT + 1e-9; w += 0.2) { weight = Math.round(w * 10) / 10; if (await coverage(colourBody(1, weight)) >= 0.8 * TARGET) break; }
     }
-    // 5. contrast of the colours against each theme's card
     const lum = (r8, g8, b8) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r8) + 0.7152 * f(g8) + 0.0722 * f(b8); };
     const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
     const themes = {};
@@ -176,8 +151,7 @@ if (!id || !file || !flag('title') || !flag('source') || !flag('license')) {
   await browser.close();
 
   const reg = fs.existsSync(regPath) ? JSON.parse(fs.readFileSync(regPath, 'utf8')) : { logos: {} };
-  // colours as rgb(): uniform notation, and a hex of digits alone reads as an issue number to the
-  // repo's generic-content guard
+  // a bare hex of digits reads as an issue number to the generic-content guard, so colours go in rgb()
   const rgb = svg => svg.replace(/#([0-9a-f]{6}|[0-9a-f]{3})(?![\w-])/gi, (_, h) => {
     const x = h.length === 3 ? [...h].map(c => c + c).join('') : h;
     return `rgb(${[0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)).join(', ')})`;

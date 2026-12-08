@@ -1,33 +1,41 @@
 # Standing rules
 
-Rules for an agent working in any repo, on any machine.
-Import them from your user-level instructions (`@<clone>/RULES.md` in `~/.claude/CLAUDE.md`, or paste them into `AGENTS.md`); `cloud/setup.sh` does it on Claude Code on the web.
-A repo's own `CLAUDE.md` or `AGENTS.md` wins where it is more specific.
-A rule that names a skill applies where that skill is installed.
-Every rule here acts inside the repo being worked on; the one rule that writes to this collection's own repo is in [`FEEDBACK.md`](FEEDBACK.md), imported beside this file only where it is wanted.
+Rules for an agent in any repo, on any machine. Import them from `~/.claude/CLAUDE.md` (`@<clone>/RULES.md`); `cloud/setup.sh` does it on the web.
+A repo's own `CLAUDE.md` or `AGENTS.md` wins where it is more specific. A rule that names a skill applies where the skill is installed.
 
-- Make small, typed, testable changes, and validate them before calling the work done; report outcomes faithfully, including what you could not verify. (text only)
-- Prefer a mature, framework-native solution to a bespoke workaround; when the better path is a larger refactor, lay out the options with a recommendation instead of choosing the workaround silently. (text only)
-- When a tool is missing, install it in an isolated way (`uv tool`, `uvx`, `npx`) or state the gap; never pass off a weaker check as the real one. (text only)
-- Land every change by the `review` skill ([`ways/review.md`](ways/review.md)): fresh reviewers, a gates record and, above floor none, a review record on its head before it merges. The author never reviews its own change. Enforced in part by `skills/review/scripts/verdict.sh` and `cloud/hooks/merge-guard.py`.
-- Hand work to a subagent by the `delegating` skill: a full brief, its own worktree, model and effort set explicitly, and its report checked, never trusted. (text only)
-- Start or resume a paid, quota-bound or long measured pass by the `experiment-preflight` skill. Enforced in part by `skills/experiment-preflight/scripts/budget_guard.py`, which stops a pass at its run, cost or infrastructure-failure limit; starting through the skill is text only.
-- Build an item to its done-when (its issue's, or the owner's ask) and no further: anything beyond it (a check, a refusal, an option, a record field, a step only the owner can do, a claim in a doc, a test, comment or docstring beyond what proves the done-when) goes on the item's issue, or in the reply where it has none, as an option the owner can answer in one line, and is built only after their yes. What the done-when, a guardrail or these rules require is part of the item, never an extra; an absolute guardrail ("never", "every") is met by the simplest thing that meets it, and a second fence behind the first is such an option, never a default. (text only)
-- Write down every problem you find but do not fix: one seen to harm something in a real run is a GitHub issue in the `issue` skill's shape, with the session's durable plan, analysis or visual as an artifact on it, and its fix adds a check that would have caught that run; one a reviewer only reasoned about (an `unverified` finding included) or that harms nothing yet (a side note, a missing test for code that works, a case nothing in the repo can produce) is one line on the repo's leftovers issue for its area (one per area, opened when none exists), and becomes work only once the owner marks it; a review's nits are the exception, and stay on its PR's review record, and a parked item's must-fix findings stay in its packet. (text only)
-- Name work for what it does, never by a process id: no phase or milestone numbers, issue or PR numbers, or decision ids in anything checked in (code, comments, test names, documentation, file names); commit messages, PR titles and PR bodies cite issues and PRs freely ([`ways/finished.md § References`](ways/finished.md#references)). Enforced on added lines at commit time by `cloud/githooks/check-process-ids.py`, where `cloud/githooks/pre-commit` or this repo's `.githooks/pre-commit` runs it; elsewhere text only.
-- Order work by dependency and value; never estimate its time or effort. (text only)
-- A repo says what it does and how to run it; the owner's purpose for it, their employer and what prompted it stay out of it. (text only)
-- Fix the lint errors, test failures and flaky tests you meet, even when they are unrelated. (text only)
-- Start a bug fix by reproducing the bug as close to how its user would hit it as the environment allows. (text only)
-- A report, page or deck for a reader outside the work shows only what that reader understands at a glance: process metadata (hashes, version lineage, issue and PR numbers, file names, run bookkeeping) stays in the commits, PRs and issues, and every term the page shows gets a tooltip or a glossary line. (text only)
-- Anything written for the owner opens with what needs them, when anything does, in at most three plain-English lines (the decision, the recommended answer, why), worded so a yes, a no or a few words answer it (a `debrief` deck follows its skill's order and lines, which end on them); the rest goes on what went wrong and what could improve; what went as expected gets a short line or none, and detail only once it goes wrong; a `sensitive`-tier merge, a merge or PR no reviewer read, and any change to how a guardrail is enforced always get one short line each, with its link. Before anything that asks the owner something goes out, a subagent given only that text says what is asked and which terms it did not understand, and the text is rewritten until it can. (text only)
-- When work waits on something only the owner can give (a decision or conflict packet, a parked review, a question asked in chat, a `needs-owner` label), send one push notification at that moment (the `PushNotification` tool; fetch it with `ToolSearch` where it is deferred), naming what is needed and where to answer; where the tool is missing or its answer does not say a mobile push was requested, put the ask first in the reply or handoff and pass on why no push went out, in the tool's own words; then carry on with work that does not wait. Never notify for progress, or for finished work that needs nothing from them. (text only)
-- Whoever does what a waiting label (`needs-owner`, `blocked: *`) waits for removes it in that same act, swapping it for `agent:ready` where work remains: recording the owner's answer on the item, merging the decision, closing the last blocker. A label left on hides the item from every picker. On cloud, the session-start lines list every open item still carrying a waiting label, with when it last changed (`cloud/skills/autopilot/scripts/stale_waits.sh`): open each, check it still waits, and fix its label where it does not. (text only; the listing only reports)
-- When an artifact carries the answer, the chat reply is a line or two and its link; an issue or PR cited there is named by what it holds, in plain English, since those are written for agents. (text only)
-- When the owner comes back to work agents did while they were away, catch them up by the `debrief` skill. (text only)
-- In a repo with a UI, follow its `DESIGN.md` (repo root, then `docs/design/`) before any UI change. (text only)
-- Draw an architecture or system diagram with the `draw-architecture` skill, unless the repo's `DESIGN.md` asks for another style. (text only)
-- Write PR bodies with the `pr` skill; a repo's own template only renames its sections. (text only)
-- Commit in the repo's message style (conventional commits by default). (text only)
-- Put each sentence of long Markdown on its own line. (text only)
-- Follow the [ways of working](ways/README.md) in a repo whose `CLAUDE.md` opts in. (text only)
+## Work
+
+- Make small, tested changes. Validate before calling work done, and report what you could not verify.
+- Prefer a mature, framework-native solution to a bespoke workaround. When the better path is a large refactor, offer options with a recommendation.
+- Missing a tool: install it isolated (`uv tool`, `uvx`, `npx`) or say so. Never pass off a weaker check as the real one.
+- Build to the done-when and no further. An extra (a check, an option, a test, a doc claim) goes on the issue as an option, built only after the owner's yes.
+- Start a bug fix by reproducing the bug the way its user hits it.
+- Fix the lint errors, test failures and flaky tests you meet, even unrelated ones.
+- Order work by dependency and value. Never estimate time.
+- Commit in the repo's style (conventional commits by default). Put each sentence of long Markdown on its own line.
+
+## Landing
+
+- Land every change by the `review` skill. The author never reviews its own change.
+- Write PR bodies with the `pr` skill, and issues with the `issue` skill.
+- Hand work to a subagent by the `delegating` skill, and check its report.
+- Start a paid, quota-bound or long measured run by the `experiment-preflight` skill.
+- Write down every problem you find but do not fix. One that harmed a real run is an issue. Anything smaller is a line on the area's leftovers issue. Review nits stay on the PR.
+- Checked-in files name no issue, PR, phase or decision id (`cloud/githooks/check-process-ids.py`). Commit messages and PR bodies may.
+- A repo says what it does and how to run it, never why its owner built it.
+
+## The owner
+
+- Anything written for the owner opens with what needs them, in at most three plain lines: the decision, the recommendation, why.
+- Before asking the owner something, have a fresh subagent read only the ask and say what it asks. Rewrite until it is clear.
+- When work waits on the owner, send one push notification (`PushNotification`) naming the ask and where to answer, then carry on with what does not wait. Never notify for progress.
+- Whoever ends a wait removes its label (`needs-owner`, `blocked: *`) in the same act, swapping in `agent:ready` where work remains. On cloud, session start lists items still waiting: check each.
+- When an artifact holds the answer, the reply is a line or two and its link.
+- A page for a reader outside the work shows only what they understand at a glance; process ids stay in the PRs.
+- Catch the owner up on work done while away with the `debrief` skill.
+
+## Design
+
+- In a repo with a UI, follow its `DESIGN.md` before any UI change.
+- Draw architecture diagrams with the `draw-architecture` skill, unless `DESIGN.md` says otherwise.
+- Follow the [ways of working](ways/README.md) where a repo's `CLAUDE.md` opts in.

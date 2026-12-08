@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
-# Every-session GCP status for a session whose environment names a project ($GCP_PROJECT), run by
-# cloud/hooks/session-start.sh. Its stdout becomes session context, so every session, unattended
-# ones included, starts knowing the project's month-to-date cost and whether its fences hold.
-#   1. ~/.bigqueryrc: a default byte cap on every `bq query` ($GCP_MAX_BYTES_BILLED, default 1 GiB).
-#   2. The PreToolUse guard (cloud/gcp/guard.py) is registered (the cloud plugin's hooks.json does it).
-#   3. The session's credential lacks every fence-moving permission (asked with testIamPermissions).
-#   4. Month-to-date cost after credits from the billing export ($GCP_BILLING_DATASET, default
-#      billing_export), unknown while it has no rows for the month; above zero, the session is told
-#      to stop GCP work and tell the owner.
-# Read-only on GCP apart from one small query; always exits 0. See cloud/gcp/README.md.
+# GCP status for a session whose environment names $GCP_PROJECT. session-start.sh runs it; its stdout becomes session context.
+# It checks the bq byte cap, the guard's registration, that the credential holds no fence permission, and month-to-date cost
+# from the billing export; above zero, the session is told to stop GCP work. Read-only apart from one small query; always exits 0.
+# Details: cloud/gcp/README.md.
 set -u
 project=${GCP_PROJECT:-}
 [ -n "$project" ] && command -v bq >/dev/null || exit 0
@@ -36,7 +30,7 @@ if [ -z "$table" ]; then
 else
   cost=$(timeout 40 bq query --quiet --format=csv --maximum_bytes_billed=104857600 \
     "SELECT IF(COUNT(*) = 0, 'none', FORMAT('%.2f', SUM(cost) + SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)))) FROM \`$project.$dataset.$table\` WHERE invoice.month = FORMAT_DATE('%Y%m', CURRENT_DATE()) AND project.id = '$project'" 2>/dev/null | tail -1)
-  # No rows is the export's lag, not $0.00: nothing is proven until its first rows for the month land.
+  # No rows means the export lags, not $0.00.
   case "$cost" in
     none) cost="unknown (no billing export rows for $project this month yet; the first rows take about a day)" ;;
     -[0-9]*.[0-9][0-9] | [0-9]*.[0-9][0-9]) ;;

@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# Fails when shared content names its owner's world: the owner's GitHub login, a sibling clone (the repos
-# worked on next to this one) written as a path or `owner/name`, a date, or an issue or PR number.
-# A sibling counts only beside a slash and in its own case, so one named after a common word (`pull`)
-# leaves the word itself free. Skills, ways, the cloud notes and the scripts here are read by anyone who
-# uses this repo, so they say <owner> and <repo> and leave evidence to the PR that changed them.
-# Checked: tracked text files outside tests/ (fixture data); a binary
-# file (an image) is skipped, since grep would match its bytes and print no line to fix.
-# Extra words, one per line (a name, an employer, a hostname): $GENERIC_DENY_FILE
-# (default ~/.config/<this repo's folder name>/deny), kept outside the repo.
+# Fails when shared content names the owner's world: the owner's GitHub login, a sibling clone's name written
+# as a path or `owner/name`, a deny-list word, a date, or an issue or PR number. A sibling counts only beside a
+# slash and in its own case, so a common word stays free. Checks tracked text files outside tests/; binary files
+# are skipped. Extra deny words, one per line, come from $GENERIC_DENY_FILE (default ~/.config/<folder>/deny),
+# kept outside the repo.
 # Usage: bin/check-generic.sh [file...]   (no arguments: every checked file)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,8 +11,8 @@ cd "$(dirname "$0")/.."
 words=() siblings=()
 owner=$( (git remote get-url origin 2>/dev/null || true) | sed -nE 's#.*github\.com[:/]([^/]+)/.*#\1#p')
 [ -n "$owner" ] && words+=("$owner")
-# This repo's own name comes from origin (a worktree's folder may be named otherwise); a folder whose git
-# data is this repo's own (its main clone, or another worktree of it) is no sibling.
+# The own name comes from origin, since a worktree's folder may be named otherwise; a folder sharing this
+# repo's git data is no sibling.
 self=$( (git remote get-url origin 2>/dev/null || true) | sed -nE 's#.*/([^/]+)$#\1#p' | sed 's/\.git$//')
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
 for d in ../*/; do
