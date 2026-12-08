@@ -8,7 +8,7 @@ description: "Use when the owner asks to purge, prune or cut redundancy or bloat
 Ask of each thing: who would notice if it were gone, and how?
 
 - Measure per file first. A few files usually hold most of the cost.
-- Before cutting, list every sentence that says something is tested or enforced, with its proof. Keep both or cut both.
+- Before cutting, list every sentence that says something is tested or enforced, with its proof. Cut a proof only together with its sentence.
 - Never cut a guard, a check that refuses something. Offer that cut to the owner.
 - Keep tests born of a real failure; the commit that added one shows it.
 - Bloat pools in parametrized matrices, tests of wording, docstrings that restate code, and docs that keep history.
