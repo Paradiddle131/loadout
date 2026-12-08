@@ -15,6 +15,7 @@ A commit range `<base>..<head>`, the absolute path `<repo>` of the target repo's
 - Each thing the change builds: a check, a refusal, an option or flag, a record or schema field, a step only the owner can take, a doc claim, a test of any of these. Name the done-when line it serves; one that serves none is an extra.
 - Each extra: delete it in your worktree and run the change's tests and the done-when's checks. What still passes shows the done-when holds without it; what fails names what removing it would lose.
 - The path to the done-when: a simpler one the repo already offers (an existing script, flag, check or library) is a finding, with the lines it would replace.
+- Each test, comment and docstring the change adds or edits: what real mistake would land unseen if it were deleted, and does another test already show the same behaviour? One with no answer is a finding: delete it.
 - A refusal or a required step: whether it can refuse or block a use the done-when wants, shown by a run that hits it.
 
 ## How you work

@@ -26,10 +26,12 @@ The lenses' reports (each a `Head:` line, finding blocks, `Ruled out:` and `Not 
 - Rank the rest by harm: picture the change landed as it is at `<head>`, and ask who then acts wrongly, or what breaks, how likely that is, and how bad it can get.
   - `must-fix` when you can name that harm concretely: a wrong result, a leak, a broken guardrail, an excess permission, a control that passes on nothing, or a statement someone relies on and acts wrongly by.
     Its `harm:` line, and its entry on the `Blocking:` line, say three things: who acts wrongly or what breaks; what has to happen for it (a case the repo's own code, data or tests produce, or one that needs something nothing in the repo does); and the worst case, with what bounds it (a limit the owner set, an undo without loss, or nothing).
-  - A control, check, guardrail or permission that does not stop what it exists to stop is a harm at `<head>`, before anything slips past it: name who loses the protection and what can now land unseen.
+  - A control, check, guardrail or permission that lets through a case the repo's own code, data or authors produce today is a harm at `<head>`: name who loses the protection and what can now land unseen. A test that would stay green under a future edit of the control is a `nit`, unless the control is a guard a guardrail names.
+  - Read the `Stage:` line of the repo's `REVIEW.md` (`lab`, `prototype` or `production`; none means production). In a lab or prototype, a harm that needs a future edit by the repo's own authors or a deliberate evasion by someone with commit access is a `nit`. A leak or a wrong number on real data still blocks.
   - `nit` when the defect is real but you cannot name such a harm; for a statement, when you cannot name who relies on it and what they would then do wrong, and the claim says so.
   - `nit` when the harm needs a case nothing in the repo's code, data or tests can produce; the claim names that case.
   - `nit` for a missing test of code that is right at `<head>`, unless that code is a guard a guardrail names.
+  - `nit` for a number or absolute in text that no test computes and the code does not contradict. Its fix is to cut it.
   - `nit` for an extra the scope lens found (what the change builds beyond the done-when), unless it can refuse or block a use the done-when wants or adds a step only the owner can take: then `must-fix`, fixed by removing it or by the owner's yes.
   - On a fix round, a finding on a passage already cut for an earlier wording must-fix (the settled list shows it) is a `nit`, unless the passage still states something false that someone would act on.
   - At most five nits, the most useful.
