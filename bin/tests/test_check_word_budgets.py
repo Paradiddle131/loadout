@@ -44,9 +44,19 @@ def test_a_budget_only_goes_down(tmp_path: Path) -> None:
     base = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     commit(r, {".word-budgets": "4 a.md\n"})
     done = check(r, "--base", base)
-    assert done.returncode == 1 and "b.md: its budget line was removed" in done.stderr
+    assert done.returncode == 1 and "b.md: budget removed from 5" in done.stderr
     commit(r, {".word-budgets": "6 a.md\n5 b.md\n"})
     done = check(r, "--base", base)
-    assert done.returncode == 1 and "raised from 5 to 6" in done.stderr
+    assert done.returncode == 1 and "a.md: budget raised to 6 from 5" in done.stderr
     commit(r, {".word-budgets": "4 a.md\n5 b.md\n"})
     assert check(r, "--base", base).returncode == 0
+
+
+def test_a_new_exact_line_or_a_deleted_file_cannot_lift_a_budget(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "3 docs/*.md\n", "docs/a.md": "x\n"})
+    base = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    commit(r, {".word-budgets": "3 docs/*.md\n99 docs/a.md\n"})
+    assert "raised to 99 from 3" in check(r, "--base", base).stderr
+    (r / ".word-budgets").unlink()
+    commit(r, {})
+    assert "budget removed from 3" in check(r, "--base", base).stderr

@@ -29,7 +29,7 @@ A repo's own `CLAUDE.md` or `AGENTS.md` wins where it is more specific. A rule t
 - Anything written for the owner opens with what needs them, in at most three plain lines: the decision, the recommendation, why.
 - Before asking the owner something, have a fresh subagent read only the ask and say what it asks. Rewrite until it is clear.
 - When work waits on the owner, send one push notification (`PushNotification`) naming the ask and where to answer, then carry on with what does not wait. Never notify for progress.
-- Whoever ends a wait removes its label (`needs-owner`, `blocked: *`) in the same act, swapping in `agent:ready` where work remains.
+- Whoever ends a wait removes its label (`needs-owner`, `blocked: *`) in the same act, swapping in `agent:ready` where work remains. On cloud, session start lists items still waiting: check each.
 - When an artifact holds the answer, the reply is a line or two and its link.
 - A page for a reader outside the work shows only what they understand at a glance; process ids stay in the PRs.
 - Catch the owner up on work done while away with the `debrief` skill.

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # merge.sh <pr> [--dry-run]: squash-merges the PR at the head it read, unless a hold applies: a draft, a hold label
 # or `[speculative` title, a stack, commits of another open agent PR, or a standing change request from an owner,
-# member or collaborator. The guard's `--check` owns the review-records rule.
+# member or collaborator. The guard's `--check` owns the review-records rule. The merge names the head it
+# checked, so a push in between makes GitHub refuse it.
 # Prints the case on stdout. Exit 0: `merged` (sha on stderr); 3: `held`, `draft`, `stacked`, `carries`,
 # `unreviewed` or `moved`, nothing written; 4: `behind` (merge the base in, push, stamp the gates and verdict again);
 # 1: usage, API error or refused merge.

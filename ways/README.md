@@ -34,7 +34,7 @@ Any other document must earn its place. Keep each under a word budget (`bin/chec
 
 - Checked-in files cite no issue, PR, phase or decision id: they say the behaviour and its reason in words. Commit messages and PR bodies cite freely. `cloud/githooks/check-process-ids.py` refuses an added one.
 - A reusable document (a skill, a way, a template) names roles, not instances: `<owner>`, `<repo>`, derived at run time from `git remote get-url origin`. Examples are invented (`example-owner/example-repo`).
-- Dates, measurements and the repo something was learned on go in the PR body, not the document. `bin/check-generic.sh` and `cloud/githooks/check-portable.sh` refuse an owner login, a sibling repo, a date or an issue number.
+- Dates, measurements and the repo something was learned on go in the PR body, not the document. `bin/check-generic.sh` refuses an owner login, a sibling repo, a date or an issue number; in other repos, `cloud/githooks/check-portable.sh` refuses the owner login.
 
 ## Practices
 

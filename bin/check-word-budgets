@@ -5,8 +5,8 @@
 
 The budgets file (default `.word-budgets` at the repo root) holds `<words> <path or glob>` lines; `#` starts a
 comment. A file takes the budget of its exact-path line, else the lowest of its glob lines.
-With --base (default: the merge-base with origin's default branch, when there is one), a budget raised or a line
-removed while its pattern still matches a file fails: budgets only go down.
+With --base (default: the merge-base with origin's default branch, when there is one), a file whose budget there
+is now higher or gone fails: budgets only go down. It reads the working tree.
 """
 
 from __future__ import annotations
@@ -55,10 +55,7 @@ def main() -> int:
     a = p.parse_args()
     root = Path(git("rev-parse", "--show-toplevel").stdout.strip() or ".")
     path = root / a.budgets
-    if not path.is_file():
-        print(f"check-word-budgets: no {a.budgets}, nothing to check")
-        return 0
-    budgets = parse(path.read_text(), a.budgets)
+    budgets = parse(path.read_text(), a.budgets) if path.is_file() else {}
     files = git("-C", str(root), "ls-files").stdout.splitlines()
     bad = []
     for f in files:
@@ -68,13 +65,12 @@ def main() -> int:
             if words > limit:
                 bad.append(f"{f}: {words} words, budget {limit}: cut before you add")
     base = a.base or default_base()
-    old_text = git("-C", str(root), "show", f"{base}:{a.budgets}").stdout if base else ""
-    for pattern, old in parse(old_text, f"{base}:{a.budgets}").items():
-        new = budgets.get(pattern)
-        if new is not None and new > old:
-            bad.append(f"{pattern}: budget raised from {old} to {new}; budgets only go down")
-        elif new is None and any(f == pattern or fnmatch.fnmatch(f, pattern) for f in files):
-            bad.append(f"{pattern}: its budget line was removed while it still matches a file")
+    old = parse(git("-C", str(root), "show", f"{base}:{a.budgets}").stdout, f"{base}:{a.budgets}") if base else {}
+    for f in files:
+        was, now = budget_of(f, old), budget_of(f, budgets)
+        if was is not None and (now is None or now > was):
+            bad.append(f"{f}: budget {'removed' if now is None else f'raised to {now}'} from {was}; budgets only go "
+                       "down")
     if bad:
         print("check-word-budgets:", *bad, sep="\n  ", file=sys.stderr)
         return 1

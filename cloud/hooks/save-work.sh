@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pushes each clone's unsaved work to claude/wip/<branch>-<session> on origin, so a cut-off session loses nothing.
 # It never touches a working tree, index or HEAD. Secret-looking or over-size untracked files stay out;
-# gitleaks scans each push, and a finding or a failed scan skips that clone.
+# gitleaks scans each push, and a finding or a failed scan skips that clone; with no gitleaks it pushes unscanned.
+# Then it posts the friction log's new lines to this collection's `friction` issue (LOADOUT_FRICTION_POST=0: local only).
 # Usage: save-work.sh [--now | --periodic]; log: ~/.claude/save-work.log.
 # Recover: git fetch origin <ref> (see git ls-remote origin 'refs/heads/claude/wip/*'), then cherry-pick or diff.
 set -u
