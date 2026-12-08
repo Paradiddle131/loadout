@@ -1,17 +1,9 @@
-/* report-kit sortable table. Markup: <table class="rk-table" data-rk-sort> whose header cells carry
-   data-sort="default" (the column that restores the page's own order), "number" or "text", each holding one
-   <button type="button">; a cell's sort value is its data-v, else its text. Numbers sort highest first on the
-   first press, text A to Z; a second press reverses. Ties keep the page's order.
-   Options on the table:
-     data-rk-sort="toggle"        two states: every press flips its column, and nothing returns to the page's own
-                                  order (a default column then flips the page's order too); no column needs to be
-                                  the default
-     data-rk-sort-group="name"    tables in one group share one sort: sorting one sorts the others the same way
-     data-rk-sort-restored="..."  what the live region says when the page's own order comes back
-     data-rk-flip                 rows slide to their new places (not under reduced motion)
-     data-rk-stack-at="40rem"     with rk-stack: the container width under which rows stack (default 56rem)
-   Header labels flow inline, so a wrapped label keeps its column's mark on its first word and the direction mark
-   on its last. Event rk:sort {detail: {table, key, dir}} on the table (not on the tables a group sorts with it). */
+/* report-kit sortable table. Markup: <table class="rk-table" data-rk-sort> whose header cells carry data-sort="default",
+   "number" or "text", each holding one <button>. A cell sorts by its data-v, else its text. Numbers sort highest
+   first, text A to Z; a second press reverses; ties keep the page's order.
+   Options on the table: data-rk-sort="toggle" (every press flips; no return to the page's own order),
+   data-rk-sort-group="name" (tables in a group sort together), data-rk-sort-restored="..." (live-region text on return),
+   data-rk-flip (animated rows), data-rk-stack-at="40rem" (with rk-stack). Event rk:sort {detail: {table, key, dir}} on the table. */
 (() => {
   const RK = (window.ReportKit = window.ReportKit || {});
   const MARK = '<svg class="rk-sort-mark" viewBox="0 0 10 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" ' +
@@ -28,7 +20,7 @@
   }
   const heads = table => [...table.tHead.rows[0].cells];
   const toggles = table => table.dataset.rkSort === "toggle";
-  // the label's first word keeps the column's mark and its last word keeps the direction mark, on any wrap
+  // the first word keeps the column mark and the last the direction mark, whatever the wrap
   function glue(b) {
     const label = b.querySelector(".rk-label");
     const mark = b.querySelector(":scope > .rk-mark");
@@ -77,7 +69,7 @@
     if (table.classList.contains("rk-stack")) stack(table, hs);
   }
   const labelOf = th => ((th.querySelector(".rk-label") || th).textContent || "").trim();
-  // sorts a table and marks its heads; speak: say so in the table's live region
+  // speak: also announce the sort in the table's live region
   function apply(table, col, kind, dir, speak) {
     sort(table, col, kind, dir);
     for (const h of heads(table)) if (h.dataset.sort) h.setAttribute("aria-sort", h.cellIndex === col ? dir : "none");
@@ -88,7 +80,7 @@
       : kind === "default" ? "In the page's own order, reversed."
       : `Sorted by ${labelOf(th)}, ${kind === "text" ? (dir === "ascending" ? "A to Z" : "Z to A") : dir === "descending" ? "highest first" : "lowest first"}.`;
   }
-  // the stacked layout: each value carries its column's head (its mark and words; the mark alone in rk-stack-compact)
+  // stacked layout: each value carries its column's head (the mark alone in rk-stack-compact)
   function stack(table, hs) {
     for (const r of table.tBodies[0].rows) for (const c of r.cells) {
       const h = hs[c.cellIndex];

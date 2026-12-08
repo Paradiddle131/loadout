@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Fails when a repo's content names its GitHub owner literally. Code, config and docs that act on the repo take
-# <owner>/<repo> from the origin remote, and links to its own tracker are relative (../../issues), so a fork
-# builds, syncs and links against itself (ways/README.md). The owner comes from `git remote get-url origin`.
-# By default it checks the lines the staged commit adds, so a literal already in the repo never blocks unrelated
-# work; --all checks every tracked file, for an audit. History keeps its facts: ledgers, changelogs and
-# lockfiles are not checked. A deliberate literal is the owner's to commit, by hand past the hook; an agent derives
-# the value at run time or links relatively, as above, and otherwise asks the owner.
-# The pre-commit hook of the repos a cloud session works on (cloud/githooks/) runs it; this repo has its own,
-# stricter guard (bin/check-generic.sh).
+# Fails when a repo's content names its GitHub owner literally; code and docs take <owner>/<repo> from the origin remote.
+# Checks the staged added lines by default, every tracked file with --all. Ledgers, changelogs and lockfiles are skipped.
+# A deliberate literal is the owner's to commit by hand past this hook; an agent asks them instead.
 # Usage: cloud/githooks/check-portable.sh [--all] [repo-dir]   (repo-dir defaults to the current directory)
 set -euo pipefail
 all=0
@@ -23,7 +17,7 @@ if [ "$all" = 1 ]; then
   hits=$(git grep -nIiwF -e "$owner" -- . "${history[@]}" || true)
   scope="$(git ls-files -- . "${history[@]}" | wc -l) tracked files"
 else
-  # Added lines of the staged diff as file:line:text; a login is [A-Za-z0-9-], so it is safe in a regex.
+  # Added lines of the staged diff as file:line:text; a login has no regex metacharacters.
   hits=$(git diff --cached -U0 --no-color --no-ext-diff --diff-filter=ACMR -- . "${history[@]}" |
     awk -v o="$(printf '%s' "$owner" | tr '[:upper:]' '[:lower:]')" '
       /^\+\+\+ / { f = substr($0, 7); next }

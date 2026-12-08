@@ -1,15 +1,8 @@
-/* report-kit definition bubble. Any element with data-tip="text" shows the text in one bubble on hover, on
-   keyboard focus and on tap (a tap shows it for a moment); Escape closes it. Screen readers get the same text
-   through aria-describedby, added when the element has none, and a non-control element is made focusable.
-   Options on the bubble, <div class="rk-tip" id="rk-tip" data-pin hidden></div> (made when absent):
-   data-pin lets a click or Enter on a non-control element pin its definition, which can then be dragged by its
-   handle (or moved with the arrow keys) and closed; data-tip-more="#id" on the element adds a link to a fuller
-   entry, labelled by data-tip-more-label. A bubble on an element the keyboard rests on stays through a scroll and
-   follows it; the pointer's bubble closes on a scroll. With the kit scoped to part of a page, each root has its
-   own bubble, inside the root (so it wears the root's tokens). Inside an open modal <dialog> the bubble moves into
-   the dialog while it shows (the rest of the page is inert and under the dialog's top layer), goes home when the
-   dialog closes, and the first Escape closes the bubble, not the dialog. API: ReportKit.tip.show(el), .hide(),
-   .unpin(). */
+/* report-kit definition bubble: an element with data-tip="text" shows it on hover, focus and tap; Escape closes it.
+   Options on the bubble (<div class="rk-tip" data-pin>): data-pin lets a click or Enter pin a non-control element
+   (draggable, closable); data-tip-more="#id" links to a fuller entry, labelled by data-tip-more-label. In an open
+   modal dialog the bubble lives inside it, and the first Escape closes the bubble, not the dialog.
+   API: ReportKit.tip.show(el), .hide(), .unpin(). */
 (() => {
   const RK = (window.ReportKit = window.ReportKit || {});
   const GRIP = '<svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true" fill="currentColor"><circle cx="2" cy="2" r="1.1"/>' +
@@ -62,12 +55,11 @@
       const top = below ? r.bottom + 8 : Math.max(8, r.top - 8 - b.height);
       moveTo(left, top);
     }
-    // left, top in viewport px; a pinned bubble lives in page coordinates, so it scrolls with what it explains
+    // left, top are viewport px; a pinned bubble is in page coordinates, so it scrolls with its element
     function moveTo(left, top) {
       const vw = document.documentElement.clientWidth, vh = innerHeight, b = box.getBoundingClientRect();
       left = Math.max(8, Math.min(left, vw - 8 - b.width));
       top = Math.max(8, Math.min(top, Math.max(8, vh - 8 - b.height)));
-      // a pinned bubble is placed against the page, or against its dialog (the dialog is its containing block)
       let ox = 0, oy = 0;
       if (pinned) {
         const d = box.parentElement.closest("dialog");
@@ -127,7 +119,7 @@
       box.setAttribute("aria-hidden", "true");
       box.hidden = true;
       const el = owner; owner = null;
-      // back on its element, quietly: the definition was just closed, so focus does not reopen it
+      // refocus quietly: a closed definition must not reopen on focus
       if (refocus && el && document.contains(el)) { quiet = true; el.focus({ preventScroll: true }); quiet = false; }
     }
 
@@ -168,7 +160,7 @@
     // Tab from a pinned element goes into its bubble, so the keyboard can move and close it
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") {
-        // inside a modal dialog, one Escape closes the innermost thing: the bubble first, then the dialog
+        // in a dialog, Escape closes the bubble first, then the dialog
         if ((pinned || !box.hidden) && box.parentElement.closest("dialog[open]")) e.preventDefault();
         if (pinned) unpin(true); else hide(true);
         return;
@@ -178,9 +170,8 @@
         box.querySelector(".rk-tip-handle").focus({ preventScroll: true });
       }
     });
-    // a scroll closes the pointer's bubble; the keyboard's stays on its element (the browser scrolls a focused
-    // element into view, which would otherwise close the bubble it just opened) and follows it
-    // (captured, so a scroll inside a box, a dialog's list included, counts too)
+    // a scroll closes the pointer's bubble; the keyboard's follows its element, since the browser's scroll into view
+    // would close the bubble it just opened. Captured, so scrolls inside boxes count too.
     addEventListener("scroll", () => {
       if (pinned || !owner) return;
       if (document.activeElement === owner && owner.matches(":focus-visible") && !box.hidden) place(owner); else hide(true);

@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # claim.sh <issue> [--wake <id>] [--session <url>] [--dry-run]: the skill's claim step.
-# Adds `agent:claimed`, comments `🤖 claimed <timestamp> <wake id> [<session url>]`, re-reads the comments and yields
-# to an earlier live claim of another wake id (same minute: the lower comment id wins), deleting
-# only our comment; the label stays for the earlier wake.
-# A claim is live while its latest `claimed`/`still on it` comment is under 3 hours old and no
-# handoff comment (a line starting `handoff`, `## Handoff` or `🤖 Handoff`) follows it.
-# The label and the comment land together: when the comment cannot be confirmed, the label this
-# run added is taken back and the exit is 1.
+# Labels the issue `agent:claimed`, comments the claim, then re-reads: an earlier live claim of another wake wins
+# (same minute: the lower comment id), and this run deletes only its own comment; the label stays for that wake.
+# A claim lapses 3 hours after its latest `claimed` or `still on it` comment, or at a handoff comment
+# (a line starting `handoff`, `## Handoff` or `🤖 Handoff`).
+# A label whose comment cannot be confirmed is taken back, so no label is left unseen.
 # Exit 0: claimed (prints the wake id); 2: another wake holds it (prints its id); 1: usage or API error.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -51,7 +49,7 @@ if [ -n "$existing" ]; then
   is_live "$ts" && ours=1
 fi
 
-# A label without its comment is a claim nobody can see: take the label back, then stop.
+# A label without its comment is a claim nobody can see: take it back.
 unclaim() {
   [ "$ours" = 1 ] || gh_write -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:claimed" >/dev/null \
     || echo "error: agent:claimed is left on #$ISSUE without a claim comment; remove it" >&2
@@ -68,8 +66,7 @@ if ! [[ "$mine" =~ ^[0-9]+$ ]]; then   # the POST may have landed although its a
   [[ "$mine" =~ ^[0-9]+$ ]] || unclaim "the claim comment on #$ISSUE failed; nothing claimed (rerun the claim)"
 fi
 
-# Re-read: the earliest live `claimed` of another wake id wins; same minute, the lower comment id.
-# Only claims after the latest handoff compete: a handoff ended every claim before it.
+# Only claims after the latest handoff compete.
 # shellcheck disable=SC2016  # jq program
 winner="$(gh_get "repos/$REPO/issues/$ISSUE/comments?per_page=100" --jq '
   reduce .[] as $c ([];

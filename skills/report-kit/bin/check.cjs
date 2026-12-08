@@ -1,25 +1,10 @@
 #!/usr/bin/env node
-// Checks report pages built with report-kit, in Chromium, the way readers meet them: at widths 360, 400, 768,
-// 1024, 1280 and 1440 in the light and the dark theme, and again at a 200% browser text size (light), in every
-// part (tab) and every view of every switch. A finding is one of:
-//   hscroll   the page scrolls sideways
-//   clip      text cut by a box that clips it, or out of the page's reach
-//   overflow  a box with hidden overflow or an ellipsis that holds more text than it shows
-//   viewbox   SVG text outside its <svg>'s viewBox
-//   overlap   two text boxes on top of each other (each cut to what its clipping and scrolling boxes show)
-//   contrast  text under 4.5:1 against what is behind it (3:1 at 24px, or 18.66px bold)
-//   focus     a focusable element whose focus changes nothing visible
-//   tabs, switch, sort, highlight, bubble   a control that does not do what it claims
-//   console   a console or page error; the kit's web font (on its first section, else the body) not loaded
-//   control   a control the checker could not reach or press in time
-//   muted     a heading (h1 to h6) set paler than the words around it, by its colour or its opacity
-//   outline   a heading that skips a level on the way down (an h2 straight to an h4); an open modal dialog is an
-//             outline of its own, starting at h2
-//   static    raw hex outside token blocks (a drawing's own colours inside <svg> are exempt), gradient text, emoji
-//             as icons, a banned font, a theme block missing
+// Checks report pages built with report-kit in Chromium, at every width, theme and text size, in every tab and
+// switch view. Finding kinds: hscroll, clip, overflow, viewbox, overlap, contrast, focus, tabs, switch, sort,
+// highlight, bubble, console, control (not reached in time), muted (heading paler than its text), outline (skipped
+// heading level), static (raw hex, gradient text, emoji, banned font), tail (blank scroll).
 // Usage: node bin/check.cjs <page.html>... [--quick] [--shots <dir>]   (--quick: 400 and 1280 only)
 //        node bin/check.cjs --selftest <page.html>     (plants one case of each geometry kind; each must be found)
-// Prints each finding with where it happened, then "N problems"; exit 1 when there is any.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
@@ -36,7 +21,7 @@ const FOCUS_WIDTH = 1280;
 // ---------- static checks, on the page's source without the vendored libraries
 function staticChecks(src) {
   const out = [];
-  // the vendored libraries are left out, and so are a drawing's own colours: a brand mark inside an <svg> keeps them
+  // SVG drawings keep their own colours (brand marks); vendored libraries are left out.
   const lines = src.replace(/<!-- report-kit:vendor[\s\S]*?<!-- \/report-kit:vendor -->/g, m => m.replace(/[^\n]/g, ''))
     .replace(/<svg\b[\s\S]*?<\/svg>/gi, m => m.replace(/#[0-9a-fA-F]{3,8}\b/g, x => ' '.repeat(x.length))).split('\n');
   let inRoot = false, depth = 0;
@@ -124,8 +109,7 @@ async function inspect() {
       for (const r of it.rects) if (r.left + scrollX < -TX || r.right + scrollX > docW + TX) { found = 'outside the page'; break; }
     }
     if (found) out.push({ kind: 'clip', text: `"${it.text.slice(0, 60)}" ${found}`, where: where(it.el) });
-    // what a reader can see of the text: its boxes cut to every ancestor that clips or scrolls it, so text scrolled
-    // out of sight inside a scroll box is not taken for text drawn over what lies beyond the box
+    // what a reader sees of each text box: cut to every clipping or scrolling ancestor, so scrolled-out text is no overlap
     let L = -Infinity, T = -Infinity, R = Infinity, B = Infinity;
     for (const { a, cs, r: b } of cl) {
       const clipX = cs.overflowX !== 'visible' || cs.clipPath !== 'none', clipY = cs.overflowY !== 'visible' || cs.clipPath !== 'none';
@@ -213,7 +197,7 @@ async function inspect() {
       out.push({ kind: 'contrast', text: `"${it.text.slice(0, 50)}" ${ratio.toFixed(2)}:1, under ${need}:1`, where: where(el) });
     }
   }
-  // rank comes from size, weight, space and rules, never a paler grey: a heading keeps the full ink of its text
+  // headings rank by size, weight and space, never by a paler colour
   const solid = (e, stop) => { let a = 1; for (; e && e !== stop; e = e.parentElement) a *= +getComputedStyle(e).opacity; return a; };
   for (const h of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
     if (!visible(h) || !h.textContent.trim()) continue;
@@ -224,7 +208,7 @@ async function inspect() {
       out.push({ kind: 'muted', text: `heading "${h.textContent.trim().slice(0, 40)}" paler than its text: rank it by size, weight and space`, where: where(h) });
     }
   }
-  // headings nest by rank: going down, each is at most one level under the one before it; going back up may jump
+  // going down, a heading is at most one level under the last; going back up may jump
   const heads = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter(h => visible(h) && h.textContent.trim());
   const outline = (hs, prev) => {
     for (const h of hs) {
@@ -237,8 +221,7 @@ async function inspect() {
   for (const d of document.querySelectorAll('dialog[open]')) outline(heads.filter(h => h.closest('dialog') === d), 1);
   const sw = document.documentElement.scrollWidth, cw = document.documentElement.clientWidth;
   if (sw > cw) out.push({ kind: 'hscroll', text: `the page scrolls sideways (${sw} > ${cw})`, where: 'page' });
-  // a blank tail: the page scrolls on past everything a reader can see (a hidden part's absolutely placed text, a
-  // stale min-height), so the reader scrolls into empty screens and wonders what failed to load
+  // a blank tail: the page scrolls past all it shows (a hidden part's absolute text, a stale min-height)
   const se = document.scrollingElement || document.documentElement, sh = se.scrollHeight; // body in quirks mode
   const clipBottom = el => { let b = Infinity; for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
     if (/(hidden|auto|scroll|clip)/.test(getComputedStyle(a).overflowY)) b = Math.min(b, a.getBoundingClientRect().bottom); } return b; };
@@ -317,7 +300,6 @@ async function behaviour(page) {
       return false;
     }
   };
-  // bring the target into view and let the layout settle before the pointer acts on it
   const reach = async sel => { await page.locator(sel).first().scrollIntoViewIfNeeded(); await settle(page); };
   const click = (sel, what = `pressing ${sel}`) => act(what, async () => { await reach(sel); await page.click(sel); });
   const hover = (sel, what = `pointing at ${sel}`) => act(what, async () => { await reach(sel); await page.hover(sel); });
@@ -358,12 +340,11 @@ async function behaviour(page) {
       const first = await rowsNow();
       const cols = await page.$$eval(`${T} thead th[data-sort]`, hs => hs.map(h => ({ i: h.cellIndex, kind: h.dataset.sort })));
       const toggle = await page.$eval(T, t => t.dataset.rkSort === 'toggle');
-      // each column: three presses; the first goes to its first direction (numbers highest first, else A to Z), and
-      // every later press flips it; a table in a sort group leaves its group-mates sorted the same way
+      // three presses per column: the first takes its first direction (numbers highest first, else A to Z), then each flips it
       for (const c of cols.filter(c => toggle || c.kind !== 'default')) {
         const firstDir = c.kind === 'number' ? 'descending' : 'ascending';
         const flip = d => (d === 'ascending' ? 'descending' : 'ascending');
-        // the direction before the first press: a column already sorted flips; one that is not takes its first direction
+        // a column already sorted flips on the press; one not sorted takes its first direction
         let want = await page.$eval(`${T} thead th:nth-child(${c.i + 1})`, h => h.getAttribute('aria-sort'));
         for (let press = 0; press < 3; press++) {
           if (!await click(`${T} thead th:nth-child(${c.i + 1}) button`, `sorting column ${c.i + 1}`)) break;
@@ -429,7 +410,7 @@ async function behaviour(page) {
       }
     }
   }
-  // filters: the panel opens from its button, a box turned off is counted, "Show all" turns them on, Escape closes
+  // filters: the panel opens from its button; Show all turns every box on; Escape closes
   for (const p of ps.length ? ps : [null]) {
     await openPanel(page, p);
     const fs = await page.$$eval('details[data-rk-filter]', ds => ds.map((d, i) => (d.dataset.rkCheckF = i, d.checkVisibility({ visibilityProperty: true }) ? i : -1)).filter(i => i >= 0));
@@ -450,7 +431,7 @@ async function behaviour(page) {
       } catch (e) { fail('filter', `a filter could not be used: ${String(e.message).split('\n')[0]}`); }
     }
   }
-  // the bubble: hover, Escape, focus, blur; pin, drag and close when the page allows pinning
+  // the bubble: hover, focus, Escape; pin, drag and close where the page allows pinning
   await openPanel(page, ps[0]);
   const tip = await page.evaluate(() => {
     const els = [...document.querySelectorAll('[data-tip]')].filter(e => e.checkVisibility({ visibilityProperty: true }));
@@ -552,7 +533,6 @@ async function checkFile(browser, file) {
     errs.forEach(e => add([{ kind: 'console', text: e.slice(0, 200), where: 'page' }], tag));
     await ctx.close();
   }
-  // one line per finding, with every place it happened
   const groups = new Map();
   for (const f of findings) {
     const k = [f.kind, f.text, f.where].join('|');

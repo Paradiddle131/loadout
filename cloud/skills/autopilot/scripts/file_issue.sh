@@ -2,8 +2,8 @@
 # file_issue.sh [--epic <n>] --title "<imperative>" --context "<decisions, files>" --do "<what>"
 #               --acceptance "<command or test>" [--blocked-by "<#n or none>"] [--label <l>]...
 #               [--before <issue>] [--dry-run]
-# The skill's issue template: a sub-issue of its epic, placed before
-# <issue> when given (else last); with no --epic, a plain issue. Prints the new issue's number.
+# Files an issue from the skill's template: a sub-issue of --epic, placed before --before (else last); without --epic,
+# a plain issue. Prints the new issue's number.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -44,7 +44,7 @@ for l in "${LABELS[@]+"${LABELS[@]}"}"; do args+=(-f "labels[]=$l"); done
 created="$(gh_write -X POST "repos/$REPO/issues" "${args[@]}")"
 number="$(jq -r '.number // "<new>"' <<<"$created")"
 id="$(jq -r '.id // "<new-id>"' <<<"$created")"
-# A create whose answer names no issue is a failure (`gh api` takes an empty 200 as success).
+# `gh api` exits 0 on an empty 200, so a create that names no issue is a failure.
 [ "$DRY_RUN" = 1 ] || { [[ "$number" =~ ^[0-9]+$ ]] && [[ "$id" =~ ^[0-9]+$ ]]; } \
   || die "the issue create answered no issue number; check the tracker before filing again"
 [ -n "$EPIC" ] || { echo "$number"; exit 0; }

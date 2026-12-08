@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
-# Pushes each clone's unsaved work to origin, so a session cut off by a usage limit (or a reclaimed container)
-# loses nothing: uncommitted changes, untracked files and commits on no remote branch, from every worktree of
-# every git clone under SAVE_WORK_ROOTS (default /home/user), go to `claude/wip/<branch>-<session>`.
-# It never touches a working tree, its index or HEAD: the snapshot is built in a temporary index and pushed as
-# a commit whose parent is HEAD; a clone with nothing new is skipped, so most sessions push nothing.
-# Untracked files that look like secrets (.env*, keys, credentials) or are over SAVE_WORK_MAX_KB are left out, and
-# gitleaks (cloud/setup.sh installs it) scans the commits about to be pushed: on a finding, or a scan that fails,
-# that clone's push is skipped with a SKIPPED line in the log and on stderr, and the work stays only in the container.
-#
-# Hooks (the cloud plugin's hooks.json): StopFailure, a turn ended by an API error such as `rate_limit`, runs it
-# at once; PostToolUse runs `--periodic`, which acts at most every SAVE_WORK_EVERY_S (default 1200) and in the
-# background. `bash save-work.sh --now` runs it by hand. Its log: ~/.claude/save-work.log.
-# Recover: git ls-remote origin 'refs/heads/claude/wip/*', then git fetch origin <ref> and cherry-pick or diff it.
-# Then it flushes the friction log (bin/friction flush, at most FRICTION_FLUSH_S, default 40 s; its notice goes
-# to the log): a comment on this collection's `friction` issue; LOADOUT_FRICTION_POST=0 keeps it local. It runs
-# whatever the pushes did and never changes the exit status.
+# Pushes each clone's unsaved work to claude/wip/<branch>-<session> on origin, so a cut-off session loses nothing.
+# It never touches a working tree, index or HEAD. Secret-looking or over-size untracked files stay out;
+# gitleaks scans each push, and a finding or a failed scan skips that clone.
+# Usage: save-work.sh [--now | --periodic]; log: ~/.claude/save-work.log.
+# Recover: git fetch origin <ref> (see git ls-remote origin 'refs/heads/claude/wip/*'), then cherry-pick or diff.
 set -u
 mode=${1:-}
 [ -t 0 ] || cat >/dev/null # the hook's JSON input: unused

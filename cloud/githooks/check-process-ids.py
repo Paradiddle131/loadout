@@ -1,24 +1,7 @@
 #!/usr/bin/env python3
 """Fails when a commit adds a process id to a checked-in file (RULES.md, ways/README.md).
 
-A process id is a reference into the work's history: an issue or PR reference (a bare hash and number,
-"issue" or "PR" and a number, a link to this repo's own tracker), a phase, stage, milestone, sprint or
-epic number used as a work label, or a decision-record id (an ADR number anywhere; a register-style id
-such as a letter and a number where it is cited: inside parentheses, after "see" or "per", after a
-plan file's name, or opening a comment). The reference belongs in the commit message or the PR.
-In a repo whose CLAUDE.md or AGENTS.md opts in to the ways of working, a new documentation file named
-as a plan, roadmap, ledger, lessons or decision record fails too: that content lives on the tracker.
-
-By default it checks only the lines the staged commit adds, so ids already in the tree never block
-unrelated work; --range A..B checks the lines a range adds, --all audits every tracked file.
-Never checked: binary files, lockfiles, vendored and minified files, files marked generated in their
-first lines, and history files (a ledger, a changelog). The hash pattern skips stylesheets and SVG,
-and a hex colour in a colour context. Standards (UTF, SHA, ISO, RFC, HTTP and the like) never count.
-A repo lists the tokens it defines (product codes, fixture keys) in `.process-ids` at its root, one
-case-sensitive glob per line, with `path: <glob>` lines for paths to skip (`*` crosses folders) and
-`names: on|off` to force the file-name rule; a line carrying `ref-ok` is exempt (a test fixture).
-The pre-commit hook of the repos a cloud session works on (cloud/githooks/pre-commit) runs it, and so
-does this repo's own.
+An id (issue or PR number, phase, epic, decision record) belongs in the commit message or PR body. Checks staged lines by default; `--range A..B` checks a range, `--all` every tracked file. A repo's `.process-ids` lists its own tokens and skipped paths; `ref-ok` on a line exempts it. Lockfiles, generated and history files are skipped.
 Usage: check-process-ids.py [--all | --range A..B] [repo-dir]
 """
 
@@ -44,7 +27,7 @@ HISTORY = re.compile(r"(^|/)(LEDGER(\.md)?|ledger\.d/.*|(CHANGELOG|CHANGES|HISTO
 STYLE_SUFFIXES = {".css", ".scss", ".sass", ".less", ".styl", ".svg"}
 DOC_SUFFIXES = {".md", ".markdown", ".mdx", ".rst", ".txt", ".adoc", ".org", ".html"}
 
-# Standards and well-known tokens a register-style id would otherwise match.
+# Standards and tokens a register-style id would otherwise match.
 STANDARD_PREFIXES = {
     "UTF", "UCS", "SHA", "MD", "ISO", "IEC", "IEEE", "RFC", "HTTP", "TLS", "SSL", "CVE", "CWE", "GHSA",
     "AES", "DES", "RSA", "EC", "ES", "PEP", "ECMA", "UTC", "GMT", "CP", "WIN", "KOI", "DDR", "USB",
@@ -142,7 +125,7 @@ def register_hits(line: str) -> list[str]:
         before, after = line[: m.start()], line[m.end():]
         opened = before.rfind("(")
         in_parens = opened > before.rfind(")")
-        # A citation's parenthesis follows a space, as in prose; a call's or a shell expansion's does not.
+        # A citation's parenthesis follows a space; a call's or a shell expansion's does not.
         if in_parens and (opened > 0 and not before[opened - 1].isspace() or before.endswith("((")):
             continue
         if not CITE_AFTER.match(after) and not re.search(r"(?i)\b(?:see|per|cf\.?)\s+$", before):
@@ -273,7 +256,7 @@ def main(argv: list[str]) -> int:
         if cfg.skipped(path) or skipped_path(path, history=False):
             continue
         hits = [h for h in scan_name(path, tracker, bool(cfg.names)) if not cfg.allowed(h)]
-        if HISTORY.search(path):  # a ledger or changelog may carry ids; only the record-file rule applies
+        if HISTORY.search(path):  # history may carry ids; only the record-file rule applies
             hits = [h for h in hits if h.startswith("record file")]
         for h in dict.fromkeys(hits):
             if h.startswith("record file"):

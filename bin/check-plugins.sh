@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
-# Fails when a skill path in .claude-plugin/marketplace.json holds no skill: Claude Code then refuses
-# to load the whole plugin, so one removed skill would hide every other one.
-# A path is either one skill folder (SKILL.md inside) or a folder of skill folders.
-# Also checks each plugin agent (every .md under the plugin's agents/, or the files its `agents` key lists).
-# Claude Code loads a broken one silently, under its file name with every field ignored, so it would run on
-# the session's model with every tool; a README under agents/ would load as an agent too. An agent fails on:
-# - a missing name, description, tools, model or effort, or a `:` in name (reserved for plugin scope);
-# - a model other than sonnet, opus, haiku, fable or a full claude- id (inherit included), or an effort
-#   other than low, medium, high, xhigh or max;
-# - Edit, Write or NotebookEdit in tools: these are read-only review agents; an editing agent needs this rule changed.
-# Run by the pre-commit hook (.githooks/).
+# Fails when a plugin skill path holds no skill (Claude Code then refuses the whole plugin) or a plugin agent is
+# not a read-only review agent with full frontmatter. A broken agent loads silently with every tool, on the
+# session's model.
+# Usage: bin/check-plugins.sh (run by the pre-commit hook, .githooks/)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 - .claude-plugin/marketplace.json <<'EOF'

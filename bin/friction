@@ -1,35 +1,11 @@
 #!/usr/bin/env python3
-"""The friction record: when anything of this collection refuses, slows or misleads an agent, its owner hears of it.
+"""Records what got in an agent's way; posts it to the friction issue.
 
   friction note ("<what got in the way>" | --file <path>) [--part <skill, way, rule or hook>] [--workaround "<...>"]
   friction refusal --guard <name> --rule <id>
   friction flush
 
-The log ($LOADOUT_FRICTION_LOG, default ~/.claude/loadout-friction.jsonl) is per home directory; each append
-is one O_APPEND write of one JSON line, starting a fresh line when the log does not end in one.
-A refusal holds the guard and the rule, each one this collection ships (KNOWN; anything else is `unnamed`),
-and nothing of the refused command. Guards load this file with runpy and call record_refusal, which never
-raises and never reaches the network.
-A note is posted on this collection's tracker, which may be public, so it is scanned first, on the text exactly
-as given, before it is cut to MAX_TEXT: gitleaks (a secret) and bin/check-generic.sh (the owner's login, a
-sibling clone's name beside a slash, a deny-list word, a date, an issue number). A hit refuses the note, naming
-the kind of hit only, and stores nothing; with gitleaks missing or a scan failing, the note is kept in the log
-and never posted. `note --file` reads the note from a file, so its
-words never pass through a Bash command a guard reads. `note` then flushes.
-
-`flush` posts the unposted lines as one comment, first line `🤖 Friction: ...`, on this collection's open issue
-labelled `friction`, creating the label and the issue when missing: refusals as one count per guard and rule,
-notes with their date but no time. The repository is this clone's origin, and it posts only when the
-origin's owner is the login `gh` is authenticated as; REST through `gh api` only. Then the posted mark (the
-log's path plus `.posted`: the offset and the log's first line) moves past them, once the comment reads back as
-sent (trailing whitespace and the cloud relay's attribution footer allowed, nothing else); a log replaced or
-truncated, or a mark inside a line, starts again from its beginning. A flush that fails keeps the lines for the
-next one and exits 0 with one line on stderr; it may already have created the label and the issue, and a
-comment GitHub took whose read-back then failed or timed out is posted again by the next flush. Each call has a
-timeout and the flush FLUSH_BUDGET seconds in all; one flush runs at a time (a lock beside the log); the notes
-of one comment hold at most MAX_COMMENT characters, the rest waits for the next flush. With nothing unposted it
-makes no call.
-LOADOUT_FRICTION_POST=0 turns posting off: everything is still recorded, nothing leaves the machine.
+Notes are scanned as given, for secrets and owner-identifying text, since the tracker may be public; a hit refuses the note, and one no scanner could check stays local. A refusal logs only its guard and rule. Posting needs the origin's owner to be the gh login; LOADOUT_FRICTION_POST=0 keeps everything local.
 """
 
 from __future__ import annotations
@@ -48,7 +24,7 @@ from pathlib import Path
 
 LABEL = "friction"
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
-# The guards this collection ships and their rule ids: anything else is posted as `unnamed`.
+# Shipped guards and their rule ids; anything else is posted as `unnamed`.
 KNOWN = {"merge-guard": {"pr-merge", "merge-endpoint", "merge-mutation", "no-verify", "hooks-path", "auto-merge",
                          "merge-records", "unreadable"},
          "gcp-guard": {"spend", "guard-error"}}
@@ -96,7 +72,7 @@ def append(entry: dict[str, object]) -> None:
     try:
         size = os.fstat(fd).st_size
         if size and os.pread(fd, 1, size - 1) != b"\n":
-            line = b"\n" + line  # a torn last line stays alone, and this one stays whole
+            line = b"\n" + line  # closes a torn last line first
         if os.write(fd, line) != len(line):
             raise OSError("the log took part of the line")
     finally:
@@ -148,7 +124,7 @@ def scan(text: str) -> tuple[str, bool]:
 def record_note(text: str, part: str | None, workaround: str | None) -> str:
     """Scan, then append the note; '' when it may be posted, else why it was refused or kept local."""
     given = [x for x in (text, part, workaround) if x]
-    # Scanned exactly as given: cutting first could keep part of a secret the scanner needs whole to see.
+    # Scanned as given: cutting first could split a secret the scanner must see whole.
     hit, ran = scan("\n".join(str(x).encode("utf-8", "replace").decode("utf-8") for x in given))
     if hit:
         raise ValueError(f"refused the note: {hit}; write it in generic words and note it again")
@@ -191,8 +167,8 @@ def loose(text: str) -> str:
     return "\n".join(x.rstrip() for x in text.strip().splitlines())
 
 
-# A cloud session's proxy appends its own attribution footer to every comment it relays; nothing else may follow
-# the body that was sent. The same pattern as skills/review/scripts/record.py, repeated so this file runs alone.
+# A cloud session's proxy appends an attribution footer to each relayed comment; nothing else may follow the
+# body sent. Repeated from skills/review/scripts/record.py so this file runs alone.
 FOOTER = re.compile(r"(\s*\n---\s*\n_Generated by \[Claude Code\]\(https://claude\.ai/code\)_)?\s*")
 
 
@@ -302,7 +278,7 @@ def flush() -> str:
         lines += [f"- unreadable lines: {counts[('', '')]}"] if ("", "") in counts else []
         lines += notes
         posted_mark = json.dumps({"offset": offset + used, **here})
-        if not lines:  # local notes only: nothing to post
+        if not lines:
             mark.write_text(posted_mark)
             return ""
         if os.environ.get("LOADOUT_FRICTION_POST") == "0":

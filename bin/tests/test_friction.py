@@ -21,12 +21,10 @@ BIN = Path(__file__).resolve().parent.parent
 FRICTION = BIN / "friction"
 REPO = "example-owner/example-repo"
 
-# `gh api` against files in $STUB_DIR: issues.json, label.json, comments.json; calls.jsonl logs every call.
-# STUB_FAIL=<text>: a call whose endpoint contains it fails as gh does; STUB_LOGIN: the authenticated login;
-# STUB_SLEEP: seconds per call. STUB_MANGLE: how a posted comment reads back: `ws` (trailing whitespace), `footer`
-# (the relay's footer), `footer+` (text after the footer), `between` (text before it), `twice` (the footer twice),
-# `glued` (the footer on the body's last line), `empty`, `drop` (the last list line gone), any other value (an `x`
-# appended).
+# `gh api` stub over $STUB_DIR (issues.json, label.json, comments.json; calls.jsonl logs calls). STUB_FAIL=<text> fails
+# a call whose endpoint contains it; STUB_LOGIN is the authenticated login; STUB_SLEEP is seconds per call.
+# STUB_MANGLE sets how a posted comment reads back: ws, footer, footer+ (text after it), between (text before it),
+# twice, glued (on the last line), empty, drop (last list line gone), any other value (an x appended).
 STUB_GH = r'''#!/usr/bin/env python3
 import json, os, sys, time
 from pathlib import Path

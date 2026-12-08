@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# stale_waits.sh: lists the open issues and PRs carrying a waiting label (`needs-owner`,
-# `blocked: <what>`: the skill's § Labels), with when each last changed. It reads one list and writes
-# nothing; whoever reads the list opens each item and judges whether it still waits.
-# Prints `[PR ]#<n> (<labels>) last changed <date>` per item, oldest change first; nothing when none.
-# Exit 0, listed or not; 1 when the list cannot be read.
+# stale_waits.sh: lists the open issues and PRs carrying a waiting label (`needs-owner`, `blocked: <what>`), oldest change first.
+# It reads one list and writes nothing: the reader opens each item and judges whether it still waits.
+# Prints `[PR ]#<n> (<labels>) last changed <date>` per item; nothing when none. Exit 0 listed or not; 1 when the list cannot be read.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"

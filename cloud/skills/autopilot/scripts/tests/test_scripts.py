@@ -1,8 +1,6 @@
-"""The autopilot skill's mechanical steps as scripts (`scripts/`).
+"""Tests for the autopilot scripts (`scripts/`), run as `--dry-run` against a stub `gh`.
 
-The skill's SKILL.md stays the spec; each script does one step through `gh api` (REST only)
-and prints every write under `--dry-run`. The tests run the dry runs against a stub `gh` that
-answers reads from fixtures and refuses writes, so nothing reaches GitHub.
+The stub answers reads from fixtures and refuses writes, so nothing reaches GitHub.
 """
 
 from __future__ import annotations

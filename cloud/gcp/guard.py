@@ -1,21 +1,7 @@
 #!/usr/bin/env python3
-"""PreToolUse hook for Bash: refuse shell commands that can make a GCP project bill.
+"""PreToolUse hook for Bash: refuses shell commands that can make a GCP project bill.
 
-Cloud sessions reach GCP with a credential the egress proxy injects, and unattended runs have
-nobody watching the bill. IAM is the fence (cloud/gcp/README.md); this hook is the seatbelt in front
-of it, so an agent never even tries a command that moves a spend fence or creates a paid resource,
-including by "testing" a permission it believes it lacks: check permissions with
-testIamPermissions, which only asks.
-
-Refused: enabling an API; any IAM policy change; quota, billing and budget changes; service account
-keys; write verbs on paid-only products (Compute, GKE, Composer, Cloud SQL, ...); buckets outside
-Cloud Storage's Always Free regions; BigQuery reservations and capacity commitments; streaming
-inserts (`bq insert`, no free tier); a `bq query` above the byte cap or with no cap at all; and the
-same writes sent with curl or wget to *.googleapis.com.
-
-Reads the hook's JSON on stdin; prints a deny decision on stdout or nothing. It sees shell
-commands only, not code calling Google's client libraries: IAM covers those.
-Cap: $GCP_MAX_BYTES_BILLED (default 1 GiB), the value cloud/gcp/status.sh writes to ~/.bigqueryrc.
+IAM is the fence (cloud/gcp/README.md); this is the seatbelt for unattended runs. Refuses: API enables, IAM, quota, billing and budget changes, service account keys, paid-product writes, buckets outside free regions, BigQuery reservations, `bq insert`, uncapped `bq query`, and the same writes sent by curl or wget to googleapis.com. Check a permission with testIamPermissions, never by attempting the action. Cap: $GCP_MAX_BYTES_BILLED (default 1 GiB).
 """
 
 from __future__ import annotations
@@ -41,8 +27,7 @@ WRAPPERS = {
     "stdbuf",
     "xargs",
 }
-# Shell reserved words that come before a command (`if cmd; then cmd; fi`, `! cmd`, `{ cmd; }`): skipped, so
-# the command after them is the one checked.
+# Shell keywords before a command: skipped, so the command after them is the one checked.
 KEYWORDS = {"if", "then", "elif", "else", "do", "while", "until", "!", "{", "(", "time"}
 TRACKS = {"alpha", "beta", "preview"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
@@ -296,11 +281,9 @@ SHELL_LINE = re.compile(
 
 
 def split_heredocs(command: str) -> tuple[str, list[str]]:
-    """The command without its heredoc bodies, and the bodies a shell will run.
+    """The command without its heredoc bodies, and the bodies fed to a shell (checked as commands).
 
-    A body fed to a shell (`bash <<EOF`) is commands and is checked; any other body (a file
-    written with `cat > f <<EOF`, a script for python) is text, and its quotes would only
-    confuse the parse.
+    Other bodies are text: their quotes would confuse the parse.
     """
     lines, kept, run = command.split("\n"), [], []
     i = 0
@@ -358,7 +341,7 @@ def verdict(command: str, depth: int = 0) -> str | None:
 
 
 def note_refusal(rule: str) -> None:
-    """Note a refusal in the collection's friction log (bin/friction): the guard and the rule, never the command."""
+    """Log a refusal to bin/friction by guard and rule only, never the command."""
     try:
         friction = Path(__file__).resolve().parents[2] / "bin/friction"
         runpy.run_path(str(friction), run_name="friction")["record_refusal"]("gcp-guard", rule)
@@ -372,7 +355,7 @@ def main() -> int:
         event, deep = json.loads(raw), False
     except ValueError:
         return 0
-    except RecursionError:  # nested past what json reads: the failure rule below, on the raw text
+    except RecursionError:  # too deep for json: checked as raw text
         event, deep = {"tool_name": "Bash", "tool_input": {"command": raw}}, True
     if event.get("tool_name") != "Bash":
         return 0
