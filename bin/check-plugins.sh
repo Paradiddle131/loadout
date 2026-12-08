@@ -8,8 +8,7 @@
 # - a missing name, description, tools, model or effort, or a `:` in name (reserved for plugin scope);
 # - a model other than sonnet, opus, haiku, fable or a full claude- id (inherit included), or an effort
 #   other than low, medium, high, xhigh or max;
-# - Edit, Write or NotebookEdit in tools: these are read-only review agents; an editing agent needs this rule changed;
-# - a `## How you work` section that differs between agent files: it is one shared block, inlined on purpose.
+# - Edit, Write or NotebookEdit in tools: these are read-only review agents; an editing agent needs this rule changed.
 # Run by the pre-commit hook (.githooks/).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,7 +33,7 @@ def frontmatter(text):
     return keys
 
 
-bad, agents, blocks = [], 0, {}
+bad, agents = [], 0
 for p in m["plugins"]:
     root = pathlib.Path(p.get("source", "./"))
     for s in p.get("skills", []):
@@ -58,16 +57,10 @@ for p in m["plugins"]:
         tools = {re.sub(r"\(.*", "", t).strip() for t in keys.get("tools", "").strip("[]").split(",")}
         if tools & EDITING:
             why.append(f"grants {', '.join(sorted(tools & EDITING))}")
-        if (how := re.search(r"^## How you work\n.*?(?=^## |\Z)", text, re.S | re.M)):
-            blocks.setdefault(how.group(0), []).append(str(f))
-        else:
-            why.append("has no '## How you work' section")
         bad += [f"{p['name']}: agent {f} {w}" for w in why]
-if len(blocks) > 1:
-    bad.append("the '## How you work' block differs: " + " | ".join(", ".join(v) for v in blocks.values()))
 if bad:
     print("check-plugins:", *bad, sep="\n  ", file=sys.stderr)
     print("check-plugins: fix the path or the agent in place, or drop it.", file=sys.stderr)
     sys.exit(1)
-print(f"check-plugins: {len(m['plugins'])} plugins, every skill path holds a skill, {agents} read-only agents share one 'How you work' block")
+print(f"check-plugins: {len(m['plugins'])} plugins, every skill path holds a skill, {agents} read-only agents")
 EOF

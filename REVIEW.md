@@ -1,7 +1,6 @@
 # Review
 
-What the `review` skill's `tier.sh` reads for a change to this collection, from the default branch.
-Every repo that imports the collection runs what these paths hold, so a first review of a change to them runs the sensitive set (correctness-reviewer and guardrail-reviewer, with scope-trimmer added by the lead) and the lenses a line names; a lighter depth, set by the lead's recorded reason or the owner's words, still runs guardrail-reviewer and those lenses.
+What the `review` skill's `tier.sh` reads for a change to this collection. Every repo that imports it runs these paths.
 
 ## Sensitive
 - `ways/**` — the standing practices every adopting repo follows; lenses: claims-auditor

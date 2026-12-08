@@ -190,8 +190,8 @@ def test_every_rule_the_guards_refuse_under_is_known() -> None:
     guard = runpy.run_path(str(BIN.parent / "cloud/hooks/merge-guard.py"), run_name="merge_guard")
     rules = {r for r, *_ in guard["MENTIONS"]}
     source = (BIN.parent / "cloud/hooks/merge-guard.py").read_text()
-    rules |= {r for r in ("auto-merge", "merge-records", "unreadable", "guard-error") if f'"{r}"' in source}
-    assert rules <= known["merge-guard"] and len(rules) == 9
+    rules |= {r for r in ("auto-merge", "merge-records", "unreadable") if f'"{r}"' in source}
+    assert rules <= known["merge-guard"] and len(rules) == 8
     gcp = (BIN.parent / "cloud/gcp/guard.py").read_text()
     assert all(f'"{r}"' in gcp for r in known["gcp-guard"])
 
