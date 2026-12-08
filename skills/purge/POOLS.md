@@ -11,7 +11,7 @@ A pool is a place to look harder, never a licence to cut: every candidate still 
 - One behaviour tested at several layers. **Keep** the test through the real caller with its defaults.
 - Dev plumbing: tests of the runner, the build recipe, markers and worker counts. **Keep** a recipe step that performs or gates a guardrail.
 - Trivia: constants, fields, "the file parses". **Keep** a cap, region, allowlist or required field a promise names.
-- Slow or timed tests: child test runs, fresh repositories, sleeps, timeouts; the measure shows that a few files hold most of the run time. **Keep** the sole test of a real behaviour.
+- Slow or timed tests: child test runs, fresh repositories, sleeps, timeouts; measure first, since a few files usually hold most of the run time. **Keep** the sole test of a real behaviour.
 - Tests of what a library, the shell or git does. **Keep** a test of how the repo calls it.
 - Hardening of the repo's own tooling against a deliberate cheat (symlinks, encodings, injected variables). No cheap question separates a keeper: decide by the repo's stage, cut the guard, its tests and its claim together, and list it as an owner option where a guardrail names it.
 
