@@ -14,6 +14,7 @@ Ask of each thing: who would notice if it were gone, and how?
 - Bloat pools in parametrized matrices, tests of wording, docstrings that restate code, and docs that keep history.
 - Rewrite a mostly-sediment document from scratch.
 - Give workers disjoint files and the promise list. Read a sample of each worker's cuts.
+- When cutting prose in code, prove nothing else changed: compare the syntax tree with docstrings and comments stripped.
 - Prove a cut test is covered: break what it checked and watch another test fail.
 - Restoring cuts one by one does not converge. Keep guarded files whole from the start.
 - Report before and after, and a "lost on purpose" list the owner can veto.
