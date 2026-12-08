@@ -13,6 +13,7 @@ Ways of working: [ways](https://github.com/<owner>/<collection>/tree/main/ways) 
 - **GitHub** holds what is read once or appended to: progress, handoffs, run evidence, decision packets, discussion.
 - A document that would be appended to belongs on GitHub: no plan, roadmap, ledger, lessons file, ADR folder or changelog of the agent's work ([`finished.md`](finished.md)).
 - The record of a change is its PR body, in the `pr` skill's shape (what and evidence on one screen, the rest under `<details>`); nothing is copied from it into the repo.
+- A module docstring says what the module is for and how to use it; a docstring or comment adds only what the code cannot show (a contract, a trap, a reason), never history or a decision.
 - A session's durable outputs (a plan, an analysis, a visual) are artifacts on its issue, in the `issue` skill's shape; the session's other files are scratch.
 
 ## Minimal file set
