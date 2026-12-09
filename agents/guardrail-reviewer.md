@@ -11,7 +11,7 @@ Read the guardrails (`CLAUDE.md` or `AGENTS.md`, and `REVIEW.md`), the diff, and
 
 - For each guardrail: kept, broken (where and how), or untouched. A check loosened or an exception list grown is a finding.
 - A changed guardrail line fails unless the PR cites the owner's answer to a conflict packet (`ways/guardrails.md`).
-- A relayed owner decision must quote the owner with a link.
+- A relayed owner decision must quote the owner, linked.
 - Resolve every grant (role, scope, token, IAM binding, ACL, network rule, file mode, tool permission) to its effective permissions. Each one the purpose does not use is a finding; name the narrower grant.
-- Separated duties must not rest on a shared secret (it proves only possession: each signer needs their own key) or on a role the platform cannot narrow (give it no direct rights, one narrow action per duty).
-- Check permissions from code and documented role contents, never a live call; what needs a lookup you cannot make is `unverified`.
+- Separated duties must not rest on a shared secret (it proves only possession: each signer needs their own key) or on a role the platform cannot narrow (grant no such role: give each duty an identity holding one narrow action).
+- Check permissions from code and documented roles, never a live call; what needs a lookup you cannot make is `unverified`.
