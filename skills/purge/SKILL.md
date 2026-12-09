@@ -7,12 +7,34 @@ description: "Use when the owner asks to purge, prune or cut redundancy or bloat
 
 Ask of each thing: who would notice if it were gone, and how?
 
-- Measure every tracked file first, data files' free text too.
-- List each sentence that says something is tested or enforced, with its proof. Cut a proof only with its sentence; have a fresh reader check shortened claims.
-- Keep guards on personal data, spend and access, and tests born of a real failure. Cut other refusals only with the owner's yes.
-- Bloat pools in parametrized matrices, wording tests, docstrings that restate code, history in docs, and gates that refuse every imagined bypass.
-- Rewrite sediment documents from scratch. Keep guarded files whole.
+## Before cutting
+
+- Measure every tracked file, data files' free text too. A few files usually hold most of the cost: start there.
+- Set a target and a round budget up front.
+- List each sentence that says something is tested or enforced, with its proof. Cut a proof only with its sentence. Shortened claims drift toward claiming more: have a fresh reader check them against the code.
+- Run ungated tests (live, real data) before and after: they rot unseen.
+
+## What to keep
+
+- Guards on personal data, spend and access. Cut other refusals only with the owner's yes.
+- Tests born of a real failure; the commit that added one shows it.
+- Guarded files whole. Restoring cuts one by one never converges.
+
+## Where bloat pools
+
+- Parametrized matrices, tests of wording, docstrings that restate code, docs that keep history.
+- Gates that refuse every imagined bypass.
+- Cases that each rerun a slow tool: let them share one run and edit its output.
+
+## How to cut
+
+- Rewrite a mostly-sediment document from scratch, from facts read in the code, not from the old text.
+- Give workers disjoint files and the promise list. Read a sample of each worker's cuts; check the tree, not their reports.
 - Cutting prose in code: compare syntax trees with docstrings stripped. A check that breaks compares bytes: replace it with one of behavior, never restore the text.
-- Run ungated tests before and after; gate them where their data is.
-- Guard the result with a word budget that only goes down.
-- Report before and after, and what was lost on purpose.
+- Prove a cut test is covered: break what it checked and watch another test fail.
+
+## After
+
+- Guard the result: a word budget per document that only goes down (`bin/check-word-budgets`). For a list that grows by entries, cap each entry in a test; a file budget blocks the next entry.
+- Gate ungated tests where their data is, and fail the gate on a skip.
+- Report before and after, and a "lost on purpose" list the owner can veto.
