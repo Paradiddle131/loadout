@@ -15,7 +15,7 @@ Ask of each thing: who would notice if it were gone, and how?
 - Cases that each rerun a slow tool can share one run and edit its output.
 - Rewrite a mostly-sediment document from scratch.
 - Give workers disjoint files and the promise list. Read a sample of each worker's cuts.
-- When cutting prose in code, prove nothing else changed: compare the syntax tree with docstrings and comments stripped. Leave whole any file whose bytes are deployed or compared live.
+- When cutting prose in code, prove nothing else changed: compare the syntax tree with docstrings and comments stripped. A check this breaks compares bytes: replace it with one of behavior, never restore the text.
 - Run ungated tests (live, real data) before and after: they rot unseen.
 - Prove a cut test is covered: break what it checked and watch another test fail.
 - Restoring cuts one by one does not converge. Keep guarded files whole from the start.

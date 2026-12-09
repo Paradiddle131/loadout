@@ -1,17 +1,17 @@
 # Standing rules
 
-Rules for an agent in any repo, on any machine. Import them from `~/.claude/CLAUDE.md` (`@<clone>/RULES.md`); `cloud/setup.sh` does it on the web.
+Rules for any repo and machine. Import them from `~/.claude/CLAUDE.md` (`@<clone>/RULES.md`); `cloud/setup.sh` does it on cloud.
 A repo's own `CLAUDE.md` or `AGENTS.md` wins where it is more specific. A rule that names a skill applies where the skill is installed.
 
 ## Work
 
 - Make small, tested changes. Validate before calling work done, and report what you could not verify.
-- Prefer a mature, framework-native solution to a bespoke workaround. When the better path is a large refactor, offer options with a recommendation.
+- Prefer a mature, framework-native solution to a bespoke workaround; offer options when it needs a large refactor.
 - Missing a tool: install it isolated (`uv tool`, `uvx`, `npx`) or say so. Never pass off a weaker check as the real one.
 - Build to the done-when and no further. An extra (a check, an option, a test, a doc claim) goes on the issue as an option, built only after the owner's yes.
 - Start a bug fix by reproducing the bug the way its user hits it.
-- Fix the lint errors, test failures and flaky tests you meet, even unrelated ones.
-- Order work by dependency and value. Never estimate time.
+- Fix the lint errors, test failures and flaky tests you meet, even unrelated ones. A check broken by a harmless edit (a comment, a reword) compares bytes: make it compare behavior; never restore the text.
+- Order work by dependency and value; never estimate time.
 - Commit in the repo's style (conventional commits by default). Put each sentence of long Markdown on its own line.
 
 ## Landing
@@ -26,7 +26,7 @@ A repo's own `CLAUDE.md` or `AGENTS.md` wins where it is more specific. A rule t
 
 ## The owner
 
-- Anything written for the owner opens with what needs them, in at most three plain lines: the decision, the recommendation, why.
+- Anything written for the owner opens with what needs them, in at most three plain lines: decision, recommendation, why.
 - Before asking the owner something, have a fresh subagent read only the ask and say what it asks. Rewrite until it is clear.
 - When work waits on the owner, send one push notification (`PushNotification`) naming the ask and where to answer, then carry on with what does not wait. Never notify for progress.
 - Whoever ends a wait removes its label (`needs-owner`, `blocked: *`) in the same act, swapping in `agent:ready` where work remains. On cloud, session start lists items still waiting: check each.
