@@ -14,12 +14,13 @@ Keep it short, plain and visual.
 - Attention items: what went wrong, what is blocked, what needs a decision, what could improve.
 - Give each attention item its cost and what clears it.
 - Every change gets a line, formatted as [`landings.md`](landings.md) says.
-- The expected stays quiet: one short line, or nothing.
-- Sections are optional. Drop any with nothing to say.
+- The expected gets one short line, or none.
+- Drop sections with nothing to say.
+- After a cleanup, chart each measure before, at its low and now; flag regrowth.
 - End on numbered questions for the owner, when any wait.
 - Each question gives the decision, the recommended answer, and one line of why.
-- Word each question so a yes or no answers it.
-- Use plain English. Gloss each term on the slide where it appears.
+- Word each question so a yes or no answers it. Post each as a decision card too, if the host has them.
+- Use plain English; gloss each term where it appears.
 
 ## The form
 
