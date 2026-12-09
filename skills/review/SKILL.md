@@ -71,9 +71,9 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 ## 7. Merge
 
-- Merge when both records pass on the PR's head, with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`.
+- Merge when both records pass on the PR's head, with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`. Merge only once `verdict.sh` has exited 0, never in the same pipe.
 - The merge guard (`cloud/hooks/merge-guard.py`) checks the records. It refuses a Bash command that mentions a merge or a hook bypass.
-- Where the owner keeps the merge (a repo rule, the profile, or their word), list the PR as ready instead.
+- Where the owner keeps the merge (a repo rule, the profile or their word), list the PR as ready.
 
 ## 8. File and brief
 
