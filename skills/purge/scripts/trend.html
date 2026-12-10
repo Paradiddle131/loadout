@@ -135,19 +135,23 @@ const when = (t, time) => new Date(t * 1000).toLocaleString(undefined, time ? { 
 const local = t => { const d = new Date(t * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 const store = (() => { try { return JSON.parse(localStorage.getItem("bloat-watch") || "{}"); } catch { return {}; } })();
 const repos = Object.keys(DATA.repos);
-const S = { repo: repos.includes(store.repo) ? store.repo : repos[0], range: store.range || "purge", scale: store.scale || "auto",
-  sort: store.sort || ["pace", -1], picked: new Set(), group: "", zoom: null, hover: null };
+const okRange = r => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] < Math.min(r[1], DATA.generated);
+const S = { repo: repos.includes(store.repo) ? store.repo : repos[0],
+  range: PRESETS.some(p => p[0] === store.range) || okRange(store.range) ? store.range : "purge",
+  scale: ["auto", "linear", "log"].includes(store.scale) ? store.scale : "auto",
+  sort: Array.isArray(store.sort) && COLS.some(c => c[0] === store.sort[0]) && Math.abs(store.sort[1]) === 1 ? store.sort : ["pace", -1], picked: new Set(), group: "", zoom: null, hover: null };
 const save = () => { try { localStorage.setItem("bloat-watch", JSON.stringify({ repo: S.repo, range: S.range, scale: S.scale, sort: S.sort })); } catch {} };
 const atTime = (rows, t) => { let v = null; for (const r of rows) { if (r[0] > t) break; v = r; } return v; };
 const effAllow = st => Math.max(st.allow, 100 / Math.max(st.low[1], 1));
 const allowAt = (st, t) => 100 * (1 + effAllow(st) * Math.max(t - st.low[0], WEEK) / WEEK / 100);
 
 function span() {
-  const R = DATA.repos[S.repo], now = DATA.generated, first = Math.min(...Object.values(R.series).map(s => s[0][0]));
+  const R = DATA.repos[S.repo], now = DATA.generated, starts = Object.values(R.series).filter(s => s.length).map(s => s[0][0]),
+    first = starts.length ? Math.min(...starts) : now - WEEK;
   if (S.zoom) return S.zoom;
   if (Array.isArray(S.range)) return S.range;
   const p = PRESETS.find(x => x[0] === S.range) || PRESETS[0];
-  return [p[0] === "all" ? first : p[0] === "purge" ? R.since : Math.max(first, now - p[2]), now];
+  return [p[0] === "all" ? first : p[0] === "purge" ? R.since ?? first : Math.max(first, now - p[2]), now];
 }
 
 function measures() {
@@ -187,7 +191,8 @@ function toolbar() {
     const ap = h("button", "btn", "Apply custom range"); ap.type = "submit";
     c.append(lf, lt, ap);
     c.onsubmit = e => { e.preventDefault(); const a = Date.parse(from.value) / 1000, b = Date.parse(to.value) / 1000;
-      if (a < b) { S.range = [a, Math.min(b, DATA.generated)]; S.zoom = null; save(); close(); render(); } };
+      const r = [a, Math.min(b, DATA.generated)];
+      if (okRange(r)) { S.range = r; S.zoom = null; save(); close(); render(); } };
     pop.appendChild(c); pop.classList.add("open"); btn.setAttribute("aria-expanded", "true"); pop.querySelector("button").focus();
   }
 }
@@ -258,7 +263,7 @@ function chart(visible, total, t0, t1) {
     if (log) lo = Math.max(lo * 0.9, 0.5); else { const pad = (hi - lo) * 0.06; lo = Math.max(0, lo - pad); hi += pad; }
     const x = t => L + (t - t0) / (t1 - t0) * (W - L - Rm), tx = px => t0 + (px - L) / (W - L - Rm) * (t1 - t0);
     const y = log ? v => T + (Math.log(hi) - Math.log(Math.max(v, lo))) / (Math.log(hi) - Math.log(lo)) * (H - T - B) : v => T + (hi - v) / (hi - lo) * (H - T - B);
-    const ticks = log ? [1, 2, 5, 10, 20, 50, 100, 150, 200, 300, 500, 1000, 2000].filter(v => v >= lo && v <= hi)
+    const ticks = log ? [1, 10, 100, 1000, 10000, 100000].flatMap(d => [d, 2 * d, 5 * d]).concat(150, 300).sort((a, b) => a - b).filter(v => v >= lo && v <= hi)
       : (() => { const step = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => (hi - lo) / s <= 6) || 500, out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(+v.toFixed(2)); return out; })();
     for (const v of ticks) {
       el("line", { x1: L, x2: W - Rm, y1: y(v), y2: y(v), stroke: v === 100 ? "var(--axis)" : "var(--grid)" }, svg);
@@ -300,7 +305,7 @@ function chart(visible, total, t0, t1) {
         tip(e, `${when(tx(Math.min(p, start)), true)} – ${when(tx(Math.max(p, start)), true)}`, [], "Release to zoom");
         return;
       }
-      const t = tx(p), rows = lines.map(l => { const q = atTime(l.pts, t) || l.pts[0]; return { l, q, i: q[1] / Math.max(l.st.low[1], 1) * 100 }; }).sort((a, b) => b.i - a.i);
+      const t = tx(p), rows = lines.map(l => ({ l, q: atTime(l.pts, t) })).filter(r => r.q).map(r => ({ ...r, i: r.q[1] / Math.max(r.l.st.low[1], 1) * 100 })).sort((a, b) => b.i - a.i);
       tip(e, when(t, true), rows.map(r => [color(r.l.k), pct(r.i - 100), `${r.l.name} · ${num(r.q[1])}`]), (rows.find(r => r.q[2]) || {}).q?.[2] || "");
     };
     hit.onpointerup = e => {
