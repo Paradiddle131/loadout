@@ -141,7 +141,7 @@ function toolbar() {
   $("scale").onchange = e => { S.scale = e.target.value; save(); render(); };
   $("reset").onclick = () => { S.zoom = null; render(); };
   document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (S.pin) unpin(); else if (S.zoom || S.picked.size) { S.zoom = null; S.picked.clear(); render(); } });
-  document.addEventListener("pointerdown", e => { if (S.pin && !$("tip").contains(e.target) && !$("fig").contains(e.target)) unpin(); });
+  document.addEventListener("pointerdown", e => { if (S.pin && !$("tip").contains(e.target) && !e.target.classList.contains("hit")) unpin(); });
 }
 
 function render() {
@@ -221,7 +221,7 @@ function chart(ls, total, t0, t1) {
     const at = p => { cross.setAttribute("x1", p); cross.setAttribute("x2", p); cross.setAttribute("visibility", "visible"); };
     if (S.pin) at(x(S.pin.t));
     const brush = el("rect", { y: T, height: H - T - B, fill: "var(--brush)", stroke: "var(--focus)", visibility: "hidden" }, svg);
-    const hit = el("rect", { x: L, y: 0, width: W - L - Rm, height: H, fill: "transparent", style: "cursor:crosshair" }, svg);
+    const hit = el("rect", { x: L, y: 0, width: W - L - Rm, height: H, fill: "transparent", class: "hit", style: "cursor:crosshair" }, svg);
     let start = null;
     const px = e => Math.min(Math.max(e.clientX - svg.getBoundingClientRect().left, L), W - Rm);
     hit.onpointerdown = e => { if (e.button) return; if (S.pin) { S.pin = null; $("tip").className = ""; } start = px(e); hit.setPointerCapture(e.pointerId); };
@@ -238,7 +238,7 @@ function chart(ls, total, t0, t1) {
       const p = px(e), a = start; start = null; brush.setAttribute("visibility", "hidden");
       if (a == null) return;
       if (Math.abs(p - a) > 8) { const z = [tx(Math.min(p, a)), tx(Math.max(p, a))]; if (z[1] - z[0] > 600) { S.zoom = z; render(); return; } }
-      if (Math.abs(p - a) <= 3) { S.pin = { t: tx(p) }; at(p); readout(ls, S.pin.t, t0); place(e); $("tip").classList.add("pinned"); }
+      S.pin = { t: tx(p) }; at(p); readout(ls, S.pin.t, t0); place(e); $("tip").classList.add("pinned");  // a click, or a drag too short to zoom
     };
     hit.onpointerleave = () => { if (start == null && !S.pin) { cross.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; } };
     hit.ondblclick = () => { if (S.zoom) { S.zoom = null; render(); } };

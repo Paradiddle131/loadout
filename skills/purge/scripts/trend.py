@@ -120,7 +120,9 @@ def commits(repo: str) -> list[dict]:
                 blobs[blob, path] = measure(path, data.decode("utf-8", "replace")) if b"\0" not in data[:8000] else {}
             for k, v in blobs[blob, path].items():
                 total[k] = total.get(k, 0) + v
-        points.append({"t": int(t), "sha": sha[:10], "title": subject[:100], "m": total})
+        pr = re.search(r" \(#\d+\)$", subject)  # kept through the cut: the page links the PR from it
+        title = subject if len(subject) <= 100 else subject[: 99 - (len(pr[0]) if pr else 0)] + "…" + (pr[0] if pr else "")
+        points.append({"t": int(t), "sha": sha[:10], "title": title, "m": total})
     cat.stdin.close()
     return points
 

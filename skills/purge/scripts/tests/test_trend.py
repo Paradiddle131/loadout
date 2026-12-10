@@ -72,7 +72,7 @@ def regrowth_repo(tmp_path: Path) -> Path:
     git(repo, "checkout", "-q", "main")
     git(repo, "merge", "-q", "--no-ff", "-m", "</script><b>merged</b>", "side", when=20_002 * DAY)
     commit(repo, 20_003, {"a.py": "# " + "word " * 13 + "\nx = 1\n"}, "Grow comments (#7)")  # +30% in two days
-    commit(repo, 20_004, {"check-b.sh": None})  # an unrelated cut
+    commit(repo, 20_004, {"check-b.sh": None}, "x" * 120 + " (#8)")  # an unrelated cut, its PR kept through the cut
     return repo
 
 
@@ -84,6 +84,7 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     assert data["status"]["comment_words"]["status"] == "red"
     assert len(data["series"]["comment_words"]) == 5  # the side commit is no point of its own
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
+    assert data["series"]["comment_words"][-1][2].endswith("x… (#8)")
 
     assert run(repo, tmp_path / "t.json", "--allow", "comment_words=30").returncode == 0
 
@@ -104,6 +105,7 @@ const { chromium } = require("playwright");
   await p.mouse.move(...at(0.9)); await p.mouse.down(); await p.mouse.up();
   out.pinned = await p.getAttribute("#tip", "class"); out.links = await p.$$eval("#tip a", a => a.map(x => x.href));
   out.tip = await p.textContent("#tip");
+  await p.keyboard.press("Escape"); out.unpinned = await p.isHidden("#tip");
   await p.click("#legend button"); out.focused = await p.locator("#svg path.line").count();
   p = await open({ range: ["x", null], scale: "weird" });
   out.svg = await p.innerHTML("#svg"); out.scale = await p.inputValue("#scale");
@@ -124,7 +126,8 @@ def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     assert out.get("first", "").startswith("Comment words"), done.stderr  # the one red measure
     assert out["pinned"] == "pinned"
     assert "(zoomed)" in out["zoomed"]
-    assert "Comment words13+30%" in out["tip"]  # 10 words at the start of the view, 13 at the pinned point
+    assert "Comment words13+30%✕ 3.0×" in out["tip"]  # 10 words at the view's start, 13 now; allowed one word a week
+    assert out["unpinned"]
     repo = "https://github.com/example-owner/example-repo/"
     assert [u.rsplit("/", 1)[0] + "/" for u in out["links"]] == [repo + "commit/", repo + "pull/"]
     assert out["links"][1].endswith("/7")
