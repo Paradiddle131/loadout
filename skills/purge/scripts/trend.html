@@ -38,8 +38,8 @@ svg { width:100%; height:54px; display:block; overflow:visible; }
 .axis { font-size:11px; fill:var(--mute); }
 #tip { position:fixed; pointer-events:none; background:var(--card); color:var(--ink); border:1px solid var(--axis);
   border-radius:6px; padding:6px 8px; font-size:12px; max-width:360px; display:none; box-shadow:0 2px 8px rgba(0,0,0,.15); }
-.repo { display:none; }
-@media (max-width:900px) { .repo { display:block; } .head { display:none; } .grid { grid-template-columns:1fr; } .label { border:0; padding-top:12px; } }
+.num .repo { display:none; }
+@media (max-width:900px) { .num .repo { display:block; } .head { display:none; } .grid { grid-template-columns:1fr; } .label { border:0; padding-top:12px; } }
 </style>
 </head>
 <body>
@@ -48,8 +48,8 @@ svg { width:100%; height:54px; display:block; overflow:visible; }
 <p class="verdict" id="verdict"></p>
 <div class="key">
   <span><i style="background:var(--band)"></i>purge commits</span>
-  <span><i style="background:var(--line);height:2px"></i>value at each merge on main</span>
-  <span><i style="background:var(--allow)"></i>allowed growth since the low after the last purge</span>
+  <span><i style="background:var(--line);height:2px"></i>value at each commit on the default branch</span>
+  <span><i style="background:var(--allow)"></i>allowed growth since the low after its last purge</span>
   <span>left: whole history · right: since the last purge, zoomed</span>
 </div>
 <div class="grid" id="grid"></div>
@@ -70,6 +70,7 @@ const MEASURES = [
   ["must_fix", "Must-fix findings", "per PR, mean of last 10"],
 ];
 const WEEK = 7 * 86400, repos = Object.keys(DATA.repos), grid = document.getElementById("grid"), tip = document.getElementById("tip");
+const esc = t => String(t).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
 const fmt = v => v >= 10000 ? (v / 1000).toFixed(1) + "k" : (Math.round(v * 10) / 10).toLocaleString();
 const day = t => new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const NS = "http://www.w3.org/2000/svg";
@@ -103,7 +104,7 @@ function pane(svg, rows, x, lo, hi, x0, x1) {
     let best = rows[0]; for (const p of rows) if (Math.abs(x(p[0]) - mx) < Math.abs(x(best[0]) - mx)) best = p;
     dot.setAttribute("cx", x(best[0])); dot.setAttribute("cy", y(best[1])); dot.setAttribute("visibility", "visible");
     tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 12, innerWidth - 370) + "px"; tip.style.top = ev.clientY + 14 + "px";
-    tip.innerHTML = `<b>${fmt(best[1])}</b> · ${day(best[0])}<br>${best[2].replace(/</g, "&lt;")}`;
+    tip.innerHTML = `<b>${fmt(best[1])}</b> · ${day(best[0])}<br>${esc(best[2])}`;
   });
   hit.addEventListener("mouseleave", () => { tip.style.display = "none"; dot.setAttribute("visibility", "hidden"); });
   return y;
@@ -126,7 +127,7 @@ function chart(rows, st, purges, since) {
   } else { allowTop = st.allow; hi = Math.max(hi, st.allow * 1.6); lo = 0; }
   const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
   const y = v => H - 3 - (v - lo) / (hi - lo) * (H - 6);
-  const ax = st.low ? xR(st.low[0]) : SPLIT, ay = st.low ? y(st.low[1]) : H;
+  const ax = st.low ? Math.max(xR(st.low[0]), SPLIT) : SPLIT, ay = st.low ? y(st.low[1]) : H;
   el("rect", { x: ax, y: y(allowTop), width: W - ax, height: Math.max(ay - y(allowTop), 1), fill: "var(--allow)" }, svg);
   pane(svg, zoomed, xR, lo, hi, SPLIT, W);
   const last = zoomed[zoomed.length - 1];
@@ -135,7 +136,7 @@ function chart(rows, st, purges, since) {
 }
 
 const LABEL = { ok: "✓ ok", amber: "▲ over pace", red: "✕ far over pace" };
-grid.innerHTML = "<div class='head'></div>" + repos.map(r => `<div class='head'>${r}</div>`).join("");
+grid.innerHTML = "<div class='head'></div>" + repos.map(r => `<div class='head'>${esc(r)}</div>`).join("");
 const flagged = [];
 for (const [key, name, what] of MEASURES) {
   const allow = repos.map(r => DATA.repos[r].status[key]).find(Boolean);
@@ -152,10 +153,10 @@ for (const [key, name, what] of MEASURES) {
     const since = st.low ? `${st.grown >= 0 ? "+" : ""}${st.grown}% since low · allowed +${st.budget}%` : `ceiling ${st.allow}`;
     const fromPeak = st.low && peak > st.now ? `${Math.round((st.now / peak - 1) * 100)}% vs peak ${fmt(peak)}` : "";
     const chip = st.low ? LABEL[st.status] : LABEL[st.status].replace("pace", "ceiling");
-    cell.innerHTML = `<div class="num"><small class="repo">${r}</small><b>${fmt(st.now)}</b><small>${since}</small><small>${fromPeak}</small><span class="chip">${chip}</span></div>`;
+    cell.innerHTML = `<div class="num"><small class="repo">${esc(r)}</small><b>${fmt(st.now)}</b><small>${since}</small><small>${fromPeak}</small><span class="chip">${chip}</span></div>`;
     cell.appendChild(chart(rows, st, DATA.repos[r].purges, DATA.repos[r].since));
     grid.appendChild(cell);
-    if (st.status !== "ok") flagged.push(`${r} ${name.toLowerCase()} (${st.status})`);
+    if (st.status !== "ok") flagged.push(`${esc(r)} ${name.toLowerCase()} (${st.status})`);
   }
 }
 document.getElementById("when").textContent = `Updated ${day(DATA.generated)} · history from ${day(t0)} · zoom from ${day(cut)}`;
