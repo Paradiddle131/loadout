@@ -23,10 +23,10 @@ The markup contracts and the defaults are in [REFERENCE.md](REFERENCE.md).
    Draw diagrams with the `draw-architecture` skill. Choose charts with the dataviz skill, then draw them with `ReportKit.plot`.
 5. **Build.** Run `node bin/build.cjs <page.html>`.
    Rerun after any kit or generator change.
-6. **Check.** Run `node bin/check.cjs <page.html>` until it prints `0 problems`.
+6. **Check, before the first publish.** Run `node bin/check.cjs <page.html>` until it prints `0 problems`.
    Then run the impeccable detector and audit.
    Look at the page in both themes and at a phone width. `--shots <dir>` saves the pictures.
-   Before the first publish, an agent that sees only the page reads it; fix what it misreads.
+   Last, an agent that sees only the page reads it; fix what it misreads.
 7. **Compare.** Hold each changed part against its "before" shot.
    If it reads worse, keep the before.
 8. **Record.** List the page's departures from the kit's defaults, and why, in `DESIGN.md`.

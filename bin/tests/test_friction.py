@@ -253,6 +253,15 @@ def test_a_note_that_names_a_secret_or_the_owners_world_is_refused_and_stored_no
     assert not fx.log.exists() and fx.calls() == []
 
 
+def test_a_stored_note_that_scans_dirty_as_it_reads_is_never_posted(fx: Fx) -> None:
+    fx.home.mkdir()
+    (fx.home / "deny").write_text("acme-private\n")
+    fx.log.parent.mkdir(parents=True)
+    fx.log.write_text(json.dumps({"at": "2026-01-01", "kind": "note", "note": "in acme-\u00adprivate"}) + "\n")
+    assert fx.run("flush").returncode == 0
+    assert "acme" not in "".join(fx.comments()) and "kept in the log only: 1" in fx.comments()[0]
+
+
 def test_a_secret_past_the_text_cap_is_still_refused(fx: Fx) -> None:
     done = fx.run("note", "x" * 600 + " PLANTED-SECRET")
     assert done.returncode == 1 and "gitleaks" in done.stderr and not fx.log.exists() and fx.calls() == []

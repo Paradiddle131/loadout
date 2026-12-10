@@ -278,6 +278,9 @@ def flush() -> str:
         notes, counts, used, size = [], {}, 0, 0
         for raw in re.findall(rb"[^\n]*\n", pending):  # on newlines only, so the mark always follows one
             text = render(raw.strip(), counts) if raw.strip() else None
+            if text is not None and scan(text.split(" ", 2)[2])[0]:  # stored unscanned as it reads (older script)
+                counts[("", "kept")] = counts.get(("", "kept"), 0) + 1
+                text = None
             if text is not None:
                 if notes and size + len(text) > MAX_COMMENT:
                     break
@@ -288,6 +291,8 @@ def flush() -> str:
             return ""
         lines = [f"- refusals: {g}, rule {r}: {n}" for (g, r), n in sorted(counts.items()) if g]
         lines += [f"- unreadable lines: {counts[('', '')]}"] if ("", "") in counts else []
+        lines += [f"- notes a scanner refused, kept in the log only: {counts[('', 'kept')]}"] \
+            if ("", "kept") in counts else []
         lines += notes
         posted_mark = json.dumps({"offset": offset + used, **here})
         if not lines:
