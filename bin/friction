@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 LABEL = "friction"
@@ -49,8 +50,11 @@ def log_path() -> Path:
 
 
 def one_line(text: object) -> str:
+    """One line of at most MAX_TEXT, a cut marked `…`; format characters (U+200B) dropped, as GitHub
+    drops them, so the read-back matches."""
     clean = str(text).encode("utf-8", "replace").decode("utf-8")  # an argv that is not UTF-8 is kept, mended
-    return " ".join(clean.split())[:MAX_TEXT]
+    flat = " ".join("".join(c for c in clean if unicodedata.category(c) != "Cf").split())
+    return flat if len(flat) <= MAX_TEXT else flat[: MAX_TEXT - 1] + "…"
 
 
 def slug(text: object) -> str:

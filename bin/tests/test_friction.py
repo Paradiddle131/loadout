@@ -307,6 +307,14 @@ def test_a_note_that_is_not_utf8_is_kept_mended(fx: Fx) -> None:
     assert fx.lines()[0]["note"].endswith(" broke") and "caf" in fx.comments()[0]
 
 
+def test_a_long_note_ends_in_a_cut_mark_and_a_format_character_never_reaches_github(fx: Fx) -> None:
+    done = fx.run("note", "zero\u200bwidth " + "word " * 200)
+    assert done.returncode == 0, done.stderr
+    note = fx.lines()[0]["note"]
+    assert note.startswith("zerowidth word") and note.endswith("…") and len(note) == 500
+    assert fx.run("flush").returncode == 0 and len(fx.comments()) == 1, "posted once, read back once"
+
+
 @pytest.mark.parametrize("case", ["comment fails", "issue list fails", "read back differs", "no gh", "no origin",
                                   "another account", "login unreadable"])
 def test_a_failed_flush_loses_nothing_and_exits_0(fx: Fx, case: str) -> None:
@@ -474,6 +482,6 @@ def test_one_flush_runs_at_a_time(fx: Fx) -> None:
 def test_the_file_is_executable_and_self_contained() -> None:
     assert os.access(FRICTION, os.X_OK)
     imports = [x for x in FRICTION.read_text().splitlines() if x.startswith(("import ", "from "))]
-    allowed = {"argparse", "fcntl", "json", "os", "re", "shutil", "subprocess", "sys", "tempfile", "time",
+    allowed = {"argparse", "fcntl", "json", "os", "re", "shutil", "subprocess", "sys", "tempfile", "time", "unicodedata",
                "__future__", "pathlib"}
     assert {x.split()[1].split(".")[0] for x in imports} <= allowed

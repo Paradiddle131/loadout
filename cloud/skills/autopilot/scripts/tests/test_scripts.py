@@ -242,9 +242,9 @@ def test_claim_keeps_its_claim_over_one_a_handoff_ended(stub: dict[str, str]) ->
     fx.joinpath("writes.log").unlink()
     lost = run("claim.sh", "7", "--wake", "abcd1234", env={**stub, "STUB_WRITES": "1"})
     assert lost.returncode == 2 and lost.stdout.strip() == "deadbeef", lost.stderr
-    assert "-X DELETE repos/example-owner/example-repo/issues/comments/99" in fx.joinpath(
-        "writes.log"
-    ).read_text()
+    writes = fx.joinpath("writes.log").read_text()
+    assert "-X DELETE repos/example-owner/example-repo/issues/comments/99" in writes
+    assert "labels/agent:claimed" not in writes, "the winner's label stays"
 
 
 def test_claim_carries_the_session_and_reads_the_robot_prefix(stub: dict[str, str]) -> None:
