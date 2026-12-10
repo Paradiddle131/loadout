@@ -294,7 +294,7 @@ def main() -> int:
         a.json.write_text(json.dumps(cache, separators=(",", ":")))
     if a.html:
         view = {"generated": cache["generated"], "version": VERSION, "source": slug(str(Path(__file__).parent)),
-                "repos": {n: {k: r[k] for k in ("series", "status", "purges", "since", "url", "events")}
+                "repos": {n: {k: r.get(k, []) for k in ("series", "status", "purges", "since", "url", "events")}
                           for n, r in cache["repos"].items()}}
         page = Path(__file__).with_name("trend.html").read_text()
         data = json.dumps(view, separators=(",", ":")).replace("<", "\\u003c")  # a title holding </script>

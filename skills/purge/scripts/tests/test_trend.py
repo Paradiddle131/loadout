@@ -91,6 +91,21 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     assert run(repo, tmp_path / "t.json", "--allow", "comment_density=30").returncode == 0
 
 
+def test_a_new_version_reads_prs_again_and_a_merged_pr_takes_its_title(tmp_path):
+    repo = regrowth_repo(tmp_path)
+    git(repo, "checkout", "-qb", "pr")
+    commit(repo, 20_005, {"b.md": "two words"})
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #9 from x/pr\n\nAdd b", "pr", when=20_005 * DAY)
+    old = {"version": trend.VERSION - 1, "repos": {"repo": {"prs": [{"n": 1}]}, "gone": {"prs": []}}}
+    (tmp_path / "t.json").write_text(json.dumps(old))
+    run(repo, tmp_path / "t.json")
+    data = json.loads((tmp_path / "t.json").read_text())
+    assert data["version"] == trend.VERSION and data["repos"]["repo"]["prs"] == []
+    assert data["repos"]["repo"]["series"]["doc_words"][-1][2].endswith(" Add b (#9)")
+    assert f'"version":{trend.VERSION}' in (tmp_path / "t.html").read_text()
+
+
 PAGE = r"""
 const { chromium } = require("playwright");
 (async () => {
