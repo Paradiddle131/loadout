@@ -41,6 +41,18 @@ def test_records_count_rounds_findings_and_gate_time():
     assert trend.records([passed]) == {"rounds": 2, "must_fix": 2, "gate_seconds": None}
 
 
+def test_weekly_review_counts_a_pass_only_on_the_merged_head():
+    fail = "<!-- loadout:review sha=a state=failure tier=sensitive -->"
+    stale = "<!-- loadout:review sha=a state=success tier=standard -->"  # passed, then more commits landed
+    head = "<!-- loadout:review sha=b state=success tier=sensitive -->"
+    monday = 4 * DAY + 100 * 7 * DAY
+    prs = [{"t": monday + i * DAY, "rounds": len(b), "must_fix": 1}
+           | trend.review_facts(b, sha, monday, monday + i * DAY)
+           for i, (b, sha) in enumerate([([fail, head], "b"), ([stale], "c"), ([], "d")])]
+    prs.append({"t": monday + 7 * DAY, "rounds": 0, "must_fix": 0} | trend.review_facts([], "e", monday, monday + 7 * DAY))
+    assert trend.weekly(prs) == [[monday, 3, 33, 50, 1.5, 1, 50, 1440], [monday + 7 * DAY, 1, 0, None, None, None, None, 10080]]
+
+
 def git(repo: Path, *args: str, when: int = 0) -> None:
     env = {"GIT_AUTHOR_DATE": f"@{when} +0000", "GIT_COMMITTER_DATE": f"@{when} +0000", "HOME": str(repo),
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t",
