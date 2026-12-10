@@ -253,13 +253,12 @@ def test_a_note_that_names_a_secret_or_the_owners_world_is_refused_and_stored_no
     assert not fx.log.exists() and fx.calls() == []
 
 
-def test_a_stored_note_that_scans_dirty_as_it_reads_is_never_posted(fx: Fx) -> None:
-    fx.home.mkdir()
-    (fx.home / "deny").write_text("acme-private\n")
+def test_a_note_stored_as_it_was_not_scanned_is_never_posted(fx: Fx) -> None:
     fx.log.parent.mkdir(parents=True)
-    fx.log.write_text(json.dumps({"at": "2026-01-01", "kind": "note", "note": "in acme-\u00adprivate"}) + "\n")
+    fx.log.write_text(json.dumps({"at": "2000-01-01", "kind": "note", "note": "a key PLANTED-\u00adSECRET"}) + "\n")
+    (fx.bin / "gitleaks").unlink()  # flush scans nothing: it keeps what was not stored as scanned
     assert fx.run("flush").returncode == 0
-    assert "acme" not in "".join(fx.comments()) and "kept in the log only: 1" in fx.comments()[0]
+    assert "PLANTED" not in "".join(fx.comments()) and "kept in the log only: 1" in fx.comments()[0]
 
 
 def test_a_secret_past_the_text_cap_is_still_refused(fx: Fx) -> None:
@@ -445,7 +444,7 @@ def test_a_long_log_is_posted_over_several_flushes(fx: Fx, monkeypatch: pytest.M
     monkeypatch.setenv("LOADOUT_FRICTION_LOG", str(fx.log))
     append = runpy.run_path(str(FRICTION), run_name="friction")["append"]
     for i in range(150):
-        append({"at": "x", "kind": "note", "note": f"{i} " + "y" * 600, "part": "a-skill"})
+        append({"at": "x", "kind": "note", "note": f"{i} " + "y" * 490, "part": "a-skill"})
     fx.run("flush")
     assert len(fx.comments()[0]) <= 61_000 and 0 < fx.posted() < fx.log.stat().st_size
     fx.run("flush")
