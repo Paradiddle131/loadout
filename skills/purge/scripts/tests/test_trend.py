@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -63,14 +64,15 @@ def regrowth_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
+    git(repo, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git")
     commit(repo, 20_000, {"a.py": "# " + "word " * 100 + "\nx = 1\n", "check-a.sh": "x=1\n", "check-b.sh": "x=1\n"})
     commit(repo, 20_001, {"a.py": "# " + "word " * 10 + "\nx = 1\n"})  # the purge
     git(repo, "checkout", "-qb", "side")
     commit(repo, 20_001, {"notes.md": "side words"}, "side branch, not on the first-parent line")
     git(repo, "checkout", "-q", "main")
     git(repo, "merge", "-q", "--no-ff", "-m", "</script><b>merged</b>", "side", when=20_002 * DAY)
-    commit(repo, 20_003, {"a.py": "# " + "word " * 13 + "\nx = 1\n"})  # +30% in two days
-    commit(repo, 20_004, {"check-b.sh": None})  # an unrelated cut
+    commit(repo, 20_003, {"a.py": "# " + "word " * 13 + "\nx = 1\n"}, "Grow comments (#7)")  # +30% in two days
+    commit(repo, 20_004, {"check-b.sh": None}, "x" * 120 + " (#8)")  # an unrelated cut, its PR kept through the cut
     return repo
 
 
@@ -82,6 +84,7 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     assert data["status"]["comment_words"]["status"] == "red"
     assert len(data["series"]["comment_words"]) == 5  # the side commit is no point of its own
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
+    assert data["series"]["comment_words"][-1][2].endswith("x… (#8)")
 
     assert run(repo, tmp_path / "t.json", "--allow", "comment_words=30").returncode == 0
 
@@ -94,25 +97,39 @@ const { chromium } = require("playwright");
     if (store) await p.addInitScript(s => localStorage.setItem("bloat-watch", s), JSON.stringify(store));
     await p.goto("file://" + process.argv[2]); return p; };
   let p = await open();
-  out.first = await p.textContent("#rows tr td");
-  await p.click("#rows tr"); out.focused = await p.locator("#svg path.line").count();
-  await p.click("#rangeBtn"); await p.fill(".pop input >> nth=0", "2100-01-01T00:00"); await p.fill(".pop input >> nth=1", "2100-01-02T00:00");
-  await p.click(".pop button[type=submit]"); out.stored = await p.evaluate(() => localStorage.getItem("bloat-watch"));
-  p = await open({ range: ["x", null], scale: "weird", sort: "bogus" });
+  out.first = await p.textContent("#legend button");
+  await p.click("[data-range=all]");
+  const f = await p.locator("#fig").boundingBox(), at = r => [f.x + 50 + (f.width - 62) * r, f.y + 200];
+  await p.mouse.move(...at(0.3)); await p.mouse.down(); await p.mouse.move(...at(0.7), { steps: 5 }); await p.mouse.up();
+  out.zoomed = await p.textContent("#title");
+  await p.mouse.move(...at(0.9)); await p.mouse.down(); await p.mouse.up();
+  out.pinned = await p.getAttribute("#tip", "class"); out.links = await p.$$eval("#tip a", a => a.map(x => x.href));
+  out.tip = await p.textContent("#tip");
+  await p.keyboard.press("Escape"); out.unpinned = await p.isHidden("#tip");
+  await p.click("#legend button"); out.focused = await p.locator("#svg path.line").count();
+  p = await open({ range: ["x", null], scale: "weird" });
   out.svg = await p.innerHTML("#svg"); out.scale = await p.inputValue("#scale");
   console.log(JSON.stringify(out)); await b.close();
 })();
 """
 
 
-def test_page_sorts_riskiest_first_focuses_and_refuses_bad_ranges(tmp_path):
+def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     if subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
         pytest.skip("node with playwright not installed")
     run(regrowth_repo(tmp_path), tmp_path / "t.json")
+    page = tmp_path / "t.html"  # as if made just after the last commit, so the chart spans days 20,000 to 20,005
+    page.write_text(re.sub(r'"generated":\d+', f'"generated":{20_005 * DAY}', page.read_text()))
     (tmp_path / "page.cjs").write_text(PAGE)
     done = subprocess.run(["node", str(tmp_path / "page.cjs"), str(tmp_path / "t.html")], capture_output=True, text=True)
     out = json.loads(done.stdout or "{}")
-    assert out.get("first") == "Comment words", done.stderr  # the one red measure
+    assert out.get("first", "").startswith("Comment words"), done.stderr  # the one red measure
+    assert out["pinned"] == "pinned"
+    assert "(zoomed)" in out["zoomed"]
+    assert "Comment words13+30%✕ 3.0×" in out["tip"]  # 10 words at the view's start, 13 now; allowed one word a week
+    assert out["unpinned"]
+    repo = "https://github.com/example-owner/example-repo/"
+    assert [u.rsplit("/", 1)[0] + "/" for u in out["links"]] == [repo + "commit/", repo + "pull/"]
+    assert out["links"][1].endswith("/7")
     assert out["focused"] == 1
-    assert '"range":[' not in (out["stored"] or "")  # a future custom range is refused
     assert "NaN" not in out["svg"] and out["scale"] == "auto"
