@@ -7,7 +7,7 @@ A purge is a commit that cuts 5% or more of a measure. Prints each measure now, 
 own last purge (else in the last two weeks), and its growth since that low against --allow (percent
 per week, counted over at least a week, and at least one unit a week). Status: ok within the allowance, amber
 within twice it, red beyond; exits 1 on any red. --prs adds review rounds, must-fix findings and gate
-seconds per merged PR from the review skill's records (needs gh). --json keeps the series, and its
+seconds per merged PR from the review skill's records, and their weekly roll-up (needs gh). --json keeps the series, and its
 PRs are not fetched again. --html writes the one-page view from trend.html beside this script.
 """
 
@@ -127,9 +127,21 @@ def commits(repo: str) -> list[dict]:
     return points
 
 
+def mark(body: str) -> dict | None:
+    """A review record's marker, read from its second line as the merge guard reads it, never from quoted text."""
+    lines = body.split("\n", 2)
+    found = len(lines) > 1 and lines[0].startswith("🤖 Review:") and re.match(r"\s*<!-- loadout:review (.*?)-->", lines[1])
+    return dict(kv.split("=", 1) for kv in found.group(1).split() if "=" in kv) if found else None
+
+
+def reviewed(bodies: list[str]) -> list[tuple[str, dict]]:
+    """Each record of a round some reviewer ran; a depth-none record says none ran."""
+    return [(b, m) for b in bodies if (m := mark(b)) and m.get("depth") != "none"]
+
+
 def records(bodies: list[str]) -> dict:
     """Review rounds, must-fix findings and the last passing gate time in one PR's comments."""
-    reviews = [b for b in bodies if "<!-- loadout:review " in b]
+    reviews = [b for b, _ in reviewed(bodies)]
     fixes = sum(len(re.findall(r"^### ", b.split("## Must-fix", 1)[1].split("\n## ", 1)[0], re.M))
                 for b in reviews if "## Must-fix" in b)
     # A verifier may sum up earlier rounds in its last record as "Round 1 (sha) FAIL: a, b, c."
@@ -138,6 +150,32 @@ def records(bodies: list[str]) -> dict:
     gates = [int(m) for b in bodies if "Gates: success" in b.split("\n", 1)[0] for m in re.findall(r"after (\d+) s", b)]
     return {"rounds": max(len(reviews), max((n + 1 for n, _ in summed), default=0)), "must_fix": fixes,
             "gate_seconds": gates[-1] if gates else None}
+
+
+def review_facts(bodies: list[str], head: str, opened: int, merged: int) -> dict:
+    """What the Review tab plots for one PR: a pass on its head, a pass on round one, the heavy tier, time open."""
+    marks = [m for _, m in reviewed(bodies)]
+    passes = [m for b in bodies if (m := mark(b)) and m.get("state") == "success"]
+    return {"covered": any(m.get("sha") == head for m in passes),
+            "first_pass": marks[0].get("state") == "success" if marks else None,
+            "sensitive": marks[-1].get("tier") == "sensitive" if marks else None, "open_min": (merged - opened) // 60}
+
+
+def weekly(prs: list[dict]) -> list[list]:
+    """[week start, PRs, % covered, % passed round one, rounds, must-fix, % sensitive, median minutes open] per week."""
+    weeks: dict[int, list[dict]] = {}
+    for p in prs:
+        if "covered" in p:
+            weeks.setdefault(p["t"] - (p["t"] - 4 * 86400) % WEEK, []).append(p)  # weeks start on Monday 00:00 UTC
+    out = []
+    for t, ps in sorted(weeks.items()):
+        rv = [p for p in ps if p["rounds"]]
+        share = lambda xs: round(100 * sum(xs) / len(xs)) if xs else None  # noqa: E731
+        mean = lambda xs: round(sum(xs) / len(xs), 1) if xs else None  # noqa: E731
+        out.append([t, len(ps), share([p["covered"] for p in ps]), share([p["first_pass"] for p in rv]),
+                    mean([p["rounds"] for p in rv]), mean([p["must_fix"] for p in rv]),
+                    share([p["sensitive"] for p in rv]), median(p["open_min"] for p in ps)])
+    return out
 
 
 def gh_pages(path: str, repo: str) -> list[dict]:
@@ -164,12 +202,13 @@ def pull_requests(repo: str, known: dict[str, dict]) -> list[dict]:
                     key=lambda p: p["merged_at"])
     prs = []
     for p in merged:
-        if str(p["number"]) in known:
+        if "covered" in known.get(str(p["number"]), {}):
             prs.append(known[str(p["number"])])
             continue
         bodies = [c["body"] for c in gh_pages(f"repos/{full}/issues/{p['number']}/comments", repo)]
-        t = int(datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")).timestamp())
-        prs.append({"n": p["number"], "t": t, "title": p["title"][:100]} | records(bodies))
+        t, opened = (int(datetime.fromisoformat(p[k].replace("Z", "+00:00")).timestamp()) for k in ("merged_at", "created_at"))
+        prs.append({"n": p["number"], "t": t, "title": p["title"][:100]} | records(bodies)
+                   | review_facts(bodies, p["head"]["sha"], opened, t))
     return prs
 
 
@@ -241,7 +280,8 @@ def main() -> int:
         st = {k: status(v, k, allow[k]) for k, v in rows.items()}
         since = cuts[-1][0] if cuts else points[-1]["t"] - 2 * WEEK  # where the page's zoom starts
         url = f"https://github.com/{full}" if (full := slug(repo)) else None  # the page links commits and PRs here
-        cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url}
+        cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url,
+                                "review": weekly(prs)}
         print(f"{name} @ {points[-1]['sha'][:7]}")
         for k, s in st.items():
             worst = max(worst, ["ok", "amber", "red"].index(s["status"]))
@@ -255,7 +295,7 @@ def main() -> int:
         a.json.write_text(json.dumps(cache, separators=(",", ":")))
     if a.html:
         view = {"generated": cache["generated"], "repos": {
-            n: {k: r[k] for k in ("series", "status", "purges", "since", "url")} for n, r in cache["repos"].items()}}
+            n: {k: r.get(k) for k in ("series", "status", "purges", "since", "url", "review")} for n, r in cache["repos"].items()}}
         page = Path(__file__).with_name("trend.html").read_text()
         data = json.dumps(view, separators=(",", ":")).replace("<", "\\u003c")  # a title holding </script>
         a.html.write_text(page.replace("/*DATA*/null", data))

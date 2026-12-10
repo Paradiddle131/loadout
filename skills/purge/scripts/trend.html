@@ -19,6 +19,7 @@
 :root[data-theme=dark]{color-scheme:dark;--bg:rgb(17,17,17);--card:rgb(25,25,25);--ink:rgb(239,239,239);--mute:rgb(156,156,156);--faint:rgb(122,122,122);--grid:rgb(48,48,48);--axis:rgb(71,71,71);--hair:rgba(255,255,255,.12);
  --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
 main{max-width:1320px;margin:0 auto;padding:18px max(3vw,14px) 32px}
 h1{font-size:20px;font-weight:650;margin:0 6px 0 0}
@@ -65,7 +66,9 @@ h2{font-size:13px;font-weight:600;margin:0 0 2px}
 #tip .x{position:absolute;top:2px;right:2px;min-height:24px;padding:0 7px;display:none}
 #tip.pinned .x{display:inline-flex}
 .axis{font-size:11px;fill:var(--mute)}
-@media (max-width:600px){.fig{height:300px}.strip{grid-template-columns:1fr}.meta{margin-left:0;width:100%}}
+#review .strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+#review .tile .fig{height:90px}
+@media (max-width:600px){#review .strip{grid-template-columns:1fr}.fig{height:300px}.strip{grid-template-columns:1fr}.meta{margin-left:0;width:100%}}
 @media (prefers-reduced-motion:no-preference){.line{transition:opacity .15s}}
 </style>
 </head>
@@ -73,11 +76,13 @@ h2{font-size:13px;font-weight:600;margin:0 0 2px}
 <main>
 <div class="bar">
   <h1>Bloat watch</h1>
+  <div class="field" role="group" aria-label="View"><button class="btn" type="button" data-view="size">Size</button><button class="btn" type="button" data-view="review">Review</button></div>
   <label class="field"><span>Repo</span><select id="repo"></select></label>
-  <div class="field" role="group" aria-label="Range"><span>Range</span><button class="btn" type="button" data-range="purge">Since last purge</button><button class="btn" type="button" data-range="all">All history</button></div>
-  <label class="field"><span>Scale</span><select id="scale"><option value="auto">Auto</option><option value="linear">Linear</option><option value="log">Log</option></select></label>
+  <div class="field size-only" role="group" aria-label="Range"><span>Range</span><button class="btn" type="button" data-range="purge">Since last purge</button><button class="btn" type="button" data-range="all">All history</button></div>
+  <label class="field size-only"><span>Scale</span><select id="scale"><option value="auto">Auto</option><option value="linear">Linear</option><option value="log">Log</option></select></label>
   <span class="meta" id="meta"></span>
 </div>
+<div id="size">
 <section class="card chart">
   <h2 id="title"></h2>
   <div class="sub" id="sub"></div>
@@ -87,6 +92,12 @@ h2{font-size:13px;font-weight:600;margin:0 0 2px}
   <div class="hint">Hover the chart for every measure at that point; click to pin it, so its text and links can be copied. Drag across the chart to zoom; double-click or Esc resets. Click a measure to show only it; Ctrl, Cmd or Shift-click to add more. A measure's icon is its check: growth since its low after its purge, against its allowance.</div>
 </section>
 <section class="strip" id="strip"></section>
+</div>
+<section id="review" hidden>
+  <div class="card chart"><h2>Review, by week</h2>
+  <div class="sub">From the review records on each merged PR, by the week it merged (Monday to Sunday, UTC). Hover a bar for its week. A routine change may merge with no review, so coverage under 100% is not by itself a gap.</div></div>
+  <div class="strip" id="rstrip"></div>
+</section>
 <div id="tip" role="dialog" aria-label="Values at this point"></div>
 </main>
 <script>
@@ -97,6 +108,10 @@ const SIZE = [["tests", "Test functions"], ["test_lines", "Test code lines"], ["
   ["rules_words", "Rules words"], ["checks", "Checks"], ["code_lines", "App code lines"]];
 const PROCESS = [["gate_seconds", "Gate run time", "seconds, median of last 5 PRs"],
   ["review_rounds", "Review rounds", "per PR, mean of last 10"], ["must_fix", "Must-fix findings", "per PR, mean of last 10"]];
+// One tile per column of a weekly row from trend.py's weekly(): [week start, PRs, then these].
+const WEEKLY = [["Covered", "% of merged PRs with a passing record on their head, a recorded skip included", "%"], ["Passed round one", "% of reviewed PRs", "%"],
+  ["Review rounds", "per reviewed PR", ""], ["Must-fix findings", "per reviewed PR", ""],
+  ["Sensitive tier", "% of reviewed PRs on the heaviest path", "%"], ["Open to merge", "median minutes", " min"]];
 const ICON = { ok: "✓", amber: "▲", red: "✕" }, RANK = { ok: 0, amber: 1, red: 2 };
 const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; };
@@ -109,8 +124,8 @@ const level = pace => pace > 2 ? "red" : pace > 1 ? "amber" : "ok";
 const store = (() => { try { return JSON.parse(localStorage.getItem("bloat-watch") || "{}"); } catch { return {}; } })();
 const repos = Object.keys(DATA.repos);
 const S = { repo: repos.includes(store.repo) ? store.repo : repos[0], range: store.range === "all" ? "all" : "purge",
-  scale: ["auto", "linear", "log"].includes(store.scale) ? store.scale : "auto", picked: new Set(), zoom: null, hover: null, pin: null };
-const save = () => { try { localStorage.setItem("bloat-watch", JSON.stringify({ repo: S.repo, range: S.range, scale: S.scale })); } catch {} };
+  scale: ["auto", "linear", "log"].includes(store.scale) ? store.scale : "auto", view: store.view === "review" ? "review" : "size", picked: new Set(), zoom: null, hover: null, pin: null };
+const save = () => { try { localStorage.setItem("bloat-watch", JSON.stringify({ repo: S.repo, range: S.range, scale: S.scale, view: S.view })); } catch {} };
 const atTime = (rows, t) => { let v = null; for (const r of rows) { if (r[0] > t) break; v = r; } return v; };
 
 function span() {
@@ -138,6 +153,7 @@ function toolbar() {
   for (const r of repos) { const o = h("option", "", r); o.value = r; repo.appendChild(o); }
   repo.onchange = () => { S.repo = repo.value; S.picked.clear(); S.zoom = null; save(); render(); };
   for (const b of document.querySelectorAll("[data-range]")) b.onclick = () => { S.range = b.dataset.range; S.zoom = null; save(); render(); };
+  for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => { S.view = b.dataset.view; save(); render(); };
   $("scale").onchange = e => { S.scale = e.target.value; save(); render(); };
   $("reset").onclick = () => { S.zoom = null; render(); };
   document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (S.pin) unpin(); else if (S.zoom || S.picked.size) { S.zoom = null; S.picked.clear(); render(); } });
@@ -147,6 +163,11 @@ function toolbar() {
 function render() {
   const [t0, t1] = span(), R = DATA.repos[S.repo], live = t1 >= DATA.generated - 60;
   S.pin = null; $("tip").style.display = "none";
+  for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", S.view === b.dataset.view);
+  for (const e of document.querySelectorAll(".size-only")) e.hidden = S.view !== "size";
+  $("size").hidden = S.view !== "size"; $("review").hidden = S.view !== "review";
+  $("repo").value = S.repo;
+  if (S.view === "review") { $("meta").textContent = `Data from ${when(DATA.generated, true)}`; weeks(R.review || []); return; }
   $("repo").value = S.repo; $("scale").value = S.scale; $("reset").classList.toggle("on", !!S.zoom);
   for (const b of document.querySelectorAll("[data-range]")) b.setAttribute("aria-pressed", !S.zoom && S.range === b.dataset.range);
   $("meta").textContent = `Data from ${when(DATA.generated, true)}`;
@@ -309,6 +330,27 @@ function strip(R, t0, t1) {
     };
     new ResizeObserver(paint).observe(fig);
   }
+}
+function weeks(rows) {
+  const box = $("rstrip"); box.textContent = "";
+  if (!rows.length) { box.append(h("div", "card tile sub", "No review records for this repo; run trend.py with --prs.")); return; }
+  WEEKLY.forEach(([name, what, unit], i) => {
+    const pts = rows.filter(r => r[i + 2] != null), last = pts[pts.length - 1], card = h("div", "card tile"), fig = h("div", "fig");
+    card.append(h("h2", "", name), h("div", "sub", what), h("b", "", last ? num(last[i + 2]) + unit : "–"), fig); box.appendChild(card);
+    const svg = el("svg", { role: "img", "aria-label": `${name} by week` }, fig);
+    const paint = () => {
+      const W = fig.clientWidth, H = fig.clientHeight, hi = Math.max(unit === "%" ? 100 : 0, ...pts.map(r => r[i + 2])) || 1, bw = W / rows.length;
+      svg.textContent = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      rows.forEach((r, j) => {
+        const v = r[i + 2], bh = v == null ? 0 : Math.max(v / hi * (H - 16), 1);
+        const bar = el("rect", { x: j * bw + 1, y: H - 14 - bh, width: Math.max(bw - 2, 1), height: bh, rx: 2, fill: j === rows.length - 1 ? "var(--s1)" : "var(--axis)" }, svg);
+        el("title", {}, bar, `Week of ${when(r[0])}: ${v == null ? "no reviewed PR" : num(v) + unit} (${r[1]} merged PRs)`);
+      });
+      el("text", { x: 0, y: H - 2, class: "axis" }, svg, when(rows[0][0]));
+      el("text", { x: W, y: H - 2, "text-anchor": "end", class: "axis" }, svg, "week of " + when(rows[rows.length - 1][0]));
+    };
+    new ResizeObserver(paint).observe(fig);
+  });
 }
 toolbar(); render();
 }
