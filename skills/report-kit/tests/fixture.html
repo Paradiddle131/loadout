@@ -407,6 +407,8 @@ p { text-wrap: pretty }
 .is-stacked td.rk-num { display: flex; flex-direction: column; gap: var(--s1) }
 .is-stacked td.rk-num:has(.rk-meter) { gap: var(--s2) } .is-stacked td.rk-num .rk-meter { margin-left: 0 } .is-stacked .rk-meter b { text-align: left }
 .is-stacked .rk-cell-label { display: inline-flex; gap: 6px; align-items: center; font: 400 var(--t-word)/1.25 var(--sans) }
+/* a text value sits under its label, as a number does: inline, the two would run together with no space between them */
+.is-stacked td:not(.rk-num):not(.rk-wide) > .rk-cell-label { display: flex; margin-bottom: var(--s1) }
 
 /* compact: a sort bar of two columns, and each number beside its column's mark alone */
 .rk-stack-compact.is-stacked thead tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
@@ -822,20 +824,12 @@ button[data-tip], a[data-tip] { cursor: pointer }
   RK.dialog = { open, close };
   (RK.inits = RK.inits || []).push(init);
 })();
-/* report-kit sortable table. Markup: <table class="rk-table" data-rk-sort> whose header cells carry
-   data-sort="default" (the column that restores the page's own order), "number" or "text", each holding one
-   <button type="button">; a cell's sort value is its data-v, else its text. Numbers sort highest first on the
-   first press, text A to Z; a second press reverses. Ties keep the page's order.
-   Options on the table:
-     data-rk-sort="toggle"        two states: every press flips its column, and nothing returns to the page's own
-                                  order (a default column then flips the page's order too); no column needs to be
-                                  the default
-     data-rk-sort-group="name"    tables in one group share one sort: sorting one sorts the others the same way
-     data-rk-sort-restored="..."  what the live region says when the page's own order comes back
-     data-rk-flip                 rows slide to their new places (not under reduced motion)
-     data-rk-stack-at="40rem"     with rk-stack: the container width under which rows stack (default 56rem)
-   Header labels flow inline, so a wrapped label keeps its column's mark on its first word and the direction mark
-   on its last. Event rk:sort {detail: {table, key, dir}} on the table (not on the tables a group sorts with it). */
+/* report-kit sortable table. Markup: <table class="rk-table" data-rk-sort> whose header cells carry data-sort="default",
+   "number" or "text", each holding one <button>. A cell sorts by its data-v, else its text. Numbers sort highest
+   first, text A to Z; a second press reverses; ties keep the page's order.
+   Options on the table: data-rk-sort="toggle" (every press flips; no return to the page's own order),
+   data-rk-sort-group="name" (tables in a group sort together), data-rk-sort-restored="..." (live-region text on return),
+   data-rk-flip (animated rows), data-rk-stack-at="40rem" (with rk-stack). Event rk:sort {detail: {table, key, dir}} on the table. */
 (() => {
   const RK = (window.ReportKit = window.ReportKit || {});
   const MARK = '<svg class="rk-sort-mark" viewBox="0 0 10 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" ' +
@@ -852,7 +846,7 @@ button[data-tip], a[data-tip] { cursor: pointer }
   }
   const heads = table => [...table.tHead.rows[0].cells];
   const toggles = table => table.dataset.rkSort === "toggle";
-  // the label's first word keeps the column's mark and its last word keeps the direction mark, on any wrap
+  // the first word keeps the column mark and the last the direction mark, whatever the wrap
   function glue(b) {
     const label = b.querySelector(".rk-label");
     const mark = b.querySelector(":scope > .rk-mark");
@@ -901,7 +895,7 @@ button[data-tip], a[data-tip] { cursor: pointer }
     if (table.classList.contains("rk-stack")) stack(table, hs);
   }
   const labelOf = th => ((th.querySelector(".rk-label") || th).textContent || "").trim();
-  // sorts a table and marks its heads; speak: say so in the table's live region
+  // speak: also announce the sort in the table's live region
   function apply(table, col, kind, dir, speak) {
     sort(table, col, kind, dir);
     for (const h of heads(table)) if (h.dataset.sort) h.setAttribute("aria-sort", h.cellIndex === col ? dir : "none");
@@ -912,7 +906,7 @@ button[data-tip], a[data-tip] { cursor: pointer }
       : kind === "default" ? "In the page's own order, reversed."
       : `Sorted by ${labelOf(th)}, ${kind === "text" ? (dir === "ascending" ? "A to Z" : "Z to A") : dir === "descending" ? "highest first" : "lowest first"}.`;
   }
-  // the stacked layout: each value carries its column's head (its mark and words; the mark alone in rk-stack-compact)
+  // stacked layout: each value carries its column's head (the mark alone in rk-stack-compact)
   function stack(table, hs) {
     for (const r of table.tBodies[0].rows) for (const c of r.cells) {
       const h = hs[c.cellIndex];
@@ -959,18 +953,11 @@ button[data-tip], a[data-tip] { cursor: pointer }
   RK.tableSort = { sort, apply: (table, col, kind, dir) => apply(table, col, kind, dir, false) };
   (RK.inits = RK.inits || []).push(init);
 })();
-/* report-kit definition bubble. Any element with data-tip="text" shows the text in one bubble on hover, on
-   keyboard focus and on tap (a tap shows it for a moment); Escape closes it. Screen readers get the same text
-   through aria-describedby, added when the element has none, and a non-control element is made focusable.
-   Options on the bubble, <div class="rk-tip" id="rk-tip" data-pin hidden></div> (made when absent):
-   data-pin lets a click or Enter on a non-control element pin its definition, which can then be dragged by its
-   handle (or moved with the arrow keys) and closed; data-tip-more="#id" on the element adds a link to a fuller
-   entry, labelled by data-tip-more-label. A bubble on an element the keyboard rests on stays through a scroll and
-   follows it; the pointer's bubble closes on a scroll. With the kit scoped to part of a page, each root has its
-   own bubble, inside the root (so it wears the root's tokens). Inside an open modal <dialog> the bubble moves into
-   the dialog while it shows (the rest of the page is inert and under the dialog's top layer), goes home when the
-   dialog closes, and the first Escape closes the bubble, not the dialog. API: ReportKit.tip.show(el), .hide(),
-   .unpin(). */
+/* report-kit definition bubble: an element with data-tip="text" shows it on hover, focus and tap; Escape closes it.
+   Options on the bubble (<div class="rk-tip" data-pin>): data-pin lets a click or Enter pin a non-control element
+   (draggable, closable); data-tip-more="#id" links to a fuller entry, labelled by data-tip-more-label. In an open
+   modal dialog the bubble lives inside it, and the first Escape closes the bubble, not the dialog.
+   API: ReportKit.tip.show(el), .hide(), .unpin(). */
 (() => {
   const RK = (window.ReportKit = window.ReportKit || {});
   const GRIP = '<svg viewBox="0 0 8 12" width="8" height="12" aria-hidden="true" fill="currentColor"><circle cx="2" cy="2" r="1.1"/>' +
@@ -1023,12 +1010,11 @@ button[data-tip], a[data-tip] { cursor: pointer }
       const top = below ? r.bottom + 8 : Math.max(8, r.top - 8 - b.height);
       moveTo(left, top);
     }
-    // left, top in viewport px; a pinned bubble lives in page coordinates, so it scrolls with what it explains
+    // left, top are viewport px; a pinned bubble is in page coordinates, so it scrolls with its element
     function moveTo(left, top) {
       const vw = document.documentElement.clientWidth, vh = innerHeight, b = box.getBoundingClientRect();
       left = Math.max(8, Math.min(left, vw - 8 - b.width));
       top = Math.max(8, Math.min(top, Math.max(8, vh - 8 - b.height)));
-      // a pinned bubble is placed against the page, or against its dialog (the dialog is its containing block)
       let ox = 0, oy = 0;
       if (pinned) {
         const d = box.parentElement.closest("dialog");
@@ -1088,7 +1074,7 @@ button[data-tip], a[data-tip] { cursor: pointer }
       box.setAttribute("aria-hidden", "true");
       box.hidden = true;
       const el = owner; owner = null;
-      // back on its element, quietly: the definition was just closed, so focus does not reopen it
+      // refocus quietly: a closed definition must not reopen on focus
       if (refocus && el && document.contains(el)) { quiet = true; el.focus({ preventScroll: true }); quiet = false; }
     }
 
@@ -1129,7 +1115,7 @@ button[data-tip], a[data-tip] { cursor: pointer }
     // Tab from a pinned element goes into its bubble, so the keyboard can move and close it
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") {
-        // inside a modal dialog, one Escape closes the innermost thing: the bubble first, then the dialog
+        // in a dialog, Escape closes the bubble first, then the dialog
         if ((pinned || !box.hidden) && box.parentElement.closest("dialog[open]")) e.preventDefault();
         if (pinned) unpin(true); else hide(true);
         return;
@@ -1139,9 +1125,8 @@ button[data-tip], a[data-tip] { cursor: pointer }
         box.querySelector(".rk-tip-handle").focus({ preventScroll: true });
       }
     });
-    // a scroll closes the pointer's bubble; the keyboard's stays on its element (the browser scrolls a focused
-    // element into view, which would otherwise close the bubble it just opened) and follows it
-    // (captured, so a scroll inside a box, a dialog's list included, counts too)
+    // a scroll closes the pointer's bubble; the keyboard's follows its element, since the browser's scroll into view
+    // would close the bubble it just opened. Captured, so scrolls inside boxes count too.
     addEventListener("scroll", () => {
       if (pinned || !owner) return;
       if (document.activeElement === owner && owner.matches(":focus-visible") && !box.hidden) place(owner); else hide(true);

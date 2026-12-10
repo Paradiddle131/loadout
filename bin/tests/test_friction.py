@@ -70,7 +70,7 @@ elif method == "POST" and endpoint.endswith("/issues"):
     (d / "issues.json").write_text(json.dumps(issues + [out]))
 elif method == "POST" and endpoint.endswith("/comments"):
     posted = load("comments.json", [])
-    out = {"id": len(posted) + 1, "endpoint": endpoint, "body": payload["body"]}
+    out = {"id": len(posted) + 1, "endpoint": endpoint, "body": payload["body"].replace("\u200b", "")}  # as GitHub
     (d / "comments.json").write_text(json.dumps(posted + [out]))
     mangle, body = os.environ.get("STUB_MANGLE"), out["body"]
     if mangle:
@@ -238,6 +238,7 @@ def test_note_text_cannot_leave_the_code_block(fx: Fx) -> None:
     (["a key PLANTED-SECRET here"], "gitleaks"),
     (["fine", "--workaround", "a key PLANTED-SECRET here"], "gitleaks"),
     (["worked in acme-private today"], "check-generic"),  # a deny-list word
+    (["worked in acme-\u00adprivate today"], "check-generic"),  # split by a format character
     (["the example-owner account"], "check-generic"),  # the origin's owner
     (["as filed in #12"], "check-generic"),  # an issue number
 ])
@@ -250,6 +251,14 @@ def test_a_note_that_names_a_secret_or_the_owners_world_is_refused_and_stored_no
     for word in ("PLANTED", "acme", "example-owner", "#12"):
         assert word not in done.stderr
     assert not fx.log.exists() and fx.calls() == []
+
+
+def test_a_note_stored_as_it_was_not_scanned_is_never_posted(fx: Fx) -> None:
+    fx.log.parent.mkdir(parents=True)
+    fx.log.write_text(json.dumps({"at": "2000-01-01", "kind": "note", "note": "a key PLANTED-\u00adSECRET"}) + "\n")
+    (fx.bin / "gitleaks").unlink()  # flush scans nothing: it keeps what was not stored as scanned
+    assert fx.run("flush").returncode == 0
+    assert "PLANTED" not in "".join(fx.comments()) and "kept in the log only: 1" in fx.comments()[0]
 
 
 def test_a_secret_past_the_text_cap_is_still_refused(fx: Fx) -> None:
@@ -305,6 +314,18 @@ def test_a_note_that_is_not_utf8_is_kept_mended(fx: Fx) -> None:
                           text=True, timeout=30, env=fx.env(), stdin=subprocess.DEVNULL)
     assert done.returncode == 0, done.stderr
     assert fx.lines()[0]["note"].endswith(" broke") and "caf" in fx.comments()[0]
+
+
+def test_a_long_note_ends_in_a_cut_mark_and_a_format_character_never_reaches_github(fx: Fx) -> None:
+    done = fx.run("note", "zero\u200bwidth " + "word " * 200)
+    assert done.returncode == 0, done.stderr
+    note = fx.lines()[0]["note"]
+    kept, mark = note.split("…")
+    assert note.startswith("zerowidth word") and len(note) <= 500 and mark == f" (+{1009 - len(kept)} chars cut)"
+    for _ in range(2):
+        assert fx.run("flush").returncode == 0
+    assert len(fx.comments()) == 1, "posted once, read back once"
+
 
 
 @pytest.mark.parametrize("case", ["comment fails", "issue list fails", "read back differs", "no gh", "no origin",
@@ -423,7 +444,7 @@ def test_a_long_log_is_posted_over_several_flushes(fx: Fx, monkeypatch: pytest.M
     monkeypatch.setenv("LOADOUT_FRICTION_LOG", str(fx.log))
     append = runpy.run_path(str(FRICTION), run_name="friction")["append"]
     for i in range(150):
-        append({"at": "x", "kind": "note", "note": f"{i} " + "y" * 600, "part": "a-skill"})
+        append({"at": "x", "kind": "note", "note": f"{i} " + "y" * 490, "part": "a-skill"})
     fx.run("flush")
     assert len(fx.comments()[0]) <= 61_000 and 0 < fx.posted() < fx.log.stat().st_size
     fx.run("flush")
@@ -474,6 +495,6 @@ def test_one_flush_runs_at_a_time(fx: Fx) -> None:
 def test_the_file_is_executable_and_self_contained() -> None:
     assert os.access(FRICTION, os.X_OK)
     imports = [x for x in FRICTION.read_text().splitlines() if x.startswith(("import ", "from "))]
-    allowed = {"argparse", "fcntl", "json", "os", "re", "shutil", "subprocess", "sys", "tempfile", "time",
+    allowed = {"argparse", "fcntl", "json", "os", "re", "shutil", "subprocess", "sys", "tempfile", "time", "unicodedata",
                "__future__", "pathlib"}
     assert {x.split()[1].split(".")[0] for x in imports} <= allowed

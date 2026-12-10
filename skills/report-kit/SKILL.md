@@ -22,23 +22,23 @@ The markup contracts and the defaults are in [REFERENCE.md](REFERENCE.md).
    A generator writes the markup and the build markers. See [`tests/build_fixture.py`](tests/build_fixture.py).
    Draw diagrams with the `draw-architecture` skill. Choose charts with the dataviz skill, then draw them with `ReportKit.plot`.
 5. **Build.** Run `node bin/build.cjs <page.html>`.
-   Run it again after every kit or generator change.
-6. **Check.** Run `node bin/check.cjs <page.html>` until it prints `0 problems`.
+   Rerun after any kit or generator change.
+6. **Check, before the first publish.** Run `node bin/check.cjs <page.html>` until it prints `0 problems`.
    Then run the impeccable detector and audit.
    Look at the page in both themes and at a phone width. `--shots <dir>` saves the pictures.
-   The checker cannot judge sense.
+   Last, an agent that sees only the page reads it; fix what it misreads.
 7. **Compare.** Hold each changed part against its "before" shot.
-   If it reads worse, keep the before, whatever the checks say.
+   If it reads worse, keep the before.
 8. **Record.** List the page's departures from the kit's defaults, and why, in `DESIGN.md`.
    Start from [`templates/DESIGN.md`](templates/DESIGN.md).
 
-The page is done when the checker and the detector are clean, the audit has no P0 or P1, and every brief line holds.
+The page is done when the checker and the detector are clean, the audit has no P0 or P1, and every brief line holds, and that reader misread nothing.
 
 ## Gaps in the kit
 
 Build a workaround in the page's own files.
 Propose the generic fix as a PR on the repo that holds this skill.
-Include what you hit and the evidence, such as a screenshot or a checker line.
+Include what you hit and its evidence.
 The owner reviews it before merge.
 
 Requirements: Node, Playwright with Chromium (`npx playwright install chromium` if it is missing), and network access to Google Fonts.

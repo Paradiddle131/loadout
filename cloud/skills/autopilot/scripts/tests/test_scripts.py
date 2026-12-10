@@ -242,9 +242,19 @@ def test_claim_keeps_its_claim_over_one_a_handoff_ended(stub: dict[str, str]) ->
     fx.joinpath("writes.log").unlink()
     lost = run("claim.sh", "7", "--wake", "abcd1234", env={**stub, "STUB_WRITES": "1"})
     assert lost.returncode == 2 and lost.stdout.strip() == "deadbeef", lost.stderr
-    assert "-X DELETE repos/example-owner/example-repo/issues/comments/99" in fx.joinpath(
-        "writes.log"
-    ).read_text()
+    writes = fx.joinpath("writes.log").read_text()
+    assert "-X DELETE repos/example-owner/example-repo/issues/comments/99" in writes
+    assert "labels/agent:claimed" not in writes, "the winner's label stays"
+
+
+def test_a_failed_claim_never_deletes_a_label_another_wake_may_hold(stub: dict[str, str]) -> None:
+    fx = Path(stub["STUB_DIR"])
+    fx.joinpath("comments.json").write_text("[]")
+    for fail in ("issues/7/labels -f", COMMENT_POST):
+        done = run("claim.sh", "7", "--wake", "abcd1234", env={**stub, "STUB_WRITES": "1", "STUB_FAIL_ON": fail})
+        assert done.returncode == 1 and "check its claims" in done.stderr, done.stderr
+        writes = fx.joinpath("writes.log").read_text() if fx.joinpath("writes.log").exists() else ""
+        assert "DELETE" not in writes and (fail == COMMENT_POST or "comments" not in writes)
 
 
 def test_claim_carries_the_session_and_reads_the_robot_prefix(stub: dict[str, str]) -> None:
@@ -333,17 +343,6 @@ def test_claim_stops_when_the_comments_cannot_be_read(stub: dict[str, str]) -> N
 COMMENT_POST = "-X POST repos/example-owner/example-repo/issues/7/comments"
 
 
-def test_claim_takes_back_its_label_when_the_comment_fails(stub: dict[str, str]) -> None:
-    """A comment that cannot be confirmed leaves no label behind and exits 1."""
-    fx = Path(stub["STUB_DIR"])
-    env = {**stub, "STUB_WRITES": "1", "STUB_FAIL_ON": COMMENT_POST}
-    done = run("claim.sh", "7", "--wake", "abcd1234", env=env)
-    assert done.returncode == 1, done.stderr
-    writes = fx.joinpath("writes.log").read_text()
-    assert "issues/7/labels -f labels[]=agent:claimed" in writes
-    assert "-X DELETE repos/example-owner/example-repo/issues/7/labels/agent:claimed" in writes
-
-
 def test_claim_keeps_a_comment_that_landed_although_its_answer_was_lost(
     stub: dict[str, str],
 ) -> None:
@@ -358,16 +357,6 @@ def test_claim_keeps_a_comment_that_landed_although_its_answer_was_lost(
     done = run("claim.sh", "7", "--wake", "abcd1234", env=env)
     assert done.returncode == 0 and done.stdout.strip() == "abcd1234", done.stderr
     assert "DELETE" not in fx.joinpath("writes.log").read_text()
-
-
-def test_claim_leaves_no_label_when_labelling_fails(stub: dict[str, str]) -> None:
-    fx = Path(stub["STUB_DIR"])
-    env = {**stub, "STUB_WRITES": "1", "STUB_FAIL_ON": "issues/7/labels -f"}
-    done = run("claim.sh", "7", "--wake", "abcd1234", env=env)
-    assert done.returncode == 1, done.stderr
-    writes = fx.joinpath("writes.log").read_text()
-    assert "comments" not in writes, "no claim comment after a failed label"
-    assert "-X DELETE repos/example-owner/example-repo/issues/7/labels/agent:claimed" in writes
 
 
 def test_file_issue_fails_when_the_create_answers_no_issue(stub: dict[str, str]) -> None:
