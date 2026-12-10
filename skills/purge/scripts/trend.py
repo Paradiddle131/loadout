@@ -148,18 +148,24 @@ def gh_pages(path: str, repo: str) -> list[dict]:
         page += 1
 
 
+def slug(repo: str) -> str | None:
+    """owner/name of the origin remote, if there is one."""
+    done = subprocess.run(["git", "remote", "get-url", "origin"], cwd=repo, capture_output=True, text=True)
+    found = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", done.stdout.strip())
+    return found.group(1) if found else None
+
+
 def pull_requests(repo: str, known: dict[str, dict]) -> list[dict]:
     """Merged PRs with their review records; a PR already in the cache is not fetched again."""
-    url = sh("git", "remote", "get-url", "origin", cwd=repo).strip()
-    slug = re.search(r"[:/]([^/:]+/[^/]+?)(\.git)?/?$", url).group(1)
-    merged = sorted((p for p in gh_pages(f"repos/{slug}/pulls?state=closed", repo) if p["merged_at"]),
+    full = slug(repo)
+    merged = sorted((p for p in gh_pages(f"repos/{full}/pulls?state=closed", repo) if p["merged_at"]),
                     key=lambda p: p["merged_at"])
     prs = []
     for p in merged:
         if str(p["number"]) in known:
             prs.append(known[str(p["number"])])
             continue
-        bodies = [c["body"] for c in gh_pages(f"repos/{slug}/issues/{p['number']}/comments", repo)]
+        bodies = [c["body"] for c in gh_pages(f"repos/{full}/issues/{p['number']}/comments", repo)]
         t = int(datetime.fromisoformat(p["merged_at"].replace("Z", "+00:00")).timestamp())
         prs.append({"n": p["number"], "t": t, "title": p["title"][:100]} | records(bodies))
     return prs
@@ -232,7 +238,8 @@ def main() -> int:
         cuts = purges(points)
         st = {k: status(v, k, allow[k]) for k, v in rows.items()}
         since = cuts[-1][0] if cuts else points[-1]["t"] - 2 * WEEK  # where the page's zoom starts
-        cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since}
+        url = f"https://github.com/{full}" if (full := slug(repo)) else None  # the page links commits and PRs here
+        cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url}
         print(f"{name} @ {points[-1]['sha'][:7]}")
         for k, s in st.items():
             worst = max(worst, ["ok", "amber", "red"].index(s["status"]))
@@ -246,7 +253,7 @@ def main() -> int:
         a.json.write_text(json.dumps(cache, separators=(",", ":")))
     if a.html:
         view = {"generated": cache["generated"], "repos": {
-            n: {k: r[k] for k in ("series", "status", "purges", "since")} for n, r in cache["repos"].items()}}
+            n: {k: r[k] for k in ("series", "status", "purges", "since", "url")} for n, r in cache["repos"].items()}}
         page = Path(__file__).with_name("trend.html").read_text()
         data = json.dumps(view, separators=(",", ":")).replace("<", "\\u003c")  # a title holding </script>
         a.html.write_text(page.replace("/*DATA*/null", data))
