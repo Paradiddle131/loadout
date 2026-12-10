@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "trend.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import trend  # noqa: E402
@@ -57,7 +59,7 @@ def run(repo: Path, out: Path, *extra: str) -> subprocess.CompletedProcess:
                            "--html", str(out.with_suffix(".html")), *extra], capture_output=True, text=True)
 
 
-def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
+def regrowth_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
@@ -69,7 +71,11 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     git(repo, "merge", "-q", "--no-ff", "-m", "</script><b>merged</b>", "side", when=20_002 * DAY)
     commit(repo, 20_003, {"a.py": "# " + "word " * 13 + "\nx = 1\n"})  # +30% in two days
     commit(repo, 20_004, {"check-b.sh": None})  # an unrelated cut
+    return repo
 
+
+def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
+    repo = regrowth_repo(tmp_path)
     done = run(repo, tmp_path / "t.json")
     assert done.returncode == 1, done.stdout + done.stderr
     data = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
@@ -78,3 +84,35 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
 
     assert run(repo, tmp_path / "t.json", "--allow", "comment_words=30").returncode == 0
+
+
+PAGE = r"""
+const { chromium } = require("playwright");
+(async () => {
+  const b = await chromium.launch(), out = {};
+  const open = async store => { const p = await b.newPage();
+    if (store) await p.addInitScript(s => localStorage.setItem("bloat-watch", s), JSON.stringify(store));
+    await p.goto("file://" + process.argv[2]); return p; };
+  let p = await open();
+  out.first = await p.textContent("#rows tr td");
+  await p.click("#rows tr"); out.focused = await p.locator("#svg path.line").count();
+  await p.click("#rangeBtn"); await p.fill(".pop input >> nth=0", "2100-01-01T00:00"); await p.fill(".pop input >> nth=1", "2100-01-02T00:00");
+  await p.click(".pop button[type=submit]"); out.stored = await p.evaluate(() => localStorage.getItem("bloat-watch"));
+  p = await open({ range: ["x", null], scale: "weird", sort: "bogus" });
+  out.svg = await p.innerHTML("#svg"); out.scale = await p.inputValue("#scale");
+  console.log(JSON.stringify(out)); await b.close();
+})();
+"""
+
+
+def test_page_sorts_riskiest_first_focuses_and_refuses_bad_ranges(tmp_path):
+    if subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
+        pytest.skip("node with playwright not installed")
+    run(regrowth_repo(tmp_path), tmp_path / "t.json")
+    (tmp_path / "page.cjs").write_text(PAGE)
+    done = subprocess.run(["node", str(tmp_path / "page.cjs"), str(tmp_path / "t.html")], capture_output=True, text=True)
+    out = json.loads(done.stdout or "{}")
+    assert out.get("first") == "Comment words", done.stderr  # the one red measure
+    assert out["focused"] == 1
+    assert '"range":[' not in (out["stored"] or "")  # a future custom range is refused
+    assert "NaN" not in out["svg"] and out["scale"] == "auto"

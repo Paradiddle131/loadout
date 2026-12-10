@@ -4,165 +4,355 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bloat watch</title>
-<meta name="claude:search" content="A one-page dashboard of what code purges cut and whether it grows back: test counts, comment, doc and rule words, checks, code size, gate time and review rounds per repository over time. Each small chart shows the whole history, the purge, and a zoom since it with the allowed growth shaded; a status per measure turns amber or red when it grows too fast.">
+<meta name="claude:search" content="A monitoring dashboard of what code purges cut and whether it grows back. One large line chart rebases every size measure (tests, test code, comments, docs, rules, checks, app code) to 100 at its post-purge low. A sortable measure table, riskiest first, focuses one or several lines; a repository picker, a date range picker with presets and drag-to-zoom on the chart scope the view; tiles show gate time and review rounds.">
 <style>
-:root { --bg:rgb(247,246,242); --card:rgb(255,255,255); --ink:rgb(22,32,46); --mute:rgb(90,100,114); --grid:rgb(231,231,231); --axis:rgb(194,194,194); --line:rgb(22,32,46);
-  --band:rgba(22,32,46,.07); --allow:rgba(10,172,35,.14); --ok:rgb(10,138,31); --amber:rgb(183,120,0); --red:rgb(220,60,61); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:rgb(17,17,17); --card:rgb(25,25,25); --ink:rgb(236,236,236); --mute:rgb(163,163,163); --grid:rgb(48,48,48);
-  --axis:rgb(71,71,71); --line:rgb(236,236,236); --band:rgba(255,255,255,.07); --allow:rgba(83,197,86,.18); --ok:rgb(83,197,86); --amber:rgb(251,179,21); --red:rgb(255,107,107); } }
-:root[data-theme=dark] { --bg:rgb(17,17,17); --card:rgb(25,25,25); --ink:rgb(236,236,236); --mute:rgb(163,163,163); --grid:rgb(48,48,48);
-  --axis:rgb(71,71,71); --line:rgb(236,236,236); --band:rgba(255,255,255,.07); --allow:rgba(83,197,86,.18); --ok:rgb(83,197,86); --amber:rgb(251,179,21); --red:rgb(255,107,107); }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.35 Inter, system-ui, sans-serif; }
-main { max-width:1440px; margin:0 auto; padding:20px 24px; }
-h1 { font:600 22px/1.2 system-ui, sans-serif; margin:0; }
-.top { display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
-.verdict { font-size:16px; margin:8px 0 4px; }
-.key { color:var(--mute); font-size:12.5px; display:flex; gap:18px; flex-wrap:wrap; margin-bottom:12px; }
-.key i { display:inline-block; width:14px; height:10px; vertical-align:-1px; margin-right:5px; border-radius:2px; }
-.grid { display:grid; grid-template-columns:190px 1fr 1fr; gap:4px 10px; }
-.head { font-weight:600; padding:4px 0; border-bottom:1px solid var(--axis); }
-.label { padding:6px 0; border-top:1px solid var(--grid); }
-.label b { display:block; font-weight:600; }
-.label span { color:var(--mute); font-size:12px; }
-.cell { display:grid; grid-template-columns:150px 1fr; align-items:center; gap:6px; border-top:1px solid var(--grid);
-  padding:4px 0 4px 8px; border-left:4px solid transparent; }
-.cell.ok { border-left-color:var(--ok); } .cell.amber { border-left-color:var(--amber); } .cell.red { border-left-color:var(--red); }
-.num { font-variant-numeric:tabular-nums; }
-.num b { font-size:17px; display:block; }
-.num small { color:var(--mute); font-size:12px; display:block; }
-.chip { font-size:11.5px; font-weight:600; }
-.ok .chip { color:var(--ok); } .amber .chip { color:var(--amber); } .red .chip { color:var(--red); }
-svg { width:100%; height:54px; display:block; overflow:visible; }
-.empty { color:var(--mute); font-size:12px; }
-.axis { font-size:11px; fill:var(--mute); }
-#tip { position:fixed; pointer-events:none; background:var(--card); color:var(--ink); border:1px solid var(--axis);
-  border-radius:6px; padding:6px 8px; font-size:12px; max-width:360px; display:none; box-shadow:0 2px 8px rgba(0,0,0,.15); }
-.num .repo { display:none; }
-@media (max-width:900px) { .num .repo { display:block; } .head { display:none; } .grid { grid-template-columns:1fr; } .label { border:0; padding-top:12px; } }
+/* VOICE: a quiet ops console; numbers first, no decoration.
+   IDEA: a rebased index chart like a markets terminal: every measure starts at 100 at its own post-purge low.
+   PICTURE: one large multi-line chart with purge marks, a crosshair readout, drag-to-zoom and the focused measure's allowance.
+   COLOUR and TYPE: neutral surfaces, seven fixed categorical hues for measures, status colours only with icons; Inter.
+   LAYOUT: one toolbar of pickers, chart with a sortable measure table beside it, process tiles below. */
+:root{color-scheme:light;--bg:rgb(246,246,244);--card:rgb(255,255,255);--ink:rgb(25,25,25);--mute:rgb(102,102,102);--faint:rgb(138,138,138);--grid:rgb(231,231,231);--axis:rgb(194,194,194);--hair:rgba(11,11,11,.12);
+ --wash:rgba(25,25,25,.05);--brush:rgba(37,125,224,.12);--s1:rgb(37,125,224);--s2:rgb(244,114,48);--s3:rgb(0,184,148);--s4:rgb(242,166,0);--s5:rgb(238,127,172);--s6:rgb(0,138,23);--s7:rgb(106,76,226);
+ --ok:rgb(0,108,16);--amber:rgb(168,107,0);--red:rgb(196,43,44);--focus:rgb(37,125,224)}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){color-scheme:dark;--bg:rgb(17,17,17);--card:rgb(25,25,25);--ink:rgb(239,239,239);--mute:rgb(156,156,156);--faint:rgb(122,122,122);--grid:rgb(48,48,48);--axis:rgb(71,71,71);--hair:rgba(255,255,255,.12);
+ --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}}
+:root[data-theme=dark]{color-scheme:dark;--bg:rgb(17,17,17);--card:rgb(25,25,25);--ink:rgb(239,239,239);--mute:rgb(156,156,156);--faint:rgb(122,122,122);--grid:rgb(48,48,48);--axis:rgb(71,71,71);--hair:rgba(255,255,255,.12);
+ --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1320px;margin:0 auto;padding:18px max(3vw,14px) 32px}
+h1{font-size:20px;font-weight:650;margin:0 6px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:14px}
+.field{position:relative;display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--hair);border-radius:8px;padding:0 4px 0 10px;min-height:36px}
+.field>span{font-size:12px;color:var(--mute)}
+select,.btn,input{font:inherit;color:inherit;background:transparent;border:0;min-height:34px}
+select{padding:0 6px;cursor:pointer;font-weight:600}
+select option{background:var(--card);color:var(--ink)}
+.btn{cursor:pointer;padding:0 10px;border-radius:6px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{background:var(--wash)}
+select:focus-visible,.btn:focus-visible,th button:focus-visible,tr:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.meta{color:var(--faint);font-size:12.5px;margin-left:auto}
+.pop{position:absolute;top:calc(100% + 6px);left:0;z-index:20;background:var(--card);border:1px solid var(--hair);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);width:300px;padding:6px;display:none}
+.pop.open{display:block}
+.pop button.opt{all:unset;box-sizing:border-box;display:flex;width:100%;padding:8px 10px;border-radius:6px;cursor:pointer;gap:8px}
+.pop button.opt:hover,.pop button.opt:focus-visible{background:var(--wash)}
+.pop button.opt .ck{width:16px;font-weight:700}
+.pop button.opt small{margin-left:auto;color:var(--faint)}
+.pop .custom{border-top:1px solid var(--grid);margin-top:6px;padding:8px 6px 4px;display:grid;gap:6px}
+.pop .custom label{display:grid;grid-template-columns:44px 1fr;align-items:center;font-size:12px;color:var(--mute)}
+.pop .custom input{border:1px solid var(--hair);border-radius:6px;padding:0 6px;font-size:13px;color:var(--ink)}
+.pop .custom .btn{justify-self:end;background:var(--ink);color:var(--card)}
+.card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 440px}
+.chart{padding:14px 10px 8px 14px;border-right:1px solid var(--hair);position:relative}
+h2{font-size:13px;font-weight:600;margin:0 0 2px}
+.sub{color:var(--mute);font-size:12px}
+.fig{position:relative;height:440px;margin-top:6px;touch-action:pan-y}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;user-select:none}
+#reset{position:absolute;top:14px;right:12px;display:none;background:var(--card);border:1px solid var(--hair);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+#reset.on{display:inline-flex}
+.side{padding:14px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{font-size:11.5px;font-weight:500;color:var(--mute);text-align:right;padding:0;border-bottom:1px solid var(--grid)}
+th button{all:unset;cursor:pointer;padding:6px 6px;display:block;text-align:inherit;width:100%;box-sizing:border-box}
+th button:hover{color:var(--ink)}
+th[aria-sort] button{color:var(--ink);font-weight:600}
+th[aria-sort=ascending] button::after{content:" ↑"}th[aria-sort=descending] button::after{content:" ↓"}
+th:first-child{text-align:left}
+td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
+td:first-child{text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--wash)}
+tbody tr.dim td{opacity:.38}
+tbody tr.sel td:first-child{font-weight:600}
+.key{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:3px;margin-right:8px}
+.hint{color:var(--faint);font-size:11.5px;margin-top:8px}
+.ok{color:var(--ok)}.amber{color:var(--amber)}.red{color:var(--red)}
+.strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.tile{padding:12px 14px}
+.tile b{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+.tile .fig{height:64px;margin-top:4px}
+.pill{display:inline-flex;gap:5px;align-items:center;font-weight:600;font-size:12.5px;padding:1px 8px;border-radius:99px;border:1px solid currentColor}
+#tip{position:fixed;pointer-events:none;z-index:30;background:var(--card);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.14);display:none;min-width:220px;max-width:340px}
+#tip .t{color:var(--mute);margin-bottom:4px}
+#tip .r{display:flex;gap:8px;align-items:center;padding:1px 0}
+#tip .r b{font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+#tip .r span:last-child{color:var(--mute);margin-left:auto;padding-left:10px}
+#tip .c{color:var(--mute);margin-top:4px;border-top:1px solid var(--grid);padding-top:4px}
+.axis{font-size:11px;fill:var(--mute)}
+@media (max-width:1040px){.main{grid-template-columns:1fr}.chart{border-right:0;border-bottom:1px solid var(--hair)}}
+@media (max-width:600px){.fig{height:300px}.strip{grid-template-columns:1fr}.meta{margin-left:0;width:100%}td,th button{padding-left:3px;padding-right:3px}.wide{display:none}.pop{width:min(300px,92vw)}}
+@media (prefers-reduced-motion:no-preference){.line{transition:opacity .15s}}
 </style>
 </head>
 <body>
 <main>
-<div class="top"><h1>Bloat watch</h1><span id="when" class="key"></span></div>
-<p class="verdict" id="verdict"></p>
-<div class="key">
-  <span><i style="background:var(--band)"></i>purge commits</span>
-  <span><i style="background:var(--line);height:2px"></i>value at each commit on the default branch</span>
-  <span><i style="background:var(--allow)"></i>allowed growth since the low after its last purge</span>
-  <span>left: whole history · right: since the last purge, zoomed</span>
+<div class="bar">
+  <h1>Bloat watch</h1>
+  <label class="field"><span>Repo</span><select id="repo"></select></label>
+  <div class="field" id="rangeField"><span>Range</span><button class="btn" id="rangeBtn" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
+    <div class="pop" id="rangePop" role="dialog" aria-label="Choose a time range"></div></div>
+  <label class="field"><span>Show</span><select id="group"></select></label>
+  <label class="field"><span>Scale</span><select id="scale"><option value="auto">Auto</option><option value="linear">Linear</option><option value="log">Log</option></select></label>
+  <span class="meta" id="meta"></span>
 </div>
-<div class="grid" id="grid"></div>
+<section class="card main">
+  <div class="chart">
+    <h2>Size measures, rebased to 100 at each one's low after its purge</h2>
+    <div class="sub" id="sub"></div>
+    <button class="btn" id="reset" type="button">↺ Reset zoom</button>
+    <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Line chart of the size measures over time, rebased to 100"></svg></div>
+  </div>
+  <div class="side">
+    <h2>Measures <button class="btn" id="all" type="button" style="display:none;min-height:24px;font-size:12px;font-weight:500;float:right">Show all</button></h2>
+    <table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table>
+    <div class="hint" id="hint">Click a measure to show only it; Ctrl, Cmd or Shift-click to add more. Drag across the chart to zoom; double-click or Esc resets.</div>
+  </div>
+</section>
+<section class="strip" id="strip"></section>
 <div id="tip"></div>
 </main>
 <script>
+{
 const DATA = /*DATA*/null;
-const MEASURES = [
-  ["tests", "Test functions", "def test_ / it( in test files"],
-  ["test_lines", "Test code lines", "non-blank, non-comment"],
-  ["gate_seconds", "Gate run time", "seconds, median of last 5 PRs"],
-  ["comment_words", "Comment words", "comments and docstrings"],
-  ["doc_words", "Doc words", "markdown for people"],
-  ["rules_words", "Rules words", "agent rules, skills, agents"],
-  ["checks", "Checks", "make targets + check scripts"],
-  ["code_lines", "App code lines", "non-blank, non-comment"],
-  ["review_rounds", "Review rounds", "per PR, mean of last 10"],
-  ["must_fix", "Must-fix findings", "per PR, mean of last 10"],
-];
-const WEEK = 7 * 86400, repos = Object.keys(DATA.repos), grid = document.getElementById("grid"), tip = document.getElementById("tip");
-const esc = t => String(t).replace(/[&<>"]/g, c => "&#" + c.charCodeAt(0) + ";");
-const fmt = v => v >= 10000 ? (v / 1000).toFixed(1) + "k" : (Math.round(v * 10) / 10).toLocaleString();
-const day = t => new Date(t * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-const NS = "http://www.w3.org/2000/svg";
-const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
-const all = repos.flatMap(r => Object.values(DATA.repos[r].series).flat());
-const t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]), DATA.generated);
-const cut = Math.min(...repos.map(r => DATA.repos[r].since));
-const W = 600, H = 54, SPLIT = 0.3 * W, GAP = 10;
-const xL = t => (t - t0) / Math.max(cut - t0, 1) * (SPLIT - GAP);
-const xR = t => SPLIT + (t - cut) / Math.max(t1 - cut, 1) * (W - SPLIT);
+const DAY = 86400, WEEK = 7 * DAY;
+const SIZE = [["tests", "Test functions", "Tests"], ["test_lines", "Test code lines", "Tests"],
+  ["comment_words", "Comment words", "Prose"], ["doc_words", "Doc words", "Prose"], ["rules_words", "Rules words", "Prose"],
+  ["checks", "Checks", "Size"], ["code_lines", "App code lines", "Size"]];
+const PROCESS = [["gate_seconds", "Gate run time", "seconds, median of last 5 PRs"],
+  ["review_rounds", "Review rounds", "per PR, mean of last 10"], ["must_fix", "Must-fix findings", "per PR, mean of last 10"]];
+const GROUPS = [["", "All measures"], ["risk", "Over their pace"], ["Tests", "Tests"], ["Prose", "Prose"], ["Size", "Size"]];
+const PRESETS = [["purge", "Since last purge"], ["1d", "Last 24 hours", DAY], ["3d", "Last 3 days", 3 * DAY], ["7d", "Last 7 days", WEEK],
+  ["14d", "Last 14 days", 2 * WEEK], ["30d", "Last 30 days", 30 * DAY], ["all", "All history"]];
+const ICON = { ok: "✓", amber: "▲", red: "✕" }, RANK = { ok: 0, amber: 1, red: 2 };
+const COLS = [["name", "Measure"], ["now", "Now"], ["grown", "Since low"], ["view", "In view", "wide"], ["pace", "Pace"]];
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; };
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const color = k => `var(--s${SIZE.findIndex(m => m[0] === k) + 1})`;
+const num = v => v >= 10000 ? (v / 1000).toFixed(1) + "k" : (Math.round(v * 10) / 10).toLocaleString();
+const pct = v => v == null ? "–" : (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(Math.abs(v) < 10 ? 1 : 0) + "%";
+const when = (t, time) => new Date(t * 1000).toLocaleString(undefined, time ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric" });
+const local = t => { const d = new Date(t * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+const store = (() => { try { return JSON.parse(localStorage.getItem("bloat-watch") || "{}"); } catch { return {}; } })();
+const repos = Object.keys(DATA.repos);
+const okRange = r => Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] < Math.min(r[1], DATA.generated);
+const S = { repo: repos.includes(store.repo) ? store.repo : repos[0],
+  range: PRESETS.some(p => p[0] === store.range) || okRange(store.range) ? store.range : "purge",
+  scale: ["auto", "linear", "log"].includes(store.scale) ? store.scale : "auto",
+  sort: Array.isArray(store.sort) && COLS.some(c => c[0] === store.sort[0]) && Math.abs(store.sort[1]) === 1 ? store.sort : ["pace", -1], picked: new Set(), group: "", zoom: null, hover: null };
+const save = () => { try { localStorage.setItem("bloat-watch", JSON.stringify({ repo: S.repo, range: S.range, scale: S.scale, sort: S.sort })); } catch {} };
+const atTime = (rows, t) => { let v = null; for (const r of rows) { if (r[0] > t) break; v = r; } return v; };
+const effAllow = st => Math.max(st.allow, 100 / Math.max(st.low[1], 1));
+const allowAt = (st, t) => 100 * (1 + effAllow(st) * Math.max(t - st.low[0], WEEK) / WEEK / 100);
 
-function band(svg, x, purges) {
-  let start = null, prev = null;
-  for (const [t] of purges.concat([[Infinity]])) {
-    if (start !== null && t - prev > 86400) {
-      const a = x(start), b = Math.max(x(prev), a + 3);
-      el("rect", { x: a - 1, y: 0, width: b - a + 2, height: H, fill: "var(--band)" }, svg); start = null;
-    }
-    if (start === null) start = t; prev = t;
-  }
+function span() {
+  const R = DATA.repos[S.repo], now = DATA.generated, starts = Object.values(R.series).filter(s => s.length).map(s => s[0][0]),
+    first = starts.length ? Math.min(...starts) : now - WEEK;
+  if (S.zoom) return S.zoom;
+  if (Array.isArray(S.range)) return S.range;
+  const p = PRESETS.find(x => x[0] === S.range) || PRESETS[0];
+  return [p[0] === "all" ? first : p[0] === "purge" ? R.since ?? first : Math.max(first, now - p[2]), now];
 }
 
-function pane(svg, rows, x, lo, hi, x0, x1) {
-  const y = v => H - 3 - (v - lo) / Math.max(hi - lo, 1e-9) * (H - 6);
-  const d = rows.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join("");
-  el("path", { d, fill: "none", stroke: "var(--line)", "stroke-width": 1.6, "stroke-linejoin": "round" }, svg);
-  const hit = el("rect", { x: x0, y: 0, width: x1 - x0, height: H, fill: "transparent" }, svg);
-  const dot = el("circle", { r: 3.5, fill: "var(--line)", visibility: "hidden" }, svg);
-  hit.addEventListener("mousemove", ev => {
-    const box = svg.getBoundingClientRect(), mx = (ev.clientX - box.left) / box.width * W;
-    let best = rows[0]; for (const p of rows) if (Math.abs(x(p[0]) - mx) < Math.abs(x(best[0]) - mx)) best = p;
-    dot.setAttribute("cx", x(best[0])); dot.setAttribute("cy", y(best[1])); dot.setAttribute("visibility", "visible");
-    tip.style.display = "block"; tip.style.left = Math.min(ev.clientX + 12, innerWidth - 370) + "px"; tip.style.top = ev.clientY + 14 + "px";
-    tip.innerHTML = `<b>${fmt(best[1])}</b> · ${day(best[0])}<br>${esc(best[2])}`;
+function measures() {
+  const R = DATA.repos[S.repo], [t0, t1] = span();
+  return SIZE.filter(([k]) => R.series[k] && R.status[k]).map(([k, name, group]) => {
+    const st = R.status[k], a = atTime(R.series[k], t0) || R.series[k][0], b = atTime(R.series[k], t1);
+    return { k, name, group, st, now: st.now, grown: st.grown, pace: st.grown / Math.max(st.budget, 0.1),
+      view: a && b && a[1] ? (b[1] / a[1] - 1) * 100 : null };
   });
-  hit.addEventListener("mouseleave", () => { tip.style.display = "none"; dot.setAttribute("visibility", "hidden"); });
-  return y;
 }
 
-function chart(rows, st, purges, since) {
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img" });
-  const old = rows.filter(p => p[0] <= since), zoomed = rows.filter(p => p[0] >= since);
-  if (!zoomed.length) zoomed.push(rows[rows.length - 1]);
-  if (st.low) zoomed.push([t1, st.now, "unchanged since"]);  // a size holds until the next commit
-  band(svg, t => t < cut ? xL(t) : xR(t), purges);
-  el("line", { x1: SPLIT - GAP / 2, x2: SPLIT - GAP / 2, y1: 0, y2: H, stroke: "var(--axis)", "stroke-dasharray": "2 3" }, svg);
-  const vs = rows.map(p => p[1]);
-  if (old.length) pane(svg, old, t => Math.min(xL(t), SPLIT - GAP), Math.min(...vs), Math.max(...vs), 0, SPLIT - GAP);
-  let lo = Math.min(...zoomed.map(p => p[1])), hi = Math.max(...zoomed.map(p => p[1]));
-  let allowTop = null;
-  if (st.low) {
-    allowTop = st.low[1] * (1 + st.budget / 100);
-    hi = Math.max(hi, st.low[1] * (1 + 2 * st.budget / 100)); lo = Math.min(lo, st.low[1]);
-  } else { allowTop = st.allow; hi = Math.max(hi, st.allow * 1.6); lo = 0; }
-  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
-  const y = v => H - 3 - (v - lo) / (hi - lo) * (H - 6);
-  const ax = st.low ? Math.max(xR(st.low[0]), SPLIT) : SPLIT, ay = st.low ? y(st.low[1]) : H;
-  el("rect", { x: ax, y: y(allowTop), width: W - ax, height: Math.max(ay - y(allowTop), 1), fill: "var(--allow)" }, svg);
-  pane(svg, zoomed, xR, lo, hi, SPLIT, W);
-  const last = zoomed[zoomed.length - 1];
-  el("circle", { cx: xR(last[0]), cy: y(last[1]), r: 4, fill: `var(--${st.status})`, stroke: "var(--card)", "stroke-width": 1.5 }, svg);
-  return svg;
-}
-
-const LABEL = { ok: "✓ ok", amber: "▲ over pace", red: "✕ far over pace" };
-grid.innerHTML = "<div class='head'></div>" + repos.map(r => `<div class='head'>${esc(r)}</div>`).join("");
-const flagged = [];
-for (const [key, name, what] of MEASURES) {
-  const allow = repos.map(r => DATA.repos[r].status[key]).find(Boolean);
-  if (!allow) continue;
-  const label = document.createElement("div"); label.className = "label";
-  const rule = ["review_rounds", "must_fix"].includes(key) ? `at most ${allow.allow}` : `+${allow.allow}% a week`;
-  label.innerHTML = `<b>${name}</b><span>${what}<br>allowed: ${rule}</span>`;
-  grid.appendChild(label);
-  for (const r of repos) {
-    const rows = DATA.repos[r].series[key], st = DATA.repos[r].status[key], cell = document.createElement("div");
-    if (!rows) { cell.className = "cell"; cell.innerHTML = "<span class='empty'>not recorded</span>"; grid.appendChild(cell); continue; }
-    cell.className = "cell " + st.status;
-    const peak = Math.max(...rows.map(p => p[1]));
-    const since = st.low ? `${st.grown >= 0 ? "+" : ""}${st.grown}% since low · allowed +${st.budget}%` : `ceiling ${st.allow}`;
-    const fromPeak = st.low && peak > st.now ? `${Math.round((st.now / peak - 1) * 100)}% vs peak ${fmt(peak)}` : "";
-    const chip = st.low ? LABEL[st.status] : LABEL[st.status].replace("pace", "ceiling");
-    cell.innerHTML = `<div class="num"><small class="repo">${esc(r)}</small><b>${fmt(st.now)}</b><small>${since}</small><small>${fromPeak}</small><span class="chip">${chip}</span></div>`;
-    cell.appendChild(chart(rows, st, DATA.repos[r].purges, DATA.repos[r].since));
-    grid.appendChild(cell);
-    if (st.status !== "ok") flagged.push(`${esc(r)} ${name.toLowerCase()} (${st.status})`);
+function toolbar() {
+  const repo = $("repo"); repo.textContent = "";
+  for (const r of repos) { const o = h("option", "", r); o.value = r; repo.appendChild(o); }
+  repo.value = S.repo;
+  repo.onchange = () => { S.repo = repo.value; S.picked.clear(); S.zoom = null; save(); render(); };
+  const g = $("group"); g.textContent = "";
+  for (const [v, label] of GROUPS) { const o = h("option", "", label); o.value = v; g.appendChild(o); }
+  g.onchange = () => { S.group = g.value; S.picked.clear(); render(); };
+  $("scale").value = S.scale; $("scale").onchange = e => { S.scale = e.target.value; save(); render(); };
+  const btn = $("rangeBtn"), pop = $("rangePop");
+  const close = () => { pop.classList.remove("open"); btn.setAttribute("aria-expanded", "false"); };
+  btn.onclick = e => { e.stopPropagation(); pop.classList.contains("open") ? close() : openRange(); };
+  document.addEventListener("click", e => { if (!$("rangeField").contains(e.target)) close(); });
+  document.addEventListener("keydown", e => { if (e.key !== "Escape") return; if (pop.classList.contains("open")) { close(); btn.focus(); } else if (S.zoom || S.picked.size) { S.zoom = null; S.picked.clear(); render(); } });
+  function openRange() {
+    pop.textContent = ""; const [t0, t1] = span();
+    for (const [v, label] of PRESETS) {
+      const b = h("button", "opt"); b.type = "button";
+      b.append(h("span", "ck", S.range === v && !S.zoom ? "✓" : ""), label);
+      if (v === "purge") b.append(h("small", "", when(DATA.repos[S.repo].since, true)));
+      b.onclick = () => { S.range = v; S.zoom = null; save(); close(); render(); }; pop.appendChild(b);
+    }
+    const c = h("form", "custom"), from = h("input"), to = h("input");
+    for (const [i, v] of [[from, t0], [to, t1]]) { i.type = "datetime-local"; i.value = local(v); i.required = true; }
+    const lf = h("label", "", "From"), lt = h("label", "", "To"); lf.appendChild(from); lt.appendChild(to);
+    const ap = h("button", "btn", "Apply custom range"); ap.type = "submit";
+    c.append(lf, lt, ap);
+    c.onsubmit = e => { e.preventDefault(); const a = Date.parse(from.value) / 1000, b = Date.parse(to.value) / 1000;
+      const r = [a, Math.min(b, DATA.generated)];
+      if (okRange(r)) { S.range = r; S.zoom = null; save(); close(); render(); } };
+    pop.appendChild(c); pop.classList.add("open"); btn.setAttribute("aria-expanded", "true"); pop.querySelector("button").focus();
   }
 }
-document.getElementById("when").textContent = `Updated ${day(DATA.generated)} · history from ${day(t0)} · zoom from ${day(cut)}`;
-document.getElementById("verdict").innerHTML = flagged.length
-  ? `<b style="color:var(--${flagged.some(f => f.endsWith("(red)")) ? "red" : "amber"})">${flagged.length} growing faster than allowed:</b> ${flagged.join(", ")}.`
-  : `<b style="color:var(--ok)">✓ Everything purged is holding.</b> No measure grows faster than its allowance.`;
+
+function render() {
+  const [t0, t1] = span(), R = DATA.repos[S.repo];
+  const preset = PRESETS.find(p => p[0] === S.range);
+  $("rangeBtn").textContent = (S.zoom ? "Zoomed: " : preset ? preset[1] + ": " : "") + `${when(t0, true)} – ${t1 >= DATA.generated - 60 ? "now" : when(t1, true)}`;
+  $("meta").textContent = `Data from ${when(DATA.generated, true)}`;
+  $("group").value = S.group; $("reset").classList.toggle("on", !!S.zoom);
+  $("reset").onclick = () => { S.zoom = null; render(); };
+  const ms = measures();
+  const visible = ms.filter(m => S.picked.size ? S.picked.has(m.k) : !S.group ? true : S.group === "risk" ? m.st.status !== "ok" : m.group === S.group);
+  $("all").style.display = S.picked.size || S.group ? "inline-flex" : "none";
+  $("all").onclick = () => { S.picked.clear(); S.group = ""; render(); };
+  table(ms, visible); chart(visible, ms.length, t0, t1); strip(R, t0, t1);
+}
+
+function table(ms, visible) {
+  const head = $("head"); head.textContent = "";
+  for (const [key, label, cls] of COLS) {
+    const th = h("th", cls || ""), b = h("button", "", label); b.type = "button";
+    if (S.sort[0] === key) th.setAttribute("aria-sort", S.sort[1] > 0 ? "ascending" : "descending");
+    b.onclick = () => { S.sort = [key, S.sort[0] === key ? -S.sort[1] : key === "name" ? 1 : -1]; save(); render(); };
+    th.appendChild(b); head.appendChild(th);
+  }
+  const [key, dir] = S.sort, shown = new Set(visible.map(m => m.k));
+  const sorted = [...ms].sort((a, b) => key === "name" ? dir * a.name.localeCompare(b.name) : dir * (((a[key] ?? -1e9) - (b[key] ?? -1e9)) || RANK[a.st.status] - RANK[b.st.status]));
+  const body = $("rows"); body.textContent = "";
+  for (const m of sorted) {
+    const tr = h("tr", (shown.has(m.k) ? "" : "dim") + (S.picked.has(m.k) ? " sel" : "")); tr.tabIndex = 0;
+    tr.setAttribute("aria-selected", S.picked.has(m.k));
+    const c = h("td"), key = h("span", "key"); key.style.background = color(m.k); c.append(key, m.name);
+    const pace = h("td", m.st.status, `${ICON[m.st.status]} ${m.pace.toFixed(1)}×`);
+    pace.title = `growing at ${m.pace.toFixed(1)} times its allowance of +${m.st.budget}%`;
+    const grown = h("td", "", pct(m.grown)); grown.title = `allowed +${m.st.budget}%`;
+    tr.append(c, h("td", "", num(m.now)), grown, h("td", "wide", pct(m.view)), pace);
+    const pick = e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) S.picked.has(m.k) ? S.picked.delete(m.k) : S.picked.add(m.k);
+      else S.picked = S.picked.size === 1 && S.picked.has(m.k) ? new Set() : new Set([m.k]);
+      S.group = ""; render();
+    };
+    tr.onclick = pick; tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(e); } };
+    tr.onmouseenter = () => { S.hover = m.k; draw(); }; tr.onmouseleave = () => { S.hover = null; draw(); };
+    body.appendChild(tr);
+  }
+}
+
+let draw = () => {};
+function chart(visible, total, t0, t1) {
+  const R = DATA.repos[S.repo], svg = $("svg"), fig = $("fig"), live = t1 >= DATA.generated - 60;
+  const lines = visible.map(m => {
+    const base = Math.max(m.st.low[1], 1), prev = atTime(R.series[m.k], t0);
+    const pts = (prev ? [[t0, prev[1], prev[2]]] : []).concat(R.series[m.k].filter(r => r[0] > t0 && r[0] <= t1));
+    const last = live ? [t1, m.st.now, ""] : atTime(R.series[m.k], t1); if (last) pts.push([t1, last[1], last[2]]);
+    return { ...m, pts, idx: pts.map(p => p[1] / base * 100) };
+  }).filter(l => l.pts.length);
+  const all = lines.flatMap(l => l.idx), ratio = Math.max(...all, 1) / Math.max(Math.min(...all), 1);
+  const log = S.scale === "log" || (S.scale === "auto" && ratio > 4);
+  $("sub").textContent = (log ? "Log scale. " : "") + "100 is each measure's low after its purge; above it is regrowth." + (visible.length < total ? ` Showing ${visible.length} of ${total}.` : "");
+  draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, L = 50, Rm = 12, T = 22, B = 26;
+    svg.textContent = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    if (!lines.length || W < 80) { el("text", { x: W / 2, y: H / 2, "text-anchor": "middle", class: "axis" }, svg, "No measure in this view"); return; }
+    const focus = lines.find(l => l.k === S.hover) || (lines.length === 1 ? lines[0] : null);
+    let lo = Math.min(100, ...all), hi = Math.max(103, ...all);
+    if (focus) hi = Math.max(hi, allowAt(focus.st, t1) * 1.02);
+    if (log) lo = Math.max(lo * 0.9, 0.5); else { const pad = (hi - lo) * 0.06; lo = Math.max(0, lo - pad); hi += pad; }
+    const x = t => L + (t - t0) / (t1 - t0) * (W - L - Rm), tx = px => t0 + (px - L) / (W - L - Rm) * (t1 - t0);
+    const y = log ? v => T + (Math.log(hi) - Math.log(Math.max(v, lo))) / (Math.log(hi) - Math.log(lo)) * (H - T - B) : v => T + (hi - v) / (hi - lo) * (H - T - B);
+    const ticks = log ? [1, 10, 100, 1000, 10000, 100000].flatMap(d => [d, 2 * d, 5 * d]).concat(150, 300).sort((a, b) => a - b).filter(v => v >= lo && v <= hi)
+      : (() => { const step = [0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => (hi - lo) / s <= 6) || 500, out = []; for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(+v.toFixed(2)); return out; })();
+    for (const v of ticks) {
+      el("line", { x1: L, x2: W - Rm, y1: y(v), y2: y(v), stroke: v === 100 ? "var(--axis)" : "var(--grid)" }, svg);
+      el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end", class: "axis" }, svg, v === 100 ? "low" : pct(v - 100));
+    }
+    const days = (t1 - t0) / DAY, n = Math.max(2, Math.floor((W - L) / (days < 4 ? 150 : 90)));
+    let prev = "";
+    for (let i = 0; i < n; i++) { const label = when(t0 + (t1 - t0) * i / n, days < 4); if (label !== prev) el("text", { x: x(t0 + (t1 - t0) * i / n), y: H - 6, "text-anchor": i ? "middle" : "start", class: "axis" }, svg, label); prev = label; }
+    el("text", { x: W - Rm, y: H - 6, "text-anchor": "end", class: "axis" }, svg, live ? "now" : when(t1, days < 4));
+    const purges = R.purges.filter(p => p[0] >= t0 && p[0] <= t1);
+    for (const [t] of purges) el("line", { x1: x(t), x2: x(t), y1: T, y2: H - B, stroke: "var(--axis)", "stroke-dasharray": "2 3" }, svg);
+    if (purges.length) { const last = x(purges[purges.length - 1][0]), end = last > W - 120;
+      el("text", { x: last + (end ? -5 : 5), y: T - 7, "text-anchor": end ? "end" : "start", class: "axis" }, svg, purges.length > 1 ? `${purges.length} purge commits` : "purge"); }
+    if (focus) {
+      const from = Math.max(focus.st.low[0], t0), N = 40, path = Array.from({ length: N + 1 }, (_, i) => { const t = from + (t1 - from) * i / N; return (i ? "L" : "M") + x(t).toFixed(1) + "," + y(allowAt(focus.st, t)).toFixed(1); }).join("");
+      el("path", { d: path + `L${x(t1)},${y(100)}L${x(from)},${y(100)}Z`, fill: color(focus.k), opacity: .1 }, svg);
+      el("path", { d: path, fill: "none", stroke: color(focus.k), "stroke-dasharray": "5 4", "stroke-width": 1.5 }, svg);
+      el("text", { x: W - Rm - 4, y: y(allowAt(focus.st, t1)) - 6, "text-anchor": "end", class: "axis" }, svg, `${focus.name}: allowed ${pct(allowAt(focus.st, t1) - 100)}`);
+    }
+    const dim = l => S.hover && l.k !== S.hover ? .15 : 1;
+    for (const l of [...lines].sort((a, b) => (a.k === S.hover) - (b.k === S.hover))) {
+      el("path", { d: l.pts.map((p, i) => (i ? `H${x(p[0]).toFixed(1)}V` : `M${x(p[0]).toFixed(1)},`) + y(l.idx[i]).toFixed(1)).join(""), class: "line", fill: "none",
+        stroke: color(l.k), "stroke-width": l.k === S.hover ? 2.6 : 2, opacity: dim(l) }, svg);
+      el("circle", { cx: x(l.pts[l.pts.length - 1][0]), cy: y(l.idx[l.idx.length - 1]), r: 4, fill: color(l.k), stroke: "var(--card)", "stroke-width": 2, opacity: dim(l) }, svg);
+    }
+    if (lines.length <= 3 || focus) for (const l of focus ? [focus] : lines)
+      el("text", { x: x(l.pts[l.pts.length - 1][0]) - 8, y: y(l.idx[l.idx.length - 1]) - 9, "text-anchor": "end", class: "axis", style: "font-weight:600;fill:var(--ink)" }, svg, l.name);
+    const cross = el("line", { y1: T, y2: H - B, stroke: "var(--axis)", visibility: "hidden" }, svg);
+    const brush = el("rect", { y: T, height: H - T - B, fill: "var(--brush)", stroke: "var(--focus)", visibility: "hidden" }, svg);
+    const hit = el("rect", { x: L, y: 0, width: W - L - Rm, height: H, fill: "transparent", style: "cursor:crosshair" }, svg);
+    let start = null;
+    const px = e => Math.min(Math.max(e.clientX - svg.getBoundingClientRect().left, L), W - Rm);
+    hit.onpointerdown = e => { if (e.button) return; start = px(e); hit.setPointerCapture(e.pointerId); };
+    hit.onpointermove = e => {
+      const p = px(e);
+      cross.setAttribute("x1", p); cross.setAttribute("x2", p); cross.setAttribute("visibility", "visible");
+      if (start != null && Math.abs(p - start) > 3) {
+        brush.setAttribute("x", Math.min(p, start)); brush.setAttribute("width", Math.abs(p - start)); brush.setAttribute("visibility", "visible");
+        tip(e, `${when(tx(Math.min(p, start)), true)} – ${when(tx(Math.max(p, start)), true)}`, [], "Release to zoom");
+        return;
+      }
+      const t = tx(p), rows = lines.map(l => ({ l, q: atTime(l.pts, t) })).filter(r => r.q).map(r => ({ ...r, i: r.q[1] / Math.max(r.l.st.low[1], 1) * 100 })).sort((a, b) => b.i - a.i);
+      tip(e, when(t, true), rows.map(r => [color(r.l.k), pct(r.i - 100), `${r.l.name} · ${num(r.q[1])}`]), (rows.find(r => r.q[2]) || {}).q?.[2] || "");
+    };
+    hit.onpointerup = e => {
+      const p = px(e), a = start; start = null; brush.setAttribute("visibility", "hidden");
+      if (a != null && Math.abs(p - a) > 8) { const z = [tx(Math.min(p, a)), tx(Math.max(p, a))]; if (z[1] - z[0] > 600) { S.zoom = z; $("tip").style.display = "none"; render(); } }
+    };
+    hit.onpointerleave = () => { if (start == null) { cross.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; } };
+    hit.ondblclick = () => { if (S.zoom) { S.zoom = null; render(); } };
+  };
+  if (!window.ro) { window.ro = new ResizeObserver(() => draw()); window.ro.observe(fig); }
+  draw();
+}
+
+function tip(e, title, rows, foot) {
+  const t = $("tip"); t.textContent = ""; t.appendChild(h("div", "t", title));
+  for (const [c, v, label] of rows) { const r = h("div", "r"), k = h("span", "key"); k.style.background = c; k.style.margin = "0"; r.append(k, h("b", "", v), h("span", "", label)); t.appendChild(r); }
+  if (foot) t.appendChild(h("div", "c", foot));
+  t.style.display = "block";
+  t.style.left = Math.min(e.clientX + 14, innerWidth - t.offsetWidth - 8) + "px";
+  t.style.top = Math.min(e.clientY + 14, innerHeight - t.offsetHeight - 8) + "px";
+}
+
+function strip(R, t0, t1) {
+  const box = $("strip"); box.textContent = "";
+  for (const [k, name, what] of PROCESS) {
+    const card = h("div", "card tile"), st = R.status[k], rows = R.series[k];
+    card.append(h("h2", "", name), h("div", "sub", what)); box.appendChild(card);
+    if (!st) { card.append(h("div", "sub", "Not recorded for this repo.")); continue; }
+    const line = h("div"); line.append(h("b", "", num(st.now)), " ",
+      h("span", "pill " + st.status, `${ICON[st.status]} ${st.low ? pct(st.grown) + " · allowed +" + st.budget + "%" : "ceiling " + st.allow}`));
+    const fig = h("div", "fig"); card.append(line, fig);
+    const svg = el("svg", { role: "img", "aria-label": name + " over time" }, fig);
+    const pts = rows.filter(r => r[0] >= t0 && r[0] <= t1); if (!pts.length) pts.push(atTime(rows, t1) || rows[rows.length - 1]);
+    const paint = () => {
+      const W = fig.clientWidth, H = fig.clientHeight; svg.textContent = ""; svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+      const ref = st.low ? st.low[1] : st.allow, vs = pts.map(p => p[1]).concat([ref]), lo = Math.min(...vs) * .95, hi = Math.max(...vs) * 1.05 || 1;
+      const x = t => (Math.min(Math.max(t, t0), t1) - t0) / (t1 - t0) * (W - 6) + 3, y = v => 4 + (hi - v) / (hi - lo || 1) * (H - 8);
+      el("line", { x1: 0, x2: W, y1: y(ref), y2: y(ref), stroke: "var(--axis)", "stroke-dasharray": "3 3" }, svg);
+      el("text", { x: 2, y: y(ref) - 3, class: "axis" }, svg, st.low ? "low" : "ceiling");
+      el("path", { d: pts.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + "," + y(p[1]).toFixed(1)).join(""), fill: "none", stroke: "var(--ink)", "stroke-width": 1.5 }, svg);
+      const last = pts[pts.length - 1]; el("circle", { cx: x(last[0]), cy: y(last[1]), r: 3.5, fill: `var(--${st.status})` }, svg);
+    };
+    new ResizeObserver(paint).observe(fig);
+  }
+}
+toolbar(); render();
+}
 </script>
 </body>
 </html>
