@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import resource
 import shlex
 import subprocess
 import sys
@@ -74,7 +75,7 @@ def gates(argv: list[str]) -> int:
     pr_head = planner.gh(f"repos/{repo}/pulls/{a.pr}")["head"]["sha"]
     if pr_head != head:
         raise Refused(f"PR {a.pr}'s head is {pr_head}, but this clone is at {head}: push or pull first")
-    started = time.monotonic()
+    started, before = time.monotonic(), resource.getrusage(resource.RUSAGE_CHILDREN)
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out = b""
     for chunk in iter(lambda: proc.stdout.read(4096), b""):  # type: ignore[union-attr]
@@ -82,13 +83,15 @@ def gates(argv: list[str]) -> int:
         sys.stdout.flush()
         out += chunk
     code, took = proc.wait(), round(time.monotonic() - started)
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    cpu = round(after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime)
     if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=no"):
         raise Refused("the command moved HEAD or changed tracked files, so its result is not the head's")
     text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", out.replace(b"\0", b"").decode("utf-8", "replace"))
     lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
     state = "success" if code == 0 else "failure"
     body = [f"🤖 Gates: {state}", f"<!-- loadout" f":gates sha={head} state={state} -->",
-            f"- Command: `{shlex.join(command)}`", f"- Exit code: {code}, after {took} s", "",
+            f"- Command: `{shlex.join(command)}`", f"- Exit code: {code}, after {took} s, {cpu} CPU s", "",
             *fenced("\n".join(lines[-40:]), f"Output: last {min(40, len(lines))} of {len(lines)} lines")]
     url = post(repo, a.pr, "\n".join(body) + "\n", a.dry_run)
     print(f"\nGates on {head}: {state}, {'recorded ' + url if url else 'not posted'}")

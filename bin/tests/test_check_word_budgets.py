@@ -60,3 +60,10 @@ def test_a_new_exact_line_or_a_deleted_file_cannot_lift_a_budget(tmp_path: Path)
     (r / ".word-budgets").unlink()
     commit(r, {})
     assert "budget removed from 3" in check(r, "--base", base).stderr
+
+
+def test_tighten_lowers_exact_budgets_to_the_file_and_leaves_globs(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "# note\n50 a.md\n5 b.md\n40 docs/*.md\n", "a.md": "w " * 21,
+                        "b.md": "one two\n", "docs/c.md": "x\n"})
+    assert check(r, "--tighten").returncode == 0
+    assert (r / ".word-budgets").read_text() == "# note\n30 a.md\n5 b.md\n40 docs/*.md\n"
