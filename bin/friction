@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 LABEL = "friction"
@@ -48,9 +49,20 @@ def log_path() -> Path:
     return Path(os.environ.get("LOADOUT_FRICTION_LOG") or Path.home() / ".claude/loadout-friction.jsonl")
 
 
-def one_line(text: object) -> str:
+def flat(text: object) -> str:
+    """One line; format characters (U+200B) dropped, as GitHub drops them, so the read-back matches."""
     clean = str(text).encode("utf-8", "replace").decode("utf-8")  # an argv that is not UTF-8 is kept, mended
-    return " ".join(clean.split())[:MAX_TEXT]
+    return " ".join("".join(c for c in clean if unicodedata.category(c) != "Cf").split())
+
+
+def one_line(text: object) -> str:
+    """flat(text) in at most MAX_TEXT, a cut ending in how many characters it cut."""
+    line = flat(text)
+    if len(line) <= MAX_TEXT:
+        return line
+    mark = f"… (+{len(line)} chars cut)"  # its digits never fall short of the count's
+    keep = MAX_TEXT - len(mark)
+    return line[:keep] + f"… (+{len(line) - keep} chars cut)"
 
 
 def slug(text: object) -> str:
@@ -124,8 +136,8 @@ def scan(text: str) -> tuple[str, bool]:
 def record_note(text: str, part: str | None, workaround: str | None) -> str:
     """Scan, then append the note; '' when it may be posted, else why it was refused or kept local."""
     given = [x for x in (text, part, workaround) if x]
-    # Scanned as given: cutting first could split a secret the scanner must see whole.
-    hit, ran = scan("\n".join(str(x).encode("utf-8", "replace").decode("utf-8") for x in given))
+    # Scanned whole as it will read once format characters are dropped, and as it is stored after the cut.
+    hit, ran = scan("\n".join([flat(x) for x in given] + [one_line(x) for x in given]))
     if hit:
         raise ValueError(f"refused the note: {hit}; write it in generic words and note it again")
     entry: dict[str, object] = {"at": time.strftime("%Y-%m-%d", time.gmtime()), "kind": "note",
@@ -156,6 +168,9 @@ def render(raw: bytes, counts: dict[tuple[str, str], int]) -> str | None:
         counts[key] = counts.get(key, 0) + 1
         return None
     if e.get("kind") != "note" or e.get("local"):
+        return None
+    if any(one_line(e[k]) != e[k] for k in ("note", "part", "workaround") if k in e):
+        counts[("", "kept")] = counts.get(("", "kept"), 0) + 1  # stored by an older script, never scanned so
         return None
     day = one_line(e.get("at", "?"))[:10]
     part = f" ({one_line(e['part'])})" if e.get("part") else ""
@@ -276,6 +291,8 @@ def flush() -> str:
             return ""
         lines = [f"- refusals: {g}, rule {r}: {n}" for (g, r), n in sorted(counts.items()) if g]
         lines += [f"- unreadable lines: {counts[('', '')]}"] if ("", "") in counts else []
+        lines += [f"- notes an older script stored unscanned, kept in the log only: {counts[('', 'kept')]}"] \
+            if ("", "kept") in counts else []
         lines += notes
         posted_mark = json.dumps({"offset": offset + used, **here})
         if not lines:
