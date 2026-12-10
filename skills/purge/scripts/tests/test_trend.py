@@ -42,15 +42,16 @@ def test_records_count_rounds_findings_and_gate_time():
 
 
 def test_weekly_review_counts_a_pass_only_on_the_merged_head():
-    fail = "<!-- loadout:review sha=a state=failure tier=sensitive -->"
-    stale = "<!-- loadout:review sha=a state=success tier=standard -->"  # passed, then more commits landed
-    head = "<!-- loadout:review sha=b state=success tier=sensitive -->"
+    fail = "🤖 Review: fail\n<!-- loadout:review sha=a state=failure tier=sensitive -->"
+    stale = "🤖 Review: pass\n<!-- loadout:review sha=a state=success tier=standard -->"  # more commits landed after
+    head = "🤖 Review: pass\n<!-- loadout:review sha=b state=success tier=sensitive -->\n" + stale  # quotes a marker
+    skip = "🤖 Review: pass\n<!-- loadout:review sha=d state=success tier=routine depth=none -->"
+    quoted = "As the guard wants: " + stale  # a person quoting a record is no record
     monday = 4 * DAY + 100 * 7 * DAY
-    prs = [{"t": monday + i * DAY, "rounds": len(b), "must_fix": 1}
-           | trend.review_facts(b, sha, monday, monday + i * DAY)
-           for i, (b, sha) in enumerate([([fail, head], "b"), ([stale], "c"), ([], "d")])]
-    prs.append({"t": monday + 7 * DAY, "rounds": 0, "must_fix": 0} | trend.review_facts([], "e", monday, monday + 7 * DAY))
-    assert trend.weekly(prs) == [[monday, 3, 33, 50, 1.5, 1, 50, 1440], [monday + 7 * DAY, 1, 0, None, None, None, None, 10080]]
+    prs = [{"t": monday + i * DAY} | trend.records(b) | trend.review_facts(b, sha, monday, monday + i * DAY)
+           for i, (b, sha) in enumerate([([quoted, fail, head], "b"), ([stale], "c"), ([skip], "d")])]
+    prs.append({"t": monday + 7 * DAY} | trend.records([]) | trend.review_facts([], "e", monday, monday + 7 * DAY))
+    assert trend.weekly(prs) == [[monday, 3, 67, 50, 1.5, 0, 50, 1440], [monday + 7 * DAY, 1, 0, None, None, None, None, 10080]]
 
 
 def git(repo: Path, *args: str, when: int = 0) -> None:

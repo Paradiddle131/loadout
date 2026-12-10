@@ -127,9 +127,21 @@ def commits(repo: str) -> list[dict]:
     return points
 
 
+def mark(body: str) -> dict | None:
+    """A review record's marker, read from its second line as the merge guard reads it, never from quoted text."""
+    lines = body.split("\n", 2)
+    found = len(lines) > 1 and lines[0].startswith("🤖 Review:") and re.match(r"\s*<!-- loadout:review (.*?)-->", lines[1])
+    return dict(kv.split("=", 1) for kv in found.group(1).split() if "=" in kv) if found else None
+
+
+def reviewed(bodies: list[str]) -> list[tuple[str, dict]]:
+    """Each record of a round some reviewer ran; a depth-none record says none ran."""
+    return [(b, m) for b in bodies if (m := mark(b)) and m.get("depth") != "none"]
+
+
 def records(bodies: list[str]) -> dict:
     """Review rounds, must-fix findings and the last passing gate time in one PR's comments."""
-    reviews = [b for b in bodies if "<!-- loadout:review " in b]
+    reviews = [b for b, _ in reviewed(bodies)]
     fixes = sum(len(re.findall(r"^### ", b.split("## Must-fix", 1)[1].split("\n## ", 1)[0], re.M))
                 for b in reviews if "## Must-fix" in b)
     # A verifier may sum up earlier rounds in its last record as "Round 1 (sha) FAIL: a, b, c."
@@ -142,9 +154,9 @@ def records(bodies: list[str]) -> dict:
 
 def review_facts(bodies: list[str], head: str, opened: int, merged: int) -> dict:
     """What the Review tab plots for one PR: a pass on its head, a pass on round one, the heavy tier, time open."""
-    marks = [dict(kv.split("=", 1) for kv in m.split() if "=" in kv)
-             for b in bodies for m in re.findall(r"<!-- loadout:review (.*?)-->", b)]
-    return {"covered": any(m.get("state") == "success" and m.get("sha") == head for m in marks),
+    marks = [m for _, m in reviewed(bodies)]
+    passes = [m for b in bodies if (m := mark(b)) and m.get("state") == "success"]
+    return {"covered": any(m.get("sha") == head for m in passes),
             "first_pass": marks[0].get("state") == "success" if marks else None,
             "sensitive": marks[-1].get("tier") == "sensitive" if marks else None, "open_min": (merged - opened) // 60}
 
