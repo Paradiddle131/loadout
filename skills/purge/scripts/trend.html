@@ -12,12 +12,12 @@
    COLOUR and TYPE: neutral surfaces, seven fixed categorical hues for measures, status colours only with icons; Inter.
    LAYOUT: one toolbar, the chart with its legend below, process tiles below that. */
 :root{color-scheme:light;--bg:rgb(246,246,244);--card:rgb(255,255,255);--ink:rgb(25,25,25);--mute:rgb(102,102,102);--faint:rgb(138,138,138);--grid:rgb(231,231,231);--axis:rgb(194,194,194);--hair:rgba(11,11,11,.12);
- --wash:rgba(25,25,25,.05);--brush:rgba(37,125,224,.12);--s1:rgb(37,125,224);--s2:rgb(244,114,48);--s3:rgb(0,184,148);--s4:rgb(242,166,0);--s5:rgb(238,127,172);--s6:rgb(0,138,23);--s7:rgb(106,76,226);
+ --wash:rgba(25,25,25,.05);--brush:rgba(37,125,224,.12);--s1:rgb(37,125,224);--s2:rgb(244,114,48);--s3:rgb(0,184,148);--s4:rgb(242,166,0);--s5:rgb(238,127,172);--s6:rgb(0,138,23);--s7:rgb(106,76,226);--s8:rgb(150,110,70);
  --ok:rgb(0,108,16);--amber:rgb(168,107,0);--red:rgb(196,43,44);--focus:rgb(37,125,224)}
 @media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){color-scheme:dark;--bg:rgb(17,17,17);--card:rgb(25,25,25);--ink:rgb(239,239,239);--mute:rgb(156,156,156);--faint:rgb(122,122,122);--grid:rgb(48,48,48);--axis:rgb(71,71,71);--hair:rgba(255,255,255,.12);
- --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}}
+ --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--s8:rgb(196,150,110);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}}
 :root[data-theme=dark]{color-scheme:dark;--bg:rgb(17,17,17);--card:rgb(25,25,25);--ink:rgb(239,239,239);--mute:rgb(156,156,156);--faint:rgb(122,122,122);--grid:rgb(48,48,48);--axis:rgb(71,71,71);--hair:rgba(255,255,255,.12);
- --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}
+ --wash:rgba(255,255,255,.06);--brush:rgba(51,140,237,.18);--s1:rgb(51,140,237);--s2:rgb(231,102,36);--s3:rgb(0,168,136);--s4:rgb(210,142,5);--s5:rgb(226,77,139);--s6:rgb(10,172,35);--s7:rgb(152,135,239);--s8:rgb(196,150,110);--ok:rgb(83,197,86);--amber:rgb(251,179,21);--red:rgb(255,107,107);--focus:rgb(51,140,237)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -34,6 +34,7 @@ select option{background:var(--card);color:var(--ink)}
 .btn[aria-pressed=false]{font-weight:500;color:var(--mute)}
 select:focus-visible,.btn:focus-visible,#tip a:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .meta{color:var(--faint);font-size:12.5px;margin-left:auto}
+.meta a{color:inherit}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:12px}
 .chart{padding:14px 12px 12px 14px;position:relative}
 h2{font-size:13px;font-weight:600;margin:0 0 2px}
@@ -89,7 +90,7 @@ h2{font-size:13px;font-weight:600;margin:0 0 2px}
   <button class="btn" id="reset" type="button">↺ Reset zoom</button>
   <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Line chart of the size measures over time, rebased to 100 at the start of the view"></svg></div>
   <div id="legend" role="group" aria-label="Measures, riskiest first"></div>
-  <div class="hint">Hover the chart for every measure at that point; click to pin it, so its text and links can be copied. Drag across the chart to zoom; double-click or Esc resets. Click a measure to show only it; Ctrl, Cmd or Shift-click to add more. A measure's icon is its check: growth since its low after its purge, against its allowance.</div>
+  <div class="hint">Hover the chart for every measure at that point; click to pin it, so its text and links can be copied. A ▲ or ▼ above the chart marks a commit that grew a measure 20% or cut it 5%: hover it for what it changed. Drag across the chart to zoom; double-click or Esc resets. Click a measure to show only it; Ctrl, Cmd or Shift-click to add more. A measure's icon is its check: growth since its low after its purge, against its allowance.</div>
 </section>
 <section class="strip" id="strip"></section>
 </div>
@@ -104,9 +105,9 @@ h2{font-size:13px;font-weight:600;margin:0 0 2px}
 {
 const DATA = /*DATA*/null;
 const DAY = 86400, WEEK = 7 * DAY;
-const SIZE = [["tests", "Test functions"], ["test_lines", "Test code lines"], ["comment_words", "Comment words"], ["doc_words", "Doc words"],
-  ["rules_words", "Rules words"], ["checks", "Checks"], ["code_lines", "App code lines"]];
-const PROCESS = [["gate_seconds", "Gate run time", "seconds, median of last 5 PRs"],
+const SIZE = [["tests", "Test functions"], ["test_lines", "Test code lines"], ["comment_density", "Comment words / 100 lines"], ["doc_words", "Doc words"],
+  ["rules_words", "Rules words"], ["checks", "Checks"], ["code_lines", "App code lines"], ["targets", "Other make targets"]];
+const PROCESS = [["gate_cpu", "Gate CPU time", "CPU seconds, median of last 5 PRs"],
   ["review_rounds", "Review rounds", "per PR, mean of last 10"], ["must_fix", "Must-fix findings", "per PR, mean of last 10"]];
 // One tile per column of a weekly row from trend.py's weekly(): [week start, PRs, then these].
 const WEEKLY = [["Covered", "% of merged PRs with a passing record on their head, a recorded skip included", "%"], ["Passed round one", "% of reviewed PRs", "%"],
@@ -170,7 +171,10 @@ function render() {
   if (S.view === "review") { $("meta").textContent = `Data from ${when(DATA.generated, true)}`; weeks(R.review || []); return; }
   $("repo").value = S.repo; $("scale").value = S.scale; $("reset").classList.toggle("on", !!S.zoom);
   for (const b of document.querySelectorAll("[data-range]")) b.setAttribute("aria-pressed", !S.zoom && S.range === b.dataset.range);
-  $("meta").textContent = `Data from ${when(DATA.generated, true)}`;
+  const meta = $("meta"); meta.textContent = `Data from ${when(DATA.generated, true)} · `;
+  const v = h("a", "", `measures v${DATA.version}`); v.title = "Every point is counted with today's definitions; their history is trend.py's";
+  if (DATA.source) { v.href = `https://github.com/${DATA.source}/commits/HEAD/skills/purge/scripts/trend.py`; v.target = "_blank"; v.rel = "noopener"; }
+  meta.appendChild(v);
   $("title").textContent = `Size measures since ${when(t0, true)}${live ? "" : " until " + when(t1, true)}${S.zoom ? " (zoomed)" : ""}`;
   const ls = lines(t0, t1), visible = ls.filter(l => !S.picked.size || S.picked.has(l.k));
   legend(ls, visible); chart(visible.filter(l => l.pts.length), ls.length, t0, t1); strip(R, t0, t1);
@@ -224,6 +228,9 @@ function chart(ls, total, t0, t1) {
     for (const [t] of purges) el("line", { x1: x(t), x2: x(t), y1: T, y2: H - B, stroke: "var(--axis)", "stroke-dasharray": "2 3" }, svg);
     if (purges.length) { const last = x(purges[purges.length - 1][0]), end = last > W - 120;
       el("text", { x: last + (end ? -5 : 5), y: T - 7, "text-anchor": end ? "end" : "start", class: "axis" }, svg, purges.length > 1 ? `${purges.length} purge commits` : "purge"); }
+    const steps = (R.events || []).filter(e => e[0] >= t0 && e[0] <= t1);
+    for (const e of steps) { const up = Object.values(e[2]).some(([a, b]) => b > a), cx = x(e[0]);
+      el("path", { d: up ? `M${cx - 4},${T - 2}L${cx + 4},${T - 2}L${cx},${T - 9}Z` : `M${cx - 4},${T - 9}L${cx + 4},${T - 9}L${cx},${T - 2}Z`, fill: "var(--mute)" }, svg); }
     if (focus) {
       const N = 40, path = Array.from({ length: N + 1 }, (_, i) => { const t = focus.from + (t1 - focus.from) * i / N; return (i ? "L" : "M") + x(t).toFixed(1) + "," + y(100 + focus.allowed(t)).toFixed(1); }).join("");
       el("path", { d: path + `L${x(t1)},${y(100)}L${x(focus.from)},${y(100)}Z`, fill: color(focus.k), opacity: .1 }, svg);
@@ -244,7 +251,8 @@ function chart(ls, total, t0, t1) {
     const brush = el("rect", { y: T, height: H - T - B, fill: "var(--brush)", stroke: "var(--focus)", visibility: "hidden" }, svg);
     const hit = el("rect", { x: L, y: 0, width: W - L - Rm, height: H, fill: "transparent", class: "hit", style: "cursor:crosshair" }, svg);
     let start = null;
-    const px = e => Math.min(Math.max(e.clientX - svg.getBoundingClientRect().left, L), W - Rm);
+    const px = e => { const p = Math.min(Math.max(e.clientX - svg.getBoundingClientRect().left, L), W - Rm), s = steps.find(s => Math.abs(x(s[0]) - p) < 6);
+      return s ? x(s[0]) + 0.01 : p; };
     hit.onpointerdown = e => { if (e.button) return; if (S.pin) { S.pin = null; $("tip").className = ""; } start = px(e); hit.setPointerCapture(e.pointerId); };
     hit.onpointermove = e => {
       const p = px(e);
@@ -297,6 +305,9 @@ function readout(ls, t, t0) {
   tip.appendChild(table);
   const R = DATA.repos[S.repo], first = SIZE.find(([k]) => R.series[k]), c = first && atTime(R.series[first[0]], t);
   if (c && c[2]) tip.appendChild(commitLine(c[2]));
+  const step = (R.events || []).find(e => e[1] === c?.[2]);
+  if (step) tip.appendChild(h("div", "c", "This commit: " + Object.entries(step[2]).map(([k, [a, b]]) =>
+    `${(SIZE.find(m => m[0] === k) || [k, k])[1]} ${num(a)} → ${num(b)}`).join(", ")));
   tip.style.display = "block";
 }
 

@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Fails when a document is over its word budget, or a budget went up. Any repo can run it.
 
-  check-word-budgets [--budgets <file>] [--base <ref>]
+  check-word-budgets [--budgets <file>] [--base <ref>] [--tighten]
 
 The budgets file (default `.word-budgets` at the repo root) holds `<words> <path or glob>` lines; `#` starts a
 comment. A file takes the budget of its exact-path line, else the lowest of its glob lines.
 With --base (default: the merge-base with origin's default branch, when there is one), a file whose budget there
-is now higher or gone fails: budgets only go down. It reads the working tree.
+is now higher or gone fails: budgets only go down. It reads the working tree. --tighten first lowers each
+exact-path budget to its file's words, rounded up to ten: run it after each batch of merges.
 """
 
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -52,9 +54,16 @@ def main() -> int:
     p = argparse.ArgumentParser(prog="check-word-budgets")
     p.add_argument("--budgets", default=".word-budgets")
     p.add_argument("--base")
+    p.add_argument("--tighten", action="store_true")
     a = p.parse_args()
     root = Path(git("rev-parse", "--show-toplevel").stdout.strip() or ".")
     path = root / a.budgets
+    if a.tighten and path.is_file():
+        def lower(m: re.Match) -> str:
+            f = root / m[2].strip()
+            size = -(-len(f.read_text(errors="replace").split()) // 10) * 10 if f.is_file() else int(m[1])
+            return f"{min(int(m[1]), size)} {m[2]}"
+        path.write_text(re.sub(r"^(\d+) ([^*?\[#\n]+)$", lower, path.read_text(), flags=re.M))
     budgets = parse(path.read_text(), a.budgets) if path.is_file() else {}
     files = git("-C", str(root), "ls-files").stdout.splitlines()
     bad = []

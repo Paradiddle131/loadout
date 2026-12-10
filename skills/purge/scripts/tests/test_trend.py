@@ -19,7 +19,9 @@ def test_measure_splits_code_prose_and_tests():
     assert trend.measure("tests/test_mod.py", "def test_a():\n    pass\n")["tests"] == 1
     assert trend.measure("skills/x/SKILL.md", "one two three") == {"rules_words": 3}
     assert trend.measure("README.md", "one two") == {"doc_words": 2}
-    assert trend.measure("Makefile", ".PHONY: a\na: b\nb:\nX := 1\n") == {"checks": 2}
+    assert trend.measure("Makefile", ".PHONY: a\na: b\nb:\nX := 1\n") == {"targets": 2}
+    make = "check: lint test\nlint:\ntest: export X := 1\ntest: lint\nup:\n"  # a variable line is no second target
+    assert trend.measure("Makefile", make) == {"checks": 2, "targets": 2}
     script = "#!/usr/bin/env python3\n# says hi\nprint(1)\n"
     assert trend.measure("bin/check-x", script) == {"checks": 1, "comment_words": 2, "code_lines": 1}
 
@@ -36,9 +38,9 @@ def test_status_levels_and_a_rise_from_zero():
 def test_records_count_rounds_findings_and_gate_time():
     fail = "🤖 Review: fail\n<!-- loadout:review sha=a state=failure -->\n## Must-fix\n### COR-1\n### COR-2\n## Nits\n### N-1\n"
     passed = "🤖 Review: pass\n<!-- loadout:review sha=b state=success -->\nRound 1 (a) FAIL: x, y.\n"
-    gates = ["🤖 Gates: failure\nafter 90 s", "🤖 Gates: success\nafter 42 s"]
-    assert trend.records([fail, passed, *gates]) == {"rounds": 2, "must_fix": 2, "gate_seconds": 42}
-    assert trend.records([passed]) == {"rounds": 2, "must_fix": 2, "gate_seconds": None}
+    gates = ["🤖 Gates: failure\nafter 90 s, 300 CPU s", "🤖 Gates: success\nafter 42 s, 120 CPU s"]
+    assert trend.records([fail, passed, *gates]) == {"rounds": 2, "must_fix": 2, "gate_cpu": 120}
+    assert trend.records([passed, "🤖 Gates: success\nafter 42 s"]) == {"rounds": 2, "must_fix": 2, "gate_cpu": None}
 
 
 def test_weekly_review_counts_a_pass_only_on_the_merged_head():
@@ -78,14 +80,14 @@ def regrowth_repo(tmp_path: Path) -> Path:
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
     git(repo, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git")
-    commit(repo, 20_000, {"a.py": "# " + "word " * 100 + "\nx = 1\n", "check-a.sh": "x=1\n", "check-b.sh": "x=1\n"})
+    commit(repo, 20_000, {"a.py": "# " + "word " * 100 + "\nx = 1\n", "check-a": "x=1\n", "check-b": "x=1\n"})
     commit(repo, 20_001, {"a.py": "# " + "word " * 10 + "\nx = 1\n"})  # the purge
     git(repo, "checkout", "-qb", "side")
     commit(repo, 20_001, {"notes.md": "side words"}, "side branch, not on the first-parent line")
     git(repo, "checkout", "-q", "main")
     git(repo, "merge", "-q", "--no-ff", "-m", "</script><b>merged</b>", "side", when=20_002 * DAY)
     commit(repo, 20_003, {"a.py": "# " + "word " * 13 + "\nx = 1\n"}, "Grow comments (#7)")  # +30% in two days
-    commit(repo, 20_004, {"check-b.sh": None}, "x" * 120 + " (#8)")  # an unrelated cut, its PR kept through the cut
+    commit(repo, 20_004, {"check-b": None}, "x" * 120 + " (#8)")  # an unrelated cut, its PR kept through the cut
     return repo
 
 
@@ -94,12 +96,27 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     done = run(repo, tmp_path / "t.json")
     assert done.returncode == 1, done.stdout + done.stderr
     data = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
-    assert data["status"]["comment_words"]["status"] == "red"
-    assert len(data["series"]["comment_words"]) == 5  # the side commit is no point of its own
+    assert data["status"]["comment_density"]["status"] == "red"
+    assert len(data["series"]["comment_density"]) == 5  # the side commit is no point of its own
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
-    assert data["series"]["comment_words"][-1][2].endswith("x… (#8)")
+    assert data["series"]["comment_density"][-1][2].endswith("x… (#8)")
 
-    assert run(repo, tmp_path / "t.json", "--allow", "comment_words=30").returncode == 0
+    assert run(repo, tmp_path / "t.json", "--allow", "comment_density=30").returncode == 0
+
+
+def test_a_new_version_reads_prs_again_and_a_merged_pr_takes_its_title(tmp_path):
+    repo = regrowth_repo(tmp_path)
+    git(repo, "checkout", "-qb", "pr")
+    commit(repo, 20_005, {"b.md": "two words"})
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #9 from x/pr\n\nAdd b", "pr", when=20_005 * DAY)
+    old = {"version": trend.VERSION - 1, "repos": {"repo": {"prs": [{"n": 1}]}, "gone": {"prs": []}}}
+    (tmp_path / "t.json").write_text(json.dumps(old))
+    run(repo, tmp_path / "t.json")
+    data = json.loads((tmp_path / "t.json").read_text())
+    assert data["version"] == trend.VERSION and data["repos"]["repo"]["prs"] == []
+    assert data["repos"]["repo"]["series"]["doc_words"][-1][2].endswith(" Add b (#9)")
+    assert f'"version":{trend.VERSION}' in (tmp_path / "t.html").read_text()
 
 
 PAGE = r"""
@@ -113,6 +130,8 @@ const { chromium } = require("playwright");
   out.first = await p.textContent("#legend button");
   await p.click("[data-range=all]");
   const f = await p.locator("#fig").boundingBox(), at = r => [f.x + 50 + (f.width - 62) * r, f.y + 200];
+  const marks = await p.$$eval('#svg path[fill="var(--mute)"]', a => a.map(e => e.getBoundingClientRect().x + 6));
+  await p.mouse.move(marks[2] + 3, f.y + 200); out.step = await p.textContent("#tip"); out.marks = marks.length;
   await p.mouse.move(...at(0.3)); await p.mouse.down(); await p.mouse.move(...at(0.7), { steps: 5 }); await p.mouse.up();
   out.zoomed = await p.textContent("#title");
   await p.mouse.move(...at(0.9)); await p.mouse.down(); await p.mouse.up();
@@ -139,10 +158,12 @@ def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     assert out.get("first", "").startswith("Comment words"), done.stderr  # the one red measure
     assert out["pinned"] == "pinned"
     assert "(zoomed)" in out["zoomed"]
-    assert "Comment words13+30%✕ 3.0×" in out["tip"]  # 10 words at the view's start, 13 now; allowed one word a week
+    assert "Comment words / 100 lines1,300+30%✕ 6.0×" in out["tip"]  # 10 words a line at the start, 13 now
     assert out["unpinned"]
     repo = "https://github.com/example-owner/example-repo/"
     assert [u.rsplit("/", 1)[0] + "/" for u in out["links"]] == [repo + "commit/", repo + "pull/"]
     assert out["links"][1].endswith("/7")
     assert out["focused"] == 1
+    assert out["marks"] == 4  # the purge, a first doc, the 30% growth and the unrelated cut
+    assert "Grow comments" in out["step"] and "This commit: Comment words / 100 lines 1,000 → 1,300" in out["step"]
     assert "NaN" not in out["svg"] and out["scale"] == "auto"

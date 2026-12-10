@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -269,6 +270,9 @@ def test_gates_record_the_heads_result(gh: tuple[Path, Path]) -> None:
     bodies = [c["body"].split("\n")[1] for c in json.loads((fx / "comments.json").read_text())]
     assert bodies == [f"<!-- loadout" f":gates sha={head} state=failure -->",
                       f"<!-- loadout" f":gates sha={head} state=success -->"]
+    assert script("gate_stamp.sh", "--", sys.executable, "-c", "sum(range(5 * 10**7))").returncode == 0
+    busy = json.loads((fx / "comments.json").read_text())[-1]["body"]
+    assert int(re.search(r", (\d+) CPU s$", busy, re.M)[1]) >= 1  # a child's CPU time, the measure trend.py reads
 
 
 def test_gates_refuse_a_tree_or_head_that_is_not_the_prs(gh: tuple[Path, Path]) -> None:
