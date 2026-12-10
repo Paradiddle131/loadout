@@ -16,7 +16,7 @@ Keep it short, plain and visual.
 - Every change gets a line, formatted as [`landings.md`](landings.md) says.
 - The expected gets one short line, or none.
 - Drop sections with nothing to say.
-- After a cleanup, chart each measure before, at its low and now; flag regrowth.
+- After a cleanup, chart each measure with the purge skill's trend script: before, low, now; flag regrowth.
 - End on numbered questions for the owner, when any wait.
 - Each question gives the decision, the recommended answer, and one line of why.
 - Word each question so a yes or no answers it. Post each as a decision card too, if the host has them.
@@ -27,7 +27,7 @@ Keep it short, plain and visual.
 - Make a short deck: a few slides, each with a headline and at most three short lines or one chart.
 - Use the host's slide-deck type if one exists. Otherwise build HTML slides.
 - Past six questions, use a second closing slide.
-- If no deck can be made, build one page under the same rule.
+- No deck possible: one page, same rule.
 - Chart what a picture shows better. Show a run's start and end as one time span.
 - Pick a fresh look each time. A repo's design system applies.
 - Build in the scratchpad, never the target repo. Publish as an artifact.

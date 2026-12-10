@@ -38,3 +38,4 @@ Ask of each thing: who would notice if it were gone, and how?
 - Guard the result: a word budget per document that only goes down (`bin/check-word-budgets`). For a list that grows by entries, cap each entry in a test; a file budget blocks the next entry.
 - Gate ungated tests where their data is, and fail the gate on a skip.
 - Report before and after, and a "lost on purpose" list the owner can veto.
+- After each later batch of merges, run [`scripts/trend.py`](scripts/trend.py) (`--prs` where gh reaches the repo). It charts every measure since its purge, and flags one growing faster than allowed.
