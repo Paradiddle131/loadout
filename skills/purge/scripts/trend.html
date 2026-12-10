@@ -4,11 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bloat watch</title>
+<meta name="claude:search" content="A one-page dashboard of what code purges cut and whether it grows back: test counts, comment, doc and rule words, checks, code size, gate time and review rounds per repository over time. Each small chart shows the whole history, the purge, and a zoom since it with the allowed growth shaded; a status per measure turns amber or red when it grows too fast.">
 <style>
 :root { --bg:rgb(247,246,242); --card:rgb(255,255,255); --ink:rgb(22,32,46); --mute:rgb(90,100,114); --grid:rgb(231,231,231); --axis:rgb(194,194,194); --line:rgb(22,32,46);
   --band:rgba(22,32,46,.07); --allow:rgba(10,172,35,.14); --ok:rgb(10,138,31); --amber:rgb(183,120,0); --red:rgb(220,60,61); }
-@media (prefers-color-scheme: dark) { :root { --bg:rgb(17,17,17); --card:rgb(25,25,25); --ink:rgb(236,236,236); --mute:rgb(163,163,163); --grid:rgb(48,48,48);
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg:rgb(17,17,17); --card:rgb(25,25,25); --ink:rgb(236,236,236); --mute:rgb(163,163,163); --grid:rgb(48,48,48);
   --axis:rgb(71,71,71); --line:rgb(236,236,236); --band:rgba(255,255,255,.07); --allow:rgba(83,197,86,.18); --ok:rgb(83,197,86); --amber:rgb(251,179,21); --red:rgb(255,107,107); } }
+:root[data-theme=dark] { --bg:rgb(17,17,17); --card:rgb(25,25,25); --ink:rgb(236,236,236); --mute:rgb(163,163,163); --grid:rgb(48,48,48);
+  --axis:rgb(71,71,71); --line:rgb(236,236,236); --band:rgba(255,255,255,.07); --allow:rgba(83,197,86,.18); --ok:rgb(83,197,86); --amber:rgb(251,179,21); --red:rgb(255,107,107); }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.35 Inter, system-ui, sans-serif; }
 main { max-width:1440px; margin:0 auto; padding:20px 24px; }
