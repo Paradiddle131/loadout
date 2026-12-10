@@ -26,13 +26,13 @@ The markup contracts and the defaults are in [REFERENCE.md](REFERENCE.md).
 6. **Check.** Run `node bin/check.cjs <page.html>` until it prints `0 problems`.
    Then run the impeccable detector and audit.
    Look at the page in both themes and at a phone width. `--shots <dir>` saves the pictures.
-   Before the first publish, a fresh agent reads the page alone; fix what it misreads.
+   Before the first publish, an agent that sees only the page reads it; fix what it misreads.
 7. **Compare.** Hold each changed part against its "before" shot.
    If it reads worse, keep the before.
 8. **Record.** List the page's departures from the kit's defaults, and why, in `DESIGN.md`.
    Start from [`templates/DESIGN.md`](templates/DESIGN.md).
 
-The page is done when the checker and the detector are clean, the audit has no P0 or P1, and every brief line holds.
+The page is done when the checker and the detector are clean, the audit has no P0 or P1, and every brief line holds, and that reader misread nothing.
 
 ## Gaps in the kit
 

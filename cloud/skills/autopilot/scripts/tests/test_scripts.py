@@ -24,7 +24,8 @@ UVX = shutil.which("uvx")
 
 STUB_GH = """#!/usr/bin/env bash
 # `gh api <endpoint> [--jq expr]`: reads answer from $STUB_DIR/<fixture>.json; a write fails loudly,
-# unless STUB_WRITES is set: then it is logged to $STUB_DIR/writes.log and answers write.json.
+# unless STUB_WRITES is set: then it is logged to $STUB_DIR/writes.log and answers write.json, and
+# comments_later.json, if there, becomes comments.json (another wake acting between the reads).
 # A call whose arguments contain $STUB_FAIL_ON fails the way gh does on a 502 error page.
 set -euo pipefail
 [ -z "${STUB_FAIL:-}" ] || { echo '{"message":"Not Found"}'; exit 1; }
@@ -45,6 +46,7 @@ while [ $# -gt 0 ]; do
 done
 if [ -n "$write" ]; then
   echo "$all" >>"$STUB_DIR/writes.log"
+  [ ! -f "$STUB_DIR/comments_later.json" ] || mv "$STUB_DIR/comments_later.json" "$STUB_DIR/comments.json"
   f=write.json
   if [ -n "$jq" ]; then jq -r "$jq" "$STUB_DIR/$f"; else cat "$STUB_DIR/$f"; fi
   exit 0
@@ -245,6 +247,23 @@ def test_claim_keeps_its_claim_over_one_a_handoff_ended(stub: dict[str, str]) ->
     writes = fx.joinpath("writes.log").read_text()
     assert "-X DELETE repos/example-owner/example-repo/issues/comments/99" in writes
     assert "labels/agent:claimed" not in writes, "the winner's label stays"
+
+
+def test_a_failed_claim_keeps_the_label_of_a_wake_that_claimed_meanwhile(stub: dict[str, str]) -> None:
+    fx = Path(stub["STUB_DIR"])
+    stamp = subprocess.run(  # noqa: S603 (fixed arguments)
+        [DATE, "-u", "+%FT%H:%MZ"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    fx.joinpath("comments.json").write_text("[]")
+    fx.joinpath("comments_later.json").write_text(json.dumps([{"id": 1, "body": f"🤖 claimed {stamp} deadbeef"}]))
+    env = {**stub, "STUB_WRITES": "1", "STUB_FAIL_ON": "body="}
+    done = run("claim.sh", "7", "--wake", "abcd1234", env=env)
+    assert done.returncode == 1 and "nothing claimed" in done.stderr, done.stderr
+    assert "labels/agent:claimed" not in fx.joinpath("writes.log").read_text(), "the other wake keeps its label"
+    fx.joinpath("comments.json").write_text("[]")
+    fx.joinpath("writes.log").unlink()
+    alone = run("claim.sh", "7", "--wake", "abcd1234", env=env)
+    assert alone.returncode == 1 and "-X DELETE" in fx.joinpath("writes.log").read_text(), "an unseen label goes"
 
 
 def test_claim_carries_the_session_and_reads_the_robot_prefix(stub: dict[str, str]) -> None:

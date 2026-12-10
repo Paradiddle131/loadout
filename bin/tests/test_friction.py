@@ -70,7 +70,7 @@ elif method == "POST" and endpoint.endswith("/issues"):
     (d / "issues.json").write_text(json.dumps(issues + [out]))
 elif method == "POST" and endpoint.endswith("/comments"):
     posted = load("comments.json", [])
-    out = {"id": len(posted) + 1, "endpoint": endpoint, "body": payload["body"]}
+    out = {"id": len(posted) + 1, "endpoint": endpoint, "body": payload["body"].replace("\u200b", "")}  # as GitHub
     (d / "comments.json").write_text(json.dumps(posted + [out]))
     mangle, body = os.environ.get("STUB_MANGLE"), out["body"]
     if mangle:
@@ -238,6 +238,7 @@ def test_note_text_cannot_leave_the_code_block(fx: Fx) -> None:
     (["a key PLANTED-SECRET here"], "gitleaks"),
     (["fine", "--workaround", "a key PLANTED-SECRET here"], "gitleaks"),
     (["worked in acme-private today"], "check-generic"),  # a deny-list word
+    (["worked in acme-\u00adprivate today"], "check-generic"),  # split by a format character
     (["the example-owner account"], "check-generic"),  # the origin's owner
     (["as filed in #12"], "check-generic"),  # an issue number
 ])
@@ -311,8 +312,12 @@ def test_a_long_note_ends_in_a_cut_mark_and_a_format_character_never_reaches_git
     done = fx.run("note", "zero\u200bwidth " + "word " * 200)
     assert done.returncode == 0, done.stderr
     note = fx.lines()[0]["note"]
-    assert note.startswith("zerowidth word") and note.endswith("…") and len(note) == 500
-    assert fx.run("flush").returncode == 0 and len(fx.comments()) == 1, "posted once, read back once"
+    kept, mark = note.split("…")
+    assert note.startswith("zerowidth word") and len(note) <= 500 and mark == f" (+{1009 - len(kept)} chars cut)"
+    for _ in range(2):
+        assert fx.run("flush").returncode == 0
+    assert len(fx.comments()) == 1, "posted once, read back once"
+
 
 
 @pytest.mark.parametrize("case", ["comment fails", "issue list fails", "read back differs", "no gh", "no origin",

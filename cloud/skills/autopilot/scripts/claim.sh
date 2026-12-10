@@ -4,7 +4,7 @@
 # (same minute: the lower comment id), and this run deletes only its own comment; the label stays for that wake.
 # A claim lapses 3 hours after its latest `claimed` or `still on it` comment, or at a handoff comment
 # (a line starting `handoff`, `## Handoff` or `🤖 Handoff`).
-# A label whose comment cannot be confirmed is taken back, so no label is left unseen.
+# A label whose comment cannot be confirmed is taken back, unless another wake's live claim holds it.
 # Exit 0: claimed (prints the wake id); 2: another wake holds it (prints its id); 1: usage or API error.
 set -euo pipefail
 # shellcheck source=lib.sh
@@ -49,10 +49,15 @@ if [ -n "$existing" ]; then
   is_live "$ts" && ours=1
 fi
 
-# A label without its comment is a claim nobody can see: take it back.
+# A label without its comment is a claim nobody can see: take it back, unless a live claim now holds it.
 unclaim() {
-  [ "$ours" = 1 ] || gh_write -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:claimed" >/dev/null \
-    || echo "error: agent:claimed is left on #$ISSUE without a claim comment; remove it" >&2
+  local held hts hid
+  held="$(live_claim)" || held=""
+  read -r hts hid _ <<<"$held"
+  if [ "$ours" = 0 ] && ! { [ -n "$hid" ] && [ "$hid" != "$WAKE_ID" ] && is_live "$hts"; }; then
+    gh_write -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:claimed" >/dev/null \
+      || echo "error: agent:claimed is left on #$ISSUE without a claim comment; remove it" >&2
+  fi
   die "$1"
 }
 gh_write -X POST "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=agent:claimed' >/dev/null \
