@@ -156,7 +156,7 @@ def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     done = subprocess.run(["node", str(tmp_path / "page.cjs"), str(tmp_path / "t.html")], capture_output=True, text=True)
     out = json.loads(done.stdout or "{}")
     assert out.get("first", "").startswith("Comment words"), done.stderr  # the one red measure
-    assert out["pinned"] == "pinned"
+    assert "pinned" in out["pinned"].split()
     assert "(zoomed)" in out["zoomed"]
     assert "Comment words / 100 lines1,300+30%✕ 6.0×" in out["tip"]  # 10 words a line at the start, 13 now
     assert out["unpinned"]

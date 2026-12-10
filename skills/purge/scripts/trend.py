@@ -9,7 +9,7 @@ per week, counted over at least a week, and at least one unit a week). Status: o
 within twice it, red beyond; exits 1 on any red. --prs adds review rounds, must-fix findings and gate
 CPU seconds per merged PR from the review skill's records, and their weekly roll-up (needs gh). --json keeps the
 series, and its PRs are not fetched again until VERSION changes. --html writes the one-page view from trend.html
-beside this script.
+beside this script; trend.html is also the page of a Claude Data dashboard whose file dataset "trend" is the --json file.
 """
 
 from __future__ import annotations
@@ -330,15 +330,18 @@ def main() -> int:
                 print(f"  {s['status']:<6}{k:<15}{s['now']:>10,}  low {s['low'][1]:,}  "
                       f"{s['grown']:+.1f}% (allowed {s['budget']:+.1f}%)")
     cache["generated"], cache["version"] = int(time.time()), VERSION
+    cache["source"] = slug(str(Path(__file__).parent))  # the page links the measures' definitions here
     if a.json:
         a.json.write_text(json.dumps(cache, separators=(",", ":")))
     if a.html:
-        view = {"generated": cache["generated"], "version": VERSION, "source": slug(str(Path(__file__).parent)),
-                "repos": {n: {k: r.get(k) for k in ("series", "status", "purges", "since", "url", "events", "review")}
-                          for n, r in cache["repos"].items()}}
+        view = {k: cache[k] for k in ("generated", "version", "source")} | {
+            "repos": {n: {k: r.get(k) for k in ("series", "status", "purges", "since", "url", "events", "review")}
+                      for n, r in cache["repos"].items()}}
         page = Path(__file__).with_name("trend.html").read_text()
         data = json.dumps(view, separators=(",", ":")).replace("<", "\\u003c")  # a title holding </script>
-        a.html.write_text(page.replace("/*DATA*/null", data))
+        a.html.write_text('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>Bloat watch</title>'
+                          '<meta name="viewport" content="width=device-width, initial-scale=1"></head>\n<body>\n'
+                          + page.replace("/*DATA*/null", data) + "</body></html>\n")
     return 1 if worst == 2 else 0
 
 
