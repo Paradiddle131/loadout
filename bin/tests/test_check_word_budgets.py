@@ -113,3 +113,10 @@ def test_a_comment_budget_only_goes_down(tmp_path: Path) -> None:
     base = head(r)
     commit(r, {".word-budgets": "60/100 *.py\n"})
     assert "a.py: comment budget raised to 60 from 50" in check(r, "--base", base).stderr
+
+
+def test_a_full_file_with_a_quoted_name_is_still_checked(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "20 *.md\n", "é a.md": "w " * 20})
+    base = head(r)
+    commit(r, {"é a.md": "v " * 20})
+    assert "é a.md: at its budget" in check(r, "--base", base).stderr

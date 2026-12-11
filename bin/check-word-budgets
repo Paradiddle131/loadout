@@ -66,8 +66,10 @@ def comment_density(path: str, text: str) -> float:
 def changed(root: Path, base: str) -> dict[str, str | None]:
     """Each file changed since base, from its path there (None when new); renames keep their old path."""
     out: dict[str, str | None] = {}
-    for line in git("-C", str(root), "diff", "-M", "--name-status", base).stdout.splitlines():
-        status, *paths = line.split("\t")
+    fields = git("-C", str(root), "diff", "-z", "-M", "--name-status", base).stdout.split("\0")
+    while len(fields) > 1:
+        status, fields = fields[0], fields[1:]
+        paths, fields = fields[: 2 if status[0] in "RC" else 1], fields[2 if status[0] in "RC" else 1:]
         if status[0] in "AMR":
             out[paths[-1]] = None if status[0] == "A" else paths[0]
     return out

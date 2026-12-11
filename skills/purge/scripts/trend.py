@@ -257,7 +257,10 @@ def at_budget(files: dict[str, dict[str, int]]) -> dict[str, int]:
     if not isinstance(text, str):
         return {}
     check = budget_check()
-    word, density = check.parse(text, ".word-budgets")
+    try:
+        word, density = check.parse(text, ".word-budgets")
+    except SystemExit:  # a malformed file in old history must not stop the whole trend
+        return {}
     full = over = 0
     for path, m in files.items():
         if (b := check.budget_of(path, word)) is not None and m.get("words", 0) >= 0.98 * b:

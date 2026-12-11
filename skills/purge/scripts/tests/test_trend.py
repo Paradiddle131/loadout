@@ -178,3 +178,6 @@ def test_counts_full_documents_and_files_over_their_comment_budget(tmp_path):
     assert run(repo, tmp_path / "t.json").returncode in (0, 1)
     rows = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
     assert rows["full_docs"][-1][1] == 1 and rows["over_comment_budget"][-1][1] == 1
+    commit(repo, 20_001, {".word-budgets": "ten a.md\n"})
+    assert "full_docs" in json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
+    assert run(repo, tmp_path / "t.json").returncode in (0, 1), "a malformed budgets file in history stops nothing"
