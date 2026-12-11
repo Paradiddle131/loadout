@@ -3,38 +3,50 @@
 
   check-word-budgets [--budgets <file>] [--base <ref>] [--tighten]
 
-The budgets file (default `.word-budgets` at the repo root) holds `<words> <path or glob>` lines; `#` starts a
-comment. A file takes the budget of its exact-path line, else the lowest of its glob lines.
+The budgets file (default `.word-budgets` at the repo root) holds `<words> <path or glob>` lines, and
+`<n>/100 <path or glob>` lines for comment and docstring words per 100 code lines; `#` starts a comment. A file
+takes the budget of its exact-path line, else the lowest of its glob lines.
 With --base (default: the merge-base with origin's default branch, when there is one), a file whose budget there
-is now higher or gone fails: budgets only go down. It reads the working tree. --tighten first lowers each
-exact-path budget to its file's words, rounded up to ten: run it after each batch of merges.
+is now higher or gone fails: budgets only go down. Against the base, a changed file that was within 2% of its
+word budget must end shorter, and a changed file over its comment budget must not get denser (a new one must
+fit). It reads the working tree. --tighten first lowers each exact-path word budget to its file's words, rounded
+up to ten: run it after each batch of merges.
 """
 
 from __future__ import annotations
 
 import argparse
 import fnmatch
+import importlib.util
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 
+_spec = importlib.util.spec_from_file_location(
+    "trend", Path(__file__).resolve().parents[1] / "skills/purge/scripts/trend.py")
+TREND = importlib.util.module_from_spec(_spec)  # type: ignore[arg-type]
+_spec.loader.exec_module(TREND)  # type: ignore[union-attr]
+
+
 def git(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], capture_output=True, text=True)
 
 
-def parse(text: str, where: str) -> dict[str, int]:
-    budgets = {}
+def parse(text: str, where: str) -> tuple[dict[str, int], dict[str, int]]:
+    budgets: dict[str, int] = {}
+    density: dict[str, int] = {}
     for n, line in enumerate(text.splitlines(), 1):
         line = line.split("#", 1)[0].strip()
         if not line:
             continue
         words, _, pattern = line.partition(" ")
-        if not words.isdigit() or not pattern.strip():
-            sys.exit(f"check-word-budgets: {where}:{n}: write `<words> <path or glob>`")
-        budgets[pattern.strip()] = int(words)
-    return budgets
+        per = words.removesuffix("/100")
+        if not per.isdigit() or not pattern.strip():
+            sys.exit(f"check-word-budgets: {where}:{n}: write `<words> <path or glob>` or `<n>/100 <path or glob>`")
+        (density if per != words else budgets)[pattern.strip()] = int(per)
+    return budgets, density
 
 
 def budget_of(path: str, budgets: dict[str, int]) -> int | None:
@@ -42,6 +54,23 @@ def budget_of(path: str, budgets: dict[str, int]) -> int | None:
         return budgets[path]
     hits = [b for p, b in budgets.items() if fnmatch.fnmatch(path, p)]
     return min(hits) if hits else None
+
+
+def comment_density(path: str, text: str) -> float:
+    """Comment and docstring words per 100 code lines, as the purge skill's trend.py counts them."""
+    m = TREND.measure(path, text)
+    lines = m.get("code_lines", 0) + m.get("test_lines", 0)
+    return m.get("comment_words", 0) * 100 / lines if lines else 0.0
+
+
+def changed(root: Path, base: str) -> dict[str, str | None]:
+    """Each file changed since base, from its path there (None when new); renames keep their old path."""
+    out: dict[str, str | None] = {}
+    for line in git("-C", str(root), "diff", "-M", "--name-status", base).stdout.splitlines():
+        status, *paths = line.split("\t")
+        if status[0] in "AMR":
+            out[paths[-1]] = None if status[0] == "A" else paths[0]
+    return out
 
 
 def default_base() -> str | None:
@@ -64,7 +93,7 @@ def main() -> int:
             size = -(-len(f.read_text(errors="replace").split()) // 10) * 10 if f.is_file() else int(m[1])
             return f"{min(int(m[1]), size)} {m[2]}"
         path.write_text(re.sub(r"^(\d+) ([^*?\[#\n]+)$", lower, path.read_text(), flags=re.M))
-    budgets = parse(path.read_text(), a.budgets) if path.is_file() else {}
+    budgets, density = parse(path.read_text(), a.budgets) if path.is_file() else ({}, {})
     files = git("-C", str(root), "ls-files").stdout.splitlines()
     bad = []
     for f in files:
@@ -74,12 +103,28 @@ def main() -> int:
             if words > limit:
                 bad.append(f"{f}: {words} words, budget {limit}: cut before you add")
     base = a.base or default_base()
-    old = parse(git("-C", str(root), "show", f"{base}:{a.budgets}").stdout, f"{base}:{a.budgets}") if base else {}
-    for f in files:
-        was, now = budget_of(f, old), budget_of(f, budgets)
-        if was is not None and (now is None or now > was):
-            bad.append(f"{f}: budget {'removed' if now is None else f'raised to {now}'} from {was}; budgets only go "
-                       "down")
+    old, old_density = parse(git("-C", str(root), "show", f"{base}:{a.budgets}").stdout, f"{base}:{a.budgets}") \
+        if base else ({}, {})
+    for kind, then, now_budgets in (("budget", old, budgets), ("comment budget", old_density, density)):
+        for f in files:
+            was, now = budget_of(f, then), budget_of(f, now_budgets)
+            if was is not None and (now is None or now > was):
+                bad.append(f"{f}: {kind} {'removed' if now is None else f'raised to {now}'} from {was}; budgets "
+                           "only go down")
+    for f, before in (changed(root, base) if base else {}).items():
+        if not (root / f).is_file():
+            continue
+        text = (root / f).read_text(errors="replace")
+        then = git("-C", str(root), "show", f"{base}:{before}").stdout if before else None
+        limit = budget_of(before, old) if before else None
+        if then is not None and limit and len(then.split()) >= limit * 0.98 and len(text.split()) >= len(then.split()):
+            bad.append(f"{f}: at its budget ({len(then.split())} of {limit} words), so a change must end shorter: "
+                       f"now {len(text.split())}")
+        cap = budget_of(f, density)
+        if cap is not None and (dense := comment_density(f, text)) > cap \
+                and (then is None or dense > comment_density(f, then)):
+            bad.append(f"{f}: {dense:.0f} comment words per 100 code lines, budget {cap}: cut comments, or keep "
+                       "the file no denser than before")
     if bad:
         print("check-word-budgets:", *bad, sep="\n  ", file=sys.stderr)
         return 1

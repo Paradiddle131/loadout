@@ -10,7 +10,7 @@ Ask of each thing: who would notice if it were gone, and how?
 ## Before cutting
 
 - Measure every tracked file, data files' free text too. A few files usually hold most of the cost: start there.
-- Set a target and a round budget up front.
+- Set a target and round budget first.
 - List each sentence that says something is tested or enforced, with its proof. Cut a proof only with its sentence. Shortened claims drift toward claiming more: have a fresh reader check them against the code.
 - Run ungated tests (live, real data) before and after: they rot unseen.
 
@@ -28,14 +28,14 @@ Ask of each thing: who would notice if it were gone, and how?
 
 ## How to cut
 
-- Rewrite a mostly-sediment document from scratch, from facts read in the code, not from the old text.
+- Rewrite a mostly-sediment document from scratch, from facts in the code.
 - Give workers disjoint files and the promise list. Read a sample of each worker's cuts; check the tree, not their reports.
 - Cutting prose in code: compare syntax trees with docstrings stripped. A check that breaks compares bytes: replace it with one of behavior, never restore the text.
-- Prove a cut test is covered: break what it checked and watch another test fail.
+- Prove a cut test is covered: break what it checked; another test must fail.
 
 ## After
 
-- Guard the result: a word budget per document that only goes down (`bin/check-word-budgets`, `--tighten` after each batch). For a list that grows by entries, cap each entry in a test; a file budget blocks the next entry.
+- Guard the result with budgets that only go down (`bin/check-word-budgets`, `--tighten` after each batch): words per document, comment words per 100 code lines. A full document must end shorter when touched, or it gets squeezed. Cap each entry of a growing list in a test.
 - Gate ungated tests where their data is, and fail the gate on a skip.
 - Report before and after, and a "lost on purpose" list the owner can veto.
 - After each later batch of merges, run [`scripts/trend.py`](scripts/trend.py) (`--prs` where gh reaches the repo). It charts every measure since its purge, and flags one growing faster than allowed.

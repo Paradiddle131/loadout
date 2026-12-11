@@ -67,3 +67,49 @@ def test_tighten_lowers_exact_budgets_to_the_file_and_leaves_globs(tmp_path: Pat
                         "b.md": "one two\n", "docs/c.md": "x\n"})
     assert check(r, "--tighten").returncode == 0
     assert (r / ".word-budgets").read_text() == "# note\n30 a.md\n5 b.md\n40 docs/*.md\n"
+
+
+def head(r: Path) -> str:
+    return subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def test_a_full_file_must_end_shorter_and_one_with_room_may_grow(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "50 full.md\n50 roomy.md\n", "full.md": "w " * 50, "roomy.md": "w " * 10})
+    base = head(r)
+    commit(r, {"full.md": "v " * 50, "roomy.md": "w " * 40})
+    done = check(r, "--base", base)
+    assert done.returncode == 1 and "full.md: at its budget (50 of 50 words)" in done.stderr
+    assert "roomy.md" not in done.stderr
+    commit(r, {"full.md": "v " * 49})
+    assert check(r, "--base", base).returncode == 0
+
+
+def test_a_renamed_full_file_keeps_its_rule_and_a_new_one_only_its_budget(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "20 *.md\n", "a.md": "w\n" * 20})
+    base = head(r)
+    (r / "a.md").rename(r / "b.md")
+    commit(r, {"b.md": "w\n" * 19 + "v\n", "new.md": "x " * 20})
+    done = check(r, "--base", base)
+    assert done.returncode == 1 and "b.md: at its budget" in done.stderr and "new.md" not in done.stderr
+
+
+COMMENTED = '"""Doc."""\n# one two three four five six\nx = 1\ny = 2\n'
+
+
+def test_a_comment_budget_holds_new_files_and_stops_old_ones_getting_denser(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "100/100 *.py\n", "old.py": COMMENTED})
+    base = head(r)
+    commit(r, {"old.py": COMMENTED + "z = 3\n", "new.py": COMMENTED})
+    done = check(r, "--base", base)
+    assert done.returncode == 1 and "new.py: 350 comment words per 100 code lines, budget 100" in done.stderr
+    assert "old.py" not in done.stderr
+    commit(r, {"old.py": COMMENTED.replace("five six", "five six seven"), "new.py": "x = 1\n"})
+    done = check(r, "--base", base)
+    assert done.returncode == 1 and "old.py: 400 comment words" in done.stderr and "new.py" not in done.stderr
+
+
+def test_a_comment_budget_only_goes_down(tmp_path: Path) -> None:
+    r = repo(tmp_path, {".word-budgets": "50/100 *.py\n", "a.py": "x = 1\n"})
+    base = head(r)
+    commit(r, {".word-budgets": "60/100 *.py\n"})
+    assert "a.py: comment budget raised to 60 from 50" in check(r, "--base", base).stderr
