@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fails when a document is over its word budget, or a budget went up. Any repo can run it.
+"""Fails when a document is over its word budget, or a budget went up. Any repo can run it from this collection's clone.
 
   check-word-budgets [--budgets <file>] [--base <ref>] [--tighten]
 
