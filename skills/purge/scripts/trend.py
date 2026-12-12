@@ -194,7 +194,8 @@ def review_facts(bodies: list[str], head: str, opened: int, merged: int) -> dict
     and the reviewers' tokens and minutes over every round."""
     marks = [m for _, m in reviewed(bodies)]
     passes = [m for b in bodies if (m := mark(b)) and m.get("state") == "success"]
-    usage = [(int(x[3]), int(x[4])) for b, _ in reviewed(bodies) for x in lens_usage(b)]
+    once = {m.get("reviewed"): b for b, m in reviewed(bodies)}  # a re-record after a clean merge counts once
+    usage = [(int(x[3]), int(x[4])) for b in once.values() for x in lens_usage(b)]
     return {"covered": any(m.get("sha") == head for m in passes),
             "first_pass": marks[0].get("state") == "success" if marks else None,
             "sensitive": marks[-1].get("tier") == "sensitive" if marks else None, "open_min": (merged - opened) // 60,

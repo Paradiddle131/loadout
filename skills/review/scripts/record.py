@@ -131,19 +131,31 @@ def counts(text: str) -> dict[str, int]:
     return found
 
 
-def usage(spec: str) -> list[str]:
-    """One --usage value, as the harness printed it when the agent returned: seconds are its ms / 1000."""
-    parts = spec.split(":")
-    if len(parts) != 6 or not all(p.isdigit() for p in parts[3:]) or not all(parts[:3]):
-        raise Refused(f"--usage is <agent>:<model>:<effort>:<tokens>:<seconds>:<findings> (got {spec!r})")
-    return parts
+def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
+    """The --usage values, as the harness printed them when each agent returned; seconds are its ms / 1000.
+    A value that does not parse, or names an agent outside --reviewers, is dropped with a warning: usage never blocks."""
+    out = []
+    for spec in specs:
+        parts = spec.replace(",", "").split(":")
+        try:
+            parts[3:] = [str(round(float(x))) for x in parts[3:]]
+        except ValueError:
+            parts = []
+        if len(parts) != 6 or parts[0] not in ran or not all(re.fullmatch(r"[\w.-]+", x) for x in parts):
+            print(f"warning: --usage {spec!r} dropped: give <agent>:<model>:<effort>:<tokens>:<seconds>:<findings> "
+                  "for an agent in --reviewers", file=sys.stderr)
+            continue
+        out.append(parts)
+    return out
 
 
-def round_line(text: str, records: list[dict], used: list[list[str]]) -> list[str]:
+def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]]) -> list[str]:
+    """The record's third line; a re-record of the same reviewed commit keeps its round number."""
     here = Path(__file__).resolve().parent
     kit = run("git", "-C", str(here), "rev-parse", "HEAD").stdout.strip() or "unknown"
-    rounds = sum(1 for c in records if (m := planner.marker(c)) and m[0] == "review" and m[1].get("depth") != "none")
-    pairs = [f"kit={kit}", f"round={rounds + 1}", *(f"{k}={v}" for k, v in counts(text).items()),
+    prior = {m[1].get("reviewed") for c in records if (m := planner.marker(c)) and m[0] == "review"
+             and m[1].get("depth") != "none"} - {reviewed}
+    pairs = [f"kit={kit}", f"round={len(prior) + 1}", *(f"{k}={v}" for k, v in counts(text).items()),
              *(f"lens={':'.join(u)}" for u in used)]
     line = [f"<!-- loadout:review:round {' '.join(pairs)} -->"]
     if used:
@@ -164,7 +176,6 @@ def verdict(argv: list[str]) -> int:
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
     plan, _, records = planner.from_github(a.pr, a.depth, a.reason, a.raises)
-    used = [usage(u) for u in a.usage]
     head, tier, depth = plan["head"], plan["tier"], plan["depth"]
     marker = f"tier={tier}"
     lines = [f"- Planned: {', '.join(plan['lenses']) or 'no reviewer'} (floor {plan['floor']})"]
@@ -173,7 +184,7 @@ def verdict(argv: list[str]) -> int:
     if plan["raise"]:
         lines.append(f"- Raised for: {', '.join(plan['raise'])}")
     if depth == "none":
-        if a.file or a.reviewers or used:
+        if a.file or a.reviewers or a.usage:
             raise Refused("a round of depth none ran no reviewer: it takes no --file, --reviewers or --usage")
         state, title, raw, extra = "success", "pass", [], []
         marker += f" reviewed={head}"
@@ -191,11 +202,9 @@ def verdict(argv: list[str]) -> int:
             raise Refused(f"the plan needs {', '.join(missing)}, which --reviewers does not name")
         state, title = ("success", "pass") if result == "PASS" else ("failure", "fail")
         marker += f" reviewed={full}"
-        if stray := sorted({u[0] for u in used} - ran):
-            raise Refused(f"--usage names {', '.join(stray)}, which --reviewers does not")
         lines.append(f"- Reviewers: {', '.join(sorted(ran))}")
         raw = ["", *fenced(text, "Verifier output")]
-        extra = round_line(text, records, used)
+        extra = round_line(text, full, records, usage(a.usage, ran))
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")
     body = [f"🤖 Review: {title} ({tier} tier)", f"<!-- loadout:review sha={head} state={state} {marker} -->",
             *extra[:1], *lines, *extra[1:], *raw]

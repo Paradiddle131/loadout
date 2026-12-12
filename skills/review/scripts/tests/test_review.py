@@ -214,11 +214,9 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers", "correctness-reviewer")
     assert done.returncode == 2 and "finding-verifier" in done.stderr
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier",
-                  "--usage", "scope-trimmer:opus:low:9:2:0", "--usage", "nobody:opus:low:1:1:0")
-    assert done.returncode == 2 and "nobody" in done.stderr
-    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier",
-                  "--usage", "correctness-reviewer:opus:medium:58634:137:2", "--usage", "finding-verifier:opus:medium:70258:174:1")
-    assert done.returncode == 1, done.stderr
+                  "--usage", "correctness-reviewer:opus:medium:58,634:137.4:2", "--usage", "nobody:opus:low:1:1:0",
+                  "--usage", "finding-verifier:opus:medium:70258:174:1", "--usage", "scope-trimmer:op-->us:low:1:1:0")
+    assert done.returncode == 1 and "'nobody" in done.stderr and "op-->us" in done.stderr, done.stderr
     [c] = json.loads((fx / "comments.json").read_text())
     lines = c["body"].split("\n")
     assert lines[:2] == [
@@ -260,9 +258,13 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
     sh(repo, "merge", "-q", "--no-edit", "main")
     open_pr(repo, fx)
     (tmp_path / "out.md").write_text(output(read))
-    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
-                  "--reviewers", "correctness-reviewer finding-verifier")
-    assert done.returncode == 0, done.stderr
+    for _ in range(2):  # the clean merge's re-record keeps round 1
+        done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
+                      "--reviewers", "correctness-reviewer finding-verifier")
+        assert done.returncode == 0, done.stderr
+    lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
+    assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
+    assert not any(ln.startswith("- Usage:") for ln in lines)
 
 
 def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:
