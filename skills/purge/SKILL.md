@@ -19,6 +19,7 @@ Ask of each thing: who would notice if it were gone, and how?
 - Guards on personal data, spend and access. Cut other refusals only with the owner's yes.
 - Tests born of a real failure; the commit that added one shows it.
 - Guarded files whole. Restoring cuts one by one never converges.
+- Measurements written out for later analysis, even if nothing reads them yet: cut their enforcement, not the output.
 
 ## Where bloat pools
 
@@ -35,7 +36,7 @@ Ask of each thing: who would notice if it were gone, and how?
 
 ## After
 
-- Guard the result with budgets that only go down (`bin/check-word-budgets`, `--tighten` after each batch): words per document, comment words per 100 code lines. A full document must end shorter when touched, or it gets squeezed. Cap each entry of a growing list in a test.
+- Guard the result with budgets that only go down (`bin/check-word-budgets`, `--tighten` after each batch): words per document, comment words per 100 code lines. Cap each entry of a growing list in a test.
 - Gate ungated tests where their data is, and fail the gate on a skip.
 - Report before and after, and a "lost on purpose" list the owner can veto.
-- After each later batch of merges, run [`scripts/trend.py`](scripts/trend.py) (`--prs` where gh reaches the repo). It charts every measure since its purge, and flags one growing faster than allowed.
+- After each later batch of merges, run [`scripts/trend.py`](scripts/trend.py) (`--prs` where gh reaches the repo).

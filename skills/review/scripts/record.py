@@ -3,11 +3,14 @@
 
   record.py gates [--pr <n>] [--dry-run] -- <command...>          gate_stamp.sh runs this
   record.py verdict <pr> --file <verifier output> --reviewers "<names>" [--depth <d>] [--reason "<why>"]
-                    [--raise <reason>]... [--dry-run]               verdict.sh runs this
+                    [--raise <reason>]... [--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>]...
+                    [--dry-run]                                     verdict.sh runs this
   record.py verdict <pr> --depth none --reason "<why>" [--dry-run]  no reviewer ran, by the lead's reason
 
 A record's first line is for people; its second is the marker the guard parses:
   <!-- loadout:<gates|review> sha=<head> state=success|failure [tier=..] [reviewed=..] [depth=..] [override=..] -->
+A review record's third line is for later analysis, and nothing gates on it:
+  <!-- loadout:review:round kit=<scripts commit> round=<n> mustfix=<n> nits=<n> preexisting=<n> [lens=<--usage value>]... -->
 Records guard against forgetting, not against a dishonest author: the same account posts the change and its records.
 """
 
@@ -111,6 +114,44 @@ def merges_only(reviewed: str, head: str, tip: str) -> bool:
     return True
 
 
+def counts(text: str) -> dict[str, int]:
+    """Findings per section of the verifier's output: the `### ` blocks under each `## ` heading, outside fences."""
+    found = {"mustfix": 0, "nits": 0, "preexisting": 0}
+    names = {"must-fix": "mustfix", "nits": "nits", "pre-existing": "preexisting"}
+    key, fence = None, False
+    for ln in text.split("\n"):
+        if ln.startswith("```"):
+            fence = not fence
+        elif fence:
+            continue
+        elif ln.startswith("## "):
+            key = names.get(ln[3:].strip().lower())
+        elif ln.startswith("### ") and key:
+            found[key] += 1
+    return found
+
+
+def usage(spec: str) -> list[str]:
+    """One --usage value, as the harness printed it when the agent returned: seconds are its ms / 1000."""
+    parts = spec.split(":")
+    if len(parts) != 6 or not all(p.isdigit() for p in parts[3:]) or not all(parts[:3]):
+        raise Refused(f"--usage is <agent>:<model>:<effort>:<tokens>:<seconds>:<findings> (got {spec!r})")
+    return parts
+
+
+def round_line(text: str, records: list[dict], used: list[list[str]]) -> list[str]:
+    here = Path(__file__).resolve().parent
+    kit = run("git", "-C", str(here), "rev-parse", "HEAD").stdout.strip() or "unknown"
+    rounds = sum(1 for c in records if (m := planner.marker(c)) and m[0] == "review" and m[1].get("depth") != "none")
+    pairs = [f"kit={kit}", f"round={rounds + 1}", *(f"{k}={v}" for k, v in counts(text).items()),
+             *(f"lens={':'.join(u)}" for u in used)]
+    line = [f"<!-- loadout:review:round {' '.join(pairs)} -->"]
+    if used:
+        tokens, seconds = (sum(int(u[i]) for u in used) for i in (3, 4))
+        line.append(f"- Usage: {tokens:,} tokens, {seconds} s over {len(used)} agents")
+    return line
+
+
 def verdict(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="verdict.sh")
     p.add_argument("pr")
@@ -119,9 +160,11 @@ def verdict(argv: list[str]) -> int:
     p.add_argument("--depth")
     p.add_argument("--reason")
     p.add_argument("--raise", dest="raises", action="append")
+    p.add_argument("--usage", action="append", default=[])
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
-    plan = planner.from_github(a.pr, a.depth, a.reason, a.raises)[0]
+    plan, _, records = planner.from_github(a.pr, a.depth, a.reason, a.raises)
+    used = [usage(u) for u in a.usage]
     head, tier, depth = plan["head"], plan["tier"], plan["depth"]
     marker = f"tier={tier}"
     lines = [f"- Planned: {', '.join(plan['lenses']) or 'no reviewer'} (floor {plan['floor']})"]
@@ -130,9 +173,9 @@ def verdict(argv: list[str]) -> int:
     if plan["raise"]:
         lines.append(f"- Raised for: {', '.join(plan['raise'])}")
     if depth == "none":
-        if a.file or a.reviewers:
-            raise Refused("a round of depth none ran no reviewer: it takes no --file or --reviewers")
-        state, title, raw = "success", "pass", []
+        if a.file or a.reviewers or used:
+            raise Refused("a round of depth none ran no reviewer: it takes no --file, --reviewers or --usage")
+        state, title, raw, extra = "success", "pass", [], []
         marker += f" reviewed={head}"
     else:
         if not a.file:
@@ -148,11 +191,14 @@ def verdict(argv: list[str]) -> int:
             raise Refused(f"the plan needs {', '.join(missing)}, which --reviewers does not name")
         state, title = ("success", "pass") if result == "PASS" else ("failure", "fail")
         marker += f" reviewed={full}"
+        if stray := sorted({u[0] for u in used} - ran):
+            raise Refused(f"--usage names {', '.join(stray)}, which --reviewers does not")
         lines.append(f"- Reviewers: {', '.join(sorted(ran))}")
         raw = ["", *fenced(text, "Verifier output")]
+        extra = round_line(text, records, used)
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")
     body = [f"🤖 Review: {title} ({tier} tier)", f"<!-- loadout:review sha={head} state={state} {marker} -->",
-            *lines, *raw]
+            *extra[:1], *lines, *extra[1:], *raw]
     url = post(plan["repo"], plan["pr"], "\n".join(body) + "\n", a.dry_run)
     print(f"Review on {head}: {title}, {'recorded ' + url if url else 'not posted'}")
     return 0 if state == "success" else 1
