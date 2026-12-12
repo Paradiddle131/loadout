@@ -107,7 +107,7 @@ const DATA = /*DATA*/null;
 const DAY = 86400, WEEK = 7 * DAY;
 const SIZE = [["tests", "Test functions"], ["test_lines", "Test code lines"], ["comment_density", "Comment words / 100 lines"], ["doc_words", "Doc words"],
   ["rules_words", "Rules words"], ["checks", "Checks"], ["code_lines", "App code lines"], ["targets", "Other make targets"],
-  ["full_docs", "Docs at their word budget"], ["over_comment_budget", "Files over their comment budget"]];
+  ["test_ratio", "Test lines per code line"], ["over_comment_budget", "Files over their comment budget"]];
 const PROCESS = [["gate_cpu", "Gate CPU time", "CPU seconds, median of last 5 PRs"],
   ["review_rounds", "Review rounds", "per PR, mean of last 10"], ["must_fix", "Must-fix findings", "per PR, mean of last 10"]];
 // One tile per column of a weekly row from trend.py's weekly(): [week start, PRs, then these].
@@ -115,7 +115,7 @@ const WEEKLY = [["Covered", "% of merged PRs with a passing record on their head
   ["Review rounds", "per reviewed PR", ""], ["Must-fix findings", "per reviewed PR", ""],
   ["Sensitive tier", "% of reviewed PRs on the heaviest path", "%"], ["Open to merge", "median minutes", " min"],
   ["Review tokens", "per PR whose records carry usage, all rounds", ""], ["Reviewer time", "agent minutes per PR, summed over lenses", " min"]];
-const ICON = { ok: "✓", amber: "▲", red: "✕" }, RANK = { ok: 0, amber: 1, red: 2 };
+const ICON = { ok: "✓", amber: "▲", red: "✕", none: "" }, RANK = { none: -1, ok: 0, amber: 1, red: 2 };
 const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; };
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -138,15 +138,16 @@ function span() {
 }
 
 // Every number on the chart and in the tooltip is counted from the start of the view, so it follows the range and the zoom.
-// The allowance is the check's own (percent a week, at least a week, at least one unit a week) counted from that start.
+// The allowance is the check's own counted from that start: a pace (percent a week, at least a week, at least one unit a week),
+// a fixed limit for a ratio (st.limit), or none for a size shown without a status.
 function lines(t0, t1) {
   const R = DATA.repos[S.repo], live = t1 >= DATA.generated - 60;
-  return SIZE.filter(([k]) => R.series[k] && R.status[k]).map(([k, name]) => {
-    const st = R.status[k], prev = atTime(R.series[k], t0);
+  return SIZE.filter(([k]) => R.series[k]).map(([k, name]) => {
+    const st = R.status[k] || { status: "none", now: R.series[k][R.series[k].length - 1][1], grown: 0, budget: 0 }, prev = atTime(R.series[k], t0);
     const pts = (prev ? [[t0, prev[1], prev[2]]] : []).concat(R.series[k].filter(r => r[0] > t0 && r[0] <= t1));
     const last = live ? [t1, st.now, ""] : atTime(R.series[k], t1); if (pts.length && last) pts.push([t1, last[1], last[2]]);
     const base = Math.max(pts.length ? pts[0][1] : 1, 1), from = pts.length ? pts[0][0] : t0;
-    const allowed = t => Math.max(st.allow, 100 / base) * Math.max(t - from, WEEK) / WEEK;
+    const allowed = t => st.allow == null ? Infinity : st.limit ? st.allow : Math.max(st.allow, 100 / base) * Math.max(t - from, WEEK) / WEEK;
     return { k, name, st, pts, base, from, allowed, idx: pts.map(p => p[1] / base * 100), check: st.grown / Math.max(st.budget, 0.1) };
   }).sort((a, b) => RANK[b.st.status] - RANK[a.st.status] || b.check - a.check);
 }
@@ -188,7 +189,7 @@ function legend(ls, visible) {
     const b = h("button", "btn" + (shown.has(l.k) ? "" : " dim")), key = h("span", "key"), st = l.st; b.type = "button";
     key.style.background = color(l.k); b.setAttribute("aria-pressed", S.picked.has(l.k));
     b.append(key, l.name, h("span", st.status, ICON[st.status]));
-    b.title = `Check: ${pct(st.grown)} since its low on ${when(st.low[0])}, allowed ${pct(st.budget)} (${l.check.toFixed(1)}× its pace)`;
+    b.title = st.low ? `Check: ${pct(st.grown)} since its low on ${when(st.low[0])}, allowed ${pct(st.budget)} (${l.check.toFixed(1)}× its allowance)` : "Shown without a check: it grows with the product";
     b.onclick = e => {
       if (e.ctrlKey || e.metaKey || e.shiftKey) S.picked.has(l.k) ? S.picked.delete(l.k) : S.picked.add(l.k);
       else S.picked = S.picked.size === 1 && S.picked.has(l.k) ? new Set() : new Set([l.k]);
@@ -299,9 +300,10 @@ function readout(ls, t, t0) {
   table.appendChild(head);
   const rows = ls.map(l => ({ l, q: atTime(l.pts, t) })).filter(r => r.q).map(r => ({ ...r, ch: r.q[1] / r.l.base * 100 - 100 })).sort((a, b) => b.ch - a.ch);
   for (const { l, q, ch } of rows) {
-    const tr = h("tr"), name = h("td"), key = h("span", "key"), pace = Math.max(ch, 0) / l.allowed(t);
+    const tr = h("tr"), name = h("td"), key = h("span", "key"), pace = ch > 0 ? ch / l.allowed(t) : 0;
     key.style.background = color(l.k); name.append(key, l.name);
-    const p = h("td", level(pace), `${ICON[level(pace)]} ${pace.toFixed(1)}×`); p.title = `allowed ${pct(l.allowed(t))} by this point`;
+    const p = l.allowed(t) === Infinity ? h("td", "", "") : h("td", level(pace), `${ICON[level(pace)]} ${isFinite(pace) ? pace.toFixed(1) + "×" : "over"}`);
+    if (isFinite(l.allowed(t))) p.title = `allowed ${pct(l.allowed(t))} by this point`;
     tr.append(name, h("td", "", num(q[1])), h("td", "", pct(ch)), p); table.appendChild(tr);
   }
   tip.appendChild(table);

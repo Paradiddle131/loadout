@@ -4,9 +4,10 @@
   trend.py [--repo DIR]... [--json FILE] [--html FILE] [--prs] [--allow NAME=PCT]...
 
 A purge is a commit that cuts 5% or more of a measure. Prints each measure now, its low since its
-own last purge (else in the last two weeks), and its growth since that low against --allow (percent
-per week, counted over at least a week, and at least one unit a week). Status: ok within the allowance, amber
-within twice it, red beyond; exits 1 on any red. --prs adds review rounds, must-fix findings and gate
+own last purge (else in the last two weeks), and its growth since that low against --allow: a pace in percent
+per week (counted over at least a week, and at least one unit a week) for counts that should grow slowly, a fixed
+limit for ratios that should not drift, a ceiling for review means. Sizes that grow with the product are shown
+without a status. Status: ok within the allowance, amber within twice it, red beyond; exits 1 on any red. --prs adds review rounds, must-fix findings and gate
 CPU seconds per merged PR from the review skill's records, and their weekly roll-up (needs gh). --json keeps the
 series, and its PRs are not fetched again until VERSION changes. --html writes the one-page view from trend.html
 beside this script.
@@ -30,10 +31,11 @@ from functools import cache
 from pathlib import Path
 from statistics import median
 
-VERSION = 4  # of the measures' definitions: raise it with any change to what they count (the page shows it)
-ALLOW = {"tests": 5, "test_lines": 5, "code_lines": 10, "comment_density": 5, "doc_words": 5, "rules_words": 3,
-         "checks": 5, "targets": 5, "full_docs": 5, "over_comment_budget": 5, "gate_cpu": 10, "review_rounds": 2.0,
-         "must_fix": 2.0}
+VERSION = 5  # of the measures' definitions: raise it with any change to what they count (the page shows it)
+ALLOW = {"test_ratio": 5, "comment_density": 20, "over_comment_budget": 0, "rules_words": 3, "checks": 5, "targets": 5,
+         "gate_cpu": 10, "review_rounds": 2.0, "must_fix": 2.0}
+SHOWN = ("tests", "test_lines", "code_lines", "doc_words")  # they grow with the product: a pace would flag feature work
+LIMITS = {"test_ratio", "comment_density", "over_comment_budget"}  # growth since the low, not per week: ratios hold
 PER_PR = ("review_rounds", "must_fix", "gate_cpu")  # read from PR records; the rest are counted in the tree
 CEILINGS = {"review_rounds", "must_fix"}  # a mean over the last ten reviewed PRs, not a growth rate
 WEEK = 7 * 86400
@@ -271,29 +273,32 @@ def budget_check():  # noqa: ANN201
 
 
 def at_budget(files: dict[str, dict[str, int]]) -> dict[str, int]:
-    """Files within 2% of their word budget, and files over their comment budget, by the repo's `.word-budgets`."""
+    """Files over their comment budget, by the repo's `.word-budgets`."""
     text = files.get(".word-budgets", {}).get("budgets")
     if not isinstance(text, str):
         return {}
     if (check := budget_check()) is None:
         return {}
     try:
-        word, density = check.parse(text, ".word-budgets")
+        _, density = check.parse(text, ".word-budgets")
     except SystemExit:  # a malformed file in old history must not stop the whole trend
         return {}
-    full = over = 0
+    if not density:  # no comment budgets yet: the count starts when the rule does, not at zero
+        return {}
+    over = 0
     for path, m in files.items():
-        if (b := check.budget_of(path, word)) is not None and m.get("words", 0) >= 0.98 * b:
-            full += 1
         lines = m.get("code_lines", 0) + m.get("test_lines", 0)
         if (d := check.budget_of(path, density)) is not None and lines and m.get("comment_words", 0) * 100 / lines > d:
             over += 1
-    return {"full_docs": full, "over_comment_budget": over}
+    return {"over_comment_budget": over}
 
 
 def measured(m: dict[str, int], k: str) -> float:
     """A measure at one commit; comment density is words per 100 lines of code and tests, so it moves only when
-    prose outgrows the code it sits in."""
+    prose outgrows the code it sits in; test ratio is test lines per line of code, so it moves only when tests
+    outgrow what they test."""
+    if k == "test_ratio":
+        return round(m.get("test_lines", 0) / m["code_lines"], 2) if m.get("code_lines") else 0
     if k != "comment_density":
         return m.get(k, 0)
     lines = m.get("code_lines", 0) + m.get("test_lines", 0)
@@ -303,10 +308,11 @@ def measured(m: dict[str, int], k: str) -> float:
 def series(points: list[dict], prs: list[dict]) -> dict[str, list[list]]:
     """Each measure as [time, value, label] rows; PR measures as rolling values over recent PRs."""
     out: dict[str, list[list]] = {}
-    for k in ALLOW:
+    for k in (*SHOWN, *ALLOW):
         if k in PER_PR:
             continue
-        rows = [[p["t"], measured(p["m"], k), f"{p['sha'][:7]} {p['title']}"] for p in points]
+        rows = [[p["t"], measured(p["m"], k), f"{p['sha'][:7]} {p['title']}"] for p in points
+                if k != "over_comment_budget" or k in p["m"]]
         if any(r[1] for r in rows):
             out[k] = rows
     reviewed = [p for p in prs if p["rounds"]]
@@ -332,7 +338,7 @@ def events(points: list[dict]) -> list[list]:
     """[time, label, {measure: [before, after]}] of each commit that grew a measure STEP% or cut it 5%."""
     out = []
     for a, b in zip(points, points[1:]):
-        moved = {k: [x, y] for k in ALLOW if k not in PER_PR
+        moved = {k: [x, y] for k in (*SHOWN, *ALLOW) if k not in PER_PR
                  for x, y in [(measured(a["m"], k), measured(b["m"], k))]
                  if (y >= x * (1 + STEP / 100) and y > x) or y <= 0.95 * x and x}
         if moved:
@@ -348,11 +354,14 @@ def status(rows: list[list], name: str, allow: float) -> dict:
     cuts = [b[0] for a, b in zip(rows, rows[1:]) if a[1] and b[1] <= 0.95 * a[1]]
     since = cuts[-1] if cuts else now - 2 * WEEK
     low = min((r for r in rows if r[0] >= since), key=lambda r: (r[1], r[0]))
-    grown = (cur - low[1]) / max(low[1], 1) * 100
-    budget = max(allow, 100 / max(low[1], 1)) * max(now - low[0], WEEK) / WEEK  # one more a week is fine
-    level = "ok" if grown <= budget else "amber" if grown <= 2 * budget else "red"
+    grown = (cur - low[1]) / (low[1] if name in LIMITS and low[1] > 0 else max(low[1], 1)) * 100  # ratios run below 1
+    if name in LIMITS:
+        budget = allow
+    else:
+        budget = max(allow, 100 / max(low[1], 1)) * max(now - low[0], WEEK) / WEEK  # one more a week is fine
+    level = "ok" if grown <= budget else "amber" if grown <= 2 * budget and budget else "red"
     return {"now": cur, "low": low[:2], "grown": round(grown, 1), "budget": round(budget, 1),
-            "allow": allow, "status": level}
+            "allow": allow, "status": level} | ({"limit": True} if name in LIMITS else {})
 
 
 def main() -> int:
@@ -377,7 +386,7 @@ def main() -> int:
                 print(f"{name}: no PR measures, GitHub not reachable ({e})", file=sys.stderr)
         rows = series(points, prs)
         cuts = purges(points)
-        st = {k: status(v, k, allow[k]) for k, v in rows.items()}
+        st = {k: status(v, k, allow[k]) for k, v in rows.items() if k in allow}
         since = cuts[-1][0] if cuts else points[-1]["t"] - 2 * WEEK  # where the page's zoom starts
         url = f"https://github.com/{full}" if (full := slug(repo)) else None  # the page links commits and PRs here
         cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url,
