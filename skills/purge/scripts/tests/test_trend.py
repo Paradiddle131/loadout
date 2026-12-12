@@ -35,6 +35,16 @@ def test_status_levels_and_a_rise_from_zero():
     assert [trend.status([[0, v, ""]], "review_rounds", 2)["status"] for v in (2, 3.5, 4.5)] == ["ok", "amber", "red"]
 
 
+def test_a_ratio_has_a_fixed_limit_and_a_count_that_must_not_rise_is_red_at_one():
+    cut = [[0, 3.0, ""], [DAY, 2.0, "purge"]]  # nine weeks on, a weekly pace would allow 45%
+    assert trend.status(cut + [[9 * 7 * DAY, 2.09, ""]], "test_ratio", 5)["status"] == "ok"
+    assert trend.status(cut + [[9 * 7 * DAY, 2.15, ""]], "test_ratio", 5)["status"] == "amber"
+    assert trend.status(cut + [[9 * 7 * DAY, 2.3, ""]], "test_ratio", 5)["status"] == "red"
+    assert [trend.status([[0, 4, ""], [DAY, n, ""]], "over_comment_budget", 0)["status"] for n in (3, 4, 5)] == ["ok", "ok", "red"]
+    assert trend.measured({"test_lines": 230, "code_lines": 100}, "test_ratio") == 2.3
+    assert trend.status([[0, 0.9, ""], [DAY, 0.6, "purge"], [2 * DAY, 0.69, ""]], "test_ratio", 5)["status"] == "red"
+
+
 def test_records_count_rounds_findings_and_gate_time():
     fail = "🤖 Review: fail\n<!-- loadout:review sha=a state=failure -->\n## Must-fix\n### COR-1\n### COR-2\n## Nits\n### N-1\n"
     passed = "🤖 Review: pass\n<!-- loadout:review sha=b state=success -->\nRound 1 (a) FAIL: x, y.\n"
@@ -95,7 +105,7 @@ def regrowth_repo(tmp_path: Path) -> Path:
 
 def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     repo = regrowth_repo(tmp_path)
-    done = run(repo, tmp_path / "t.json")
+    done = run(repo, tmp_path / "t.json", "--allow", "comment_density=5")
     assert done.returncode == 1, done.stdout + done.stderr
     data = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
     assert data["status"]["comment_density"]["status"] == "red"
@@ -151,7 +161,7 @@ const { chromium } = require("playwright");
 def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     if subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
         pytest.skip("node with playwright not installed")
-    run(regrowth_repo(tmp_path), tmp_path / "t.json")
+    run(regrowth_repo(tmp_path), tmp_path / "t.json", "--allow", "comment_density=5")
     page = tmp_path / "t.html"  # as if made just after the last commit, so the chart spans days 20,000 to 20,005
     page.write_text(re.sub(r'"generated":\d+', f'"generated":{20_005 * DAY}', page.read_text()))
     (tmp_path / "page.cjs").write_text(PAGE)
@@ -171,15 +181,19 @@ def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     assert "NaN" not in out["svg"] and out["scale"] == "auto"
 
 
-def test_counts_full_documents_and_files_over_their_comment_budget(tmp_path):
+def test_counts_files_over_their_comment_budget_and_shows_sizes_without_a_status(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q", "-b", "main")
+    commit(repo, 19_999, {".word-budgets": "10 a.md\n", "dense.py": "# one two three\nx = 1\n"})  # no comment budget yet
     commit(repo, 20_000, {".word-budgets": "10 a.md\n10 b.md\n50/100 *.py\n", "a.md": "w " * 10, "b.md": "w",
                           "dense.py": "# one two three\nx = 1\n", "lean.py": "x = 1\n"})
     assert run(repo, tmp_path / "t.json").returncode in (0, 1)
-    rows = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
-    assert rows["full_docs"][-1][1] == 1 and rows["over_comment_budget"][-1][1] == 1
+    got = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
+    rows = got["series"]
+    assert "full_docs" not in rows and [r[1] for r in rows["over_comment_budget"]] == [1]  # starts with its rule
+    assert got["status"]["over_comment_budget"]["status"] == "ok"
+    assert "doc_words" in rows and "doc_words" not in got["status"] and "over_comment_budget" in got["status"]
     commit(repo, 20_001, {".word-budgets": "ten a.md\n"})
     (tmp_path / "t.json").unlink()
     assert run(repo, tmp_path / "t.json").returncode in (0, 1)
