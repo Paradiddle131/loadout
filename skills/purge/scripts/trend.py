@@ -243,8 +243,10 @@ def pull_requests(repo: str, known: dict[str, dict]) -> list[dict]:
 
 @cache
 def budget_check():  # noqa: ANN201
-    """The collection's bin/check-word-budgets, so both read `.word-budgets` the same way."""
+    """The collection's bin/check-word-budgets, so both read `.word-budgets` the same way; None in a skill installed alone."""
     path = str(Path(__file__).resolve().parents[3] / "bin/check-word-budgets")
+    if not Path(path).is_file():
+        return None
     spec = importlib.util.spec_from_loader("budgets", importlib.machinery.SourceFileLoader("budgets", path))
     module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
     spec.loader.exec_module(module)  # type: ignore[union-attr]
@@ -256,7 +258,8 @@ def at_budget(files: dict[str, dict[str, int]]) -> dict[str, int]:
     text = files.get(".word-budgets", {}).get("budgets")
     if not isinstance(text, str):
         return {}
-    check = budget_check()
+    if (check := budget_check()) is None:
+        return {}
     try:
         word, density = check.parse(text, ".word-budgets")
     except SystemExit:  # a malformed file in old history must not stop the whole trend
