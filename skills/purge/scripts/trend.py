@@ -30,7 +30,7 @@ from functools import cache
 from pathlib import Path
 from statistics import median
 
-VERSION = 3  # of the measures' definitions: raise it with any change to what they count (the page shows it)
+VERSION = 4  # of the measures' definitions: raise it with any change to what they count (the page shows it)
 ALLOW = {"tests": 5, "test_lines": 5, "code_lines": 10, "comment_density": 5, "doc_words": 5, "rules_words": 3,
          "checks": 5, "targets": 5, "full_docs": 5, "over_comment_budget": 5, "gate_cpu": 10, "review_rounds": 2.0,
          "must_fix": 2.0}
@@ -181,17 +181,31 @@ def records(bodies: list[str]) -> dict:
             "gate_cpu": gates[-1] if gates else None}
 
 
+def lens_usage(body: str) -> list[list[str]]:
+    """[agent, model, effort, tokens, seconds, findings] per lens, from a review record's third line."""
+    lines = body.split("\n", 3)
+    found = len(lines) > 2 and re.match(r"<!-- loadout:review:round (.*?)-->", lines[2])
+    return [x for v in re.findall(r"\blens=(\S+)", found.group(1)) if len(x := v.split(":")) == 6
+            and x[3].isdigit() and x[4].isdigit()] if found else []
+
+
 def review_facts(bodies: list[str], head: str, opened: int, merged: int) -> dict:
-    """What the Review tab plots for one PR: a pass on its head, a pass on round one, the heavy tier, time open."""
+    """What the Review tab plots for one PR: a pass on its head, a pass on round one, the heavy tier, time open,
+    and the reviewers' tokens and minutes over every round."""
     marks = [m for _, m in reviewed(bodies)]
     passes = [m for b in bodies if (m := mark(b)) and m.get("state") == "success"]
+    once = {m.get("reviewed"): b for b, m in reviewed(bodies)}  # a re-record after a clean merge counts once
+    usage = [(int(x[3]), int(x[4])) for b in once.values() for x in lens_usage(b)]
     return {"covered": any(m.get("sha") == head for m in passes),
             "first_pass": marks[0].get("state") == "success" if marks else None,
-            "sensitive": marks[-1].get("tier") == "sensitive" if marks else None, "open_min": (merged - opened) // 60}
+            "sensitive": marks[-1].get("tier") == "sensitive" if marks else None, "open_min": (merged - opened) // 60,
+            "tokens": sum(t for t, _ in usage) if usage else None,
+            "agent_min": round(sum(s for _, s in usage) / 60) if usage else None}
 
 
 def weekly(prs: list[dict]) -> list[list]:
-    """[week start, PRs, % covered, % passed round one, rounds, must-fix, % sensitive, median minutes open] per week."""
+    """[week start, PRs, % covered, % passed round one, rounds, must-fix, % sensitive, median minutes open,
+    review tokens, reviewer minutes] per week; the last two are means over the PRs whose records carry usage."""
     weeks: dict[int, list[dict]] = {}
     for p in prs:
         if "covered" in p:
@@ -203,7 +217,8 @@ def weekly(prs: list[dict]) -> list[list]:
         mean = lambda xs: round(sum(xs) / len(xs), 1) if xs else None  # noqa: E731
         out.append([t, len(ps), share([p["covered"] for p in ps]), share([p["first_pass"] for p in rv]),
                     mean([p["rounds"] for p in rv]), mean([p["must_fix"] for p in rv]),
-                    share([p["sensitive"] for p in rv]), median(p["open_min"] for p in ps)])
+                    share([p["sensitive"] for p in rv]), median(p["open_min"] for p in ps),
+                    mean([p["tokens"] for p in ps if p.get("tokens")]), mean([p["agent_min"] for p in ps if p.get("tokens")])])
     return out
 
 

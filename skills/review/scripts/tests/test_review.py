@@ -14,6 +14,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS))
 import plan  # noqa: E402
+import record  # noqa: E402
 import tiers  # noqa: E402
 
 ID = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
@@ -208,20 +209,32 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
     head = open_pr(repo, fx)
     out = tmp_path / "out.md"
     out.write_text(output(head, "FAIL", '[{"ids": "CTL-1", "harm": "the fence lets spend through"}]',
-                          "### CTL-1\n- claim: x"))
+                          "## Must-fix\n### CTL-1\n- claim: x"))
     lenses = "correctness-reviewer guardrail-reviewer control-prober scope-trimmer"
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers", "correctness-reviewer")
     assert done.returncode == 2 and "finding-verifier" in done.stderr
-    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier")
-    assert done.returncode == 1, done.stderr
+    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier",
+                  "--usage", "correctness-reviewer:opus:medium:58,634:137.4:2", "--usage", "nobody:opus:low:1:1:0",
+                  "--usage", "finding-verifier:opus:medium:70258:174:1", "--usage", "scope-trimmer:op-->us:low:1:1:0")
+    assert done.returncode == 1 and "'nobody" in done.stderr and "op-->us" in done.stderr, done.stderr
     [c] = json.loads((fx / "comments.json").read_text())
-    assert c["body"].split("\n")[:2] == [
+    lines = c["body"].split("\n")
+    assert lines[:2] == [
         "🤖 Review: fail (sensitive tier)",
         f"<!-- loadout:review sha={head} state=failure tier=sensitive reviewed={head} depth=focused -->"]
+    assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=1 nits=0 preexisting=0 "
+                        r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 -->",
+                        lines[2]), lines[2]
+    assert "- Usage: 128,892 tokens, 311 s over 2 agents" in lines
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
     assert (p["since"], p["lenses"]) == (head, ["correctness-reviewer", "guardrail-reviewer", "control-prober"])
+
+
+def test_counts_reads_findings_per_section() -> None:
+    text = output("abc1234", body="## Must-fix\n### A\n### B\n## Nits\n### C\n## Pre-existing\n### D\n```\n### E\n```")
+    assert record.counts(text) == {"mustfix": 2, "nits": 1, "preexisting": 1}
 
 
 def test_verdict_refuses_a_head_the_verifier_did_not_read(gh: tuple[Path, Path], tmp_path: Path) -> None:
@@ -245,9 +258,13 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
     sh(repo, "merge", "-q", "--no-edit", "main")
     open_pr(repo, fx)
     (tmp_path / "out.md").write_text(output(read))
-    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
-                  "--reviewers", "correctness-reviewer finding-verifier")
-    assert done.returncode == 0, done.stderr
+    for _ in range(2):  # the clean merge's re-record keeps round 1
+        done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
+                      "--reviewers", "correctness-reviewer finding-verifier")
+        assert done.returncode == 0, done.stderr
+    lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
+    assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
+    assert not any(ln.startswith("- Usage:") for ln in lines)
 
 
 def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:

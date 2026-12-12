@@ -5,14 +5,13 @@ description: "Use before any change lands on a default branch, in any repo, atte
 
 # Review
 
-From a pushed head to a merged PR and a line in the owner's brief.
 The author of a change never reviews it. With no subagent tool, stop after the gates: the PR stays unmerged and the brief lists it as unreviewed.
 `$R` is this skill's folder. [`templates.md`](templates.md) holds the reviewer brief and the `REVIEW.md` format.
 
 ## 1. Plan
 
 - Run `$R/scripts/plan.py --pr <n>`. It prints the tier, the depth, the lenses in order and each lens's effort.
-- The changed paths decide the tier, never the author or the size:
+- Changed paths decide the tier, never author or size:
   - **sensitive:** agent instruction files, hooks, CI workflows, `docs/agents/**`, and `REVIEW.md § Sensitive`. Floor: focused.
   - **routine:** prose docs, or `REVIEW.md § Routine`. Floor: none (gates only).
   - **standard:** everything else. Floor: light (one lens).
@@ -20,11 +19,11 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 - Never ask the owner which depth to use. An epic's `Review: <depth>` line is the default for its items.
 - Raise when the change touches what its paths cannot show: `--raise <reason>` adds the lens the reason calls for (table below).
 - Pass the same `--depth`, `--reason` and `--raise` to `plan.py` and `verdict.sh` on every round.
-- Before the first round, cut the change to its done-when. Every extra is more to review.
+- Before the first round, cut the change to its done-when.
 
 ## 2. Stamp the gates
 
-- Merge the default branch in, push, and open the PR (a draft is fine).
+- Merge the default branch in, push, and open the PR.
 - Run `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`. It runs them on the head and posts the gates record.
 - Red goes back to the author. No reviewer starts on red.
 - Depth none: go to step 6.
@@ -65,6 +64,7 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 - Run `$R/scripts/verdict.sh <pr> --file <verifier output> --reviewers "<every agent that ran, the verifier too>"`.
   It refuses a round that skips a planned lens, a malformed output, or a head with commits nobody reviewed.
+- Add `--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>` per agent, from the usage the harness printed (seconds: ms / 1000). Skip one you lack; never wait for it.
 - A depth set to none: `$R/scripts/verdict.sh <pr> --depth none --reason "<why>"`.
 - A routine change with floor none needs no review record.
 - After a clean merge of the default branch, stamp the gates again and rerun `verdict.sh` with the same output.

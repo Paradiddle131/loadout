@@ -113,7 +113,8 @@ const PROCESS = [["gate_cpu", "Gate CPU time", "CPU seconds, median of last 5 PR
 // One tile per column of a weekly row from trend.py's weekly(): [week start, PRs, then these].
 const WEEKLY = [["Covered", "% of merged PRs with a passing record on their head, a recorded skip included", "%"], ["Passed round one", "% of reviewed PRs", "%"],
   ["Review rounds", "per reviewed PR", ""], ["Must-fix findings", "per reviewed PR", ""],
-  ["Sensitive tier", "% of reviewed PRs on the heaviest path", "%"], ["Open to merge", "median minutes", " min"]];
+  ["Sensitive tier", "% of reviewed PRs on the heaviest path", "%"], ["Open to merge", "median minutes", " min"],
+  ["Review tokens", "per PR whose records carry usage, all rounds", ""], ["Reviewer time", "agent minutes per PR, summed over lenses", " min"]];
 const ICON = { ok: "✓", amber: "▲", red: "✕" }, RANK = { ok: 0, amber: 1, red: 2 };
 const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
 const el = (tag, attrs, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; };
