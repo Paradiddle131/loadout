@@ -199,3 +199,13 @@ def test_runs_from_the_skill_installed_alone(tmp_path):
                           capture_output=True, text=True)
     assert done.returncode in (0, 1), done.stderr
     assert "doc_words" in json.loads(out.read_text())["repos"]["repo"]["series"]
+
+
+def test_a_shallow_clone_is_read_from_its_first_commit(tmp_path):
+    origin = regrowth_repo(tmp_path)
+    clone = tmp_path / "clone"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{origin}", str(clone)], check=True)
+    run(clone, tmp_path / "t.json")
+    series = json.loads((tmp_path / "t.json").read_text())["repos"]["clone"]["series"]["comment_density"]
+    full = int(subprocess.run(["git", "rev-list", "--count", "--first-parent", "HEAD"], cwd=origin, capture_output=True, text=True).stdout)
+    assert len(series) == full > 1

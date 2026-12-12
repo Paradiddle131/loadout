@@ -118,7 +118,9 @@ def default_ref(repo: str) -> str:
 
 
 def commits(repo: str) -> list[dict]:
-    """One point per first-parent commit."""
+    """One point per first-parent commit. A shallow clone is deepened first: its history would start mid-way and hide the purge."""
+    if sh("git", "rev-parse", "--is-shallow-repository", cwd=repo).strip() == "true":
+        sh("git", "fetch", "--quiet", "--unshallow", cwd=repo)
     log = sh("git", "log", "--first-parent", "--reverse", "--format=%H%x09%ct%x09%s%x09%b%x1e", default_ref(repo), cwd=repo)
     cat = subprocess.Popen(["git", "cat-file", "--batch"], cwd=repo, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     blobs: dict[tuple[str, str], dict[str, int]] = {}
