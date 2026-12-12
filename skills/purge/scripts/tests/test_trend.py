@@ -179,5 +179,21 @@ def test_counts_full_documents_and_files_over_their_comment_budget(tmp_path):
     rows = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
     assert rows["full_docs"][-1][1] == 1 and rows["over_comment_budget"][-1][1] == 1
     commit(repo, 20_001, {".word-budgets": "ten a.md\n"})
-    assert "full_docs" in json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
-    assert run(repo, tmp_path / "t.json").returncode in (0, 1), "a malformed budgets file in history stops nothing"
+    (tmp_path / "t.json").unlink()
+    assert run(repo, tmp_path / "t.json").returncode in (0, 1)
+    assert (tmp_path / "t.json").is_file(), "a malformed budgets file in history stops nothing"
+
+
+def test_runs_from_the_skill_installed_alone(tmp_path):
+    alone = tmp_path / "alone/skills/purge/scripts"
+    alone.mkdir(parents=True)
+    (alone / "trend.py").write_text(SCRIPT.read_text())
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    commit(repo, 20_000, {".word-budgets": "10 a.md\n", "a.md": "w w"})
+    out = tmp_path / "t.json"
+    done = subprocess.run([sys.executable, str(alone / "trend.py"), "--repo", str(repo), "--json", str(out)],
+                          capture_output=True, text=True)
+    assert done.returncode in (0, 1), done.stderr
+    assert "doc_words" in json.loads(out.read_text())["repos"]["repo"]["series"]
