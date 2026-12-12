@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import argparse
 import ast
+import importlib.machinery
+import importlib.util
 import io
 import json
 import re
@@ -24,12 +26,14 @@ import sys
 import time
 import tokenize
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from statistics import median
 
-VERSION = 2  # of the measures' definitions: raise it with any change to what they count (the page shows it)
+VERSION = 3  # of the measures' definitions: raise it with any change to what they count (the page shows it)
 ALLOW = {"tests": 5, "test_lines": 5, "code_lines": 10, "comment_density": 5, "doc_words": 5, "rules_words": 3,
-         "checks": 5, "targets": 5, "gate_cpu": 10, "review_rounds": 2.0, "must_fix": 2.0}
+         "checks": 5, "targets": 5, "full_docs": 5, "over_comment_budget": 5, "gate_cpu": 10, "review_rounds": 2.0,
+         "must_fix": 2.0}
 PER_PR = ("review_rounds", "must_fix", "gate_cpu")  # read from PR records; the rest are counted in the tree
 CEILINGS = {"review_rounds", "must_fix"}  # a mean over the last ten reviewed PRs, not a growth rate
 WEEK = 7 * 86400
@@ -124,6 +128,7 @@ def commits(repo: str) -> list[dict]:
         if merged := re.match(r"Merge pull request #(\d+) from ", subject):  # GitHub puts the PR's title in the body
             subject = f"{body.strip().splitlines()[0]} (#{merged[1]})" if body.strip() else subject
         total: dict[str, int] = {}
+        files: dict[str, dict[str, int]] = {}
         for entry in sh("git", "ls-tree", "-r", sha, cwd=repo).splitlines():
             meta, path = entry.split("\t", 1)
             mode, kind, blob = meta.split()
@@ -134,9 +139,15 @@ def commits(repo: str) -> list[dict]:
                 cat.stdin.flush()
                 size = int(cat.stdout.readline().split()[2])
                 data = cat.stdout.read(size + 1)[:-1]
-                blobs[blob, path] = measure(path, data.decode("utf-8", "replace")) if b"\0" not in data[:8000] else {}
+                text = data.decode("utf-8", "replace")
+                blobs[blob, path] = measure(path, text) | {"words": words(text)} if b"\0" not in data[:8000] else {}
+                if path == ".word-budgets":
+                    blobs[blob, path]["budgets"] = text  # type: ignore[assignment]
+            files[path] = blobs[blob, path]
             for k, v in blobs[blob, path].items():
-                total[k] = total.get(k, 0) + v
+                if isinstance(v, int):
+                    total[k] = total.get(k, 0) + v
+        total |= at_budget(files)
         pr = re.search(r" \(#\d+\)$", subject)  # kept through the cut: the page links the PR from it
         title = subject if len(subject) <= 100 else subject[: 99 - (len(pr[0]) if pr else 0)] + "…" + (pr[0] if pr else "")
         points.append({"t": int(t), "sha": sha[:10], "title": title, "m": total})
@@ -228,6 +239,36 @@ def pull_requests(repo: str, known: dict[str, dict]) -> list[dict]:
         prs.append({"n": p["number"], "t": t, "title": p["title"][:100]} | records(bodies)
                    | review_facts(bodies, p["head"]["sha"], opened, t))
     return prs
+
+
+@cache
+def budget_check():  # noqa: ANN201
+    """The collection's bin/check-word-budgets, so both read `.word-budgets` the same way."""
+    path = str(Path(__file__).resolve().parents[3] / "bin/check-word-budgets")
+    spec = importlib.util.spec_from_loader("budgets", importlib.machinery.SourceFileLoader("budgets", path))
+    module = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(module)  # type: ignore[union-attr]
+    return module
+
+
+def at_budget(files: dict[str, dict[str, int]]) -> dict[str, int]:
+    """Files within 2% of their word budget, and files over their comment budget, by the repo's `.word-budgets`."""
+    text = files.get(".word-budgets", {}).get("budgets")
+    if not isinstance(text, str):
+        return {}
+    check = budget_check()
+    try:
+        word, density = check.parse(text, ".word-budgets")
+    except SystemExit:  # a malformed file in old history must not stop the whole trend
+        return {}
+    full = over = 0
+    for path, m in files.items():
+        if (b := check.budget_of(path, word)) is not None and m.get("words", 0) >= 0.98 * b:
+            full += 1
+        lines = m.get("code_lines", 0) + m.get("test_lines", 0)
+        if (d := check.budget_of(path, density)) is not None and lines and m.get("comment_words", 0) * 100 / lines > d:
+            over += 1
+    return {"full_docs": full, "over_comment_budget": over}
 
 
 def measured(m: dict[str, int], k: str) -> float:

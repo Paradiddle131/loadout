@@ -106,7 +106,8 @@ h2{font-size:13px;font-weight:600;margin:0 0 2px}
 const DATA = /*DATA*/null;
 const DAY = 86400, WEEK = 7 * DAY;
 const SIZE = [["tests", "Test functions"], ["test_lines", "Test code lines"], ["comment_density", "Comment words / 100 lines"], ["doc_words", "Doc words"],
-  ["rules_words", "Rules words"], ["checks", "Checks"], ["code_lines", "App code lines"], ["targets", "Other make targets"]];
+  ["rules_words", "Rules words"], ["checks", "Checks"], ["code_lines", "App code lines"], ["targets", "Other make targets"],
+  ["full_docs", "Docs at their word budget"], ["over_comment_budget", "Files over their comment budget"]];
 const PROCESS = [["gate_cpu", "Gate CPU time", "CPU seconds, median of last 5 PRs"],
   ["review_rounds", "Review rounds", "per PR, mean of last 10"], ["must_fix", "Must-fix findings", "per PR, mean of last 10"]];
 // One tile per column of a weekly row from trend.py's weekly(): [week start, PRs, then these].

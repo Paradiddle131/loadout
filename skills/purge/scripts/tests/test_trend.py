@@ -167,3 +167,17 @@ def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     assert out["marks"] == 4  # the purge, a first doc, the 30% growth and the unrelated cut
     assert "Grow comments" in out["step"] and "This commit: Comment words / 100 lines 1,000 → 1,300" in out["step"]
     assert "NaN" not in out["svg"] and out["scale"] == "auto"
+
+
+def test_counts_full_documents_and_files_over_their_comment_budget(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    commit(repo, 20_000, {".word-budgets": "10 a.md\n10 b.md\n50/100 *.py\n", "a.md": "w " * 10, "b.md": "w",
+                          "dense.py": "# one two three\nx = 1\n", "lean.py": "x = 1\n"})
+    assert run(repo, tmp_path / "t.json").returncode in (0, 1)
+    rows = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
+    assert rows["full_docs"][-1][1] == 1 and rows["over_comment_budget"][-1][1] == 1
+    commit(repo, 20_001, {".word-budgets": "ten a.md\n"})
+    assert "full_docs" in json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["series"]
+    assert run(repo, tmp_path / "t.json").returncode in (0, 1), "a malformed budgets file in history stops nothing"
