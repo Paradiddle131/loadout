@@ -152,11 +152,11 @@ def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
     return out
 
 
-def unrecorded(records: list[dict], head: str) -> list[str]:
+def unrecorded(records: list[dict], *now: str) -> set[str]:
     """Earlier heads with green gates that no review record names: rounds whose verdict nobody recorded, as a rule."""
     marks = [m[1] for c in records if (m := planner.marker(c))]
-    named = {m.get("reviewed") for m in marks} | {m.get("sha") for m in marks if "reviewed" in m} | {head}
-    return [m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success" and m["sha"] not in named]
+    named = {m.get("reviewed") for m in marks} | {m.get("sha") for m in marks if "reviewed" in m} | set(now)
+    return {m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success"} - named
 
 
 def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]]) -> list[str]:
@@ -215,7 +215,7 @@ def verdict(argv: list[str]) -> int:
         lines.append(f"- Reviewers: {', '.join(sorted(ran))}")
         raw = ["", *fenced(text, "Verifier output")]
         extra = round_line(text, full, records, usage(a.usage, ran))
-        if skipped := unrecorded(records, full):
+        if skipped := unrecorded(records, full, head):
             print(f"warning: gates passed on {len(skipped)} earlier heads with no review record: "
                   "record each round when its verifier returns, a FAIL too", file=sys.stderr)
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")

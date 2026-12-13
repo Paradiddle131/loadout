@@ -48,7 +48,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - Run the profile's `cloud` gates. Never skip or weaken a test to get green. The `local` gates become the handoff's checklist and hold the PR on `needs-local-verify`.
 6. **Review and land** by the `review` skill. Renew the claim before each cycle and before the merge.
    - Gates: `$R/scripts/gate_stamp.sh --pr <n> -- <cloud gates>`. A red gate blocks the merge.
-   - Plan: `$R/scripts/plan.py --pr <n>`. Set the depth by your own reason; never wait on the owner for it. A `Review override: <light|focused|full|no-review>` line in the routine prompt is the owner's: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
+   - Plan: `$R/scripts/plan.py --pr <n>`. Set the depth yourself; never wait on the owner for it. A `Review override: <light|focused|full|no-review>` line in the routine prompt is the owner's: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
    - Review: a fresh foreground subagent per planned lens, then `finding-verifier`, then `$R/scripts/verdict.sh <pr> --file <its output> --reviewers "<every agent that ran>"` on every round, a FAIL too. Fix and repeat within the skill's cap, then park.
    - No subagent tool: a standard or sensitive PR stops ready, `needs-review`, never reviewed by hand.
    - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. Exit 4 (behind): the `review` skill's step after a clean merge.
@@ -59,7 +59,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - A known condition that cost time gets one profile line; a repeat files a fix.
    - In the item's own epic, turn what the work made specific into `agent:ready` sub-issues. New scope is filed `needs-owner`, never built.
    - A packet whose recommendation is reversible may get one speculative PR, `[speculative: #<n> = <answer>]`, reviewed like any.
-   - After each merge, run the `purge` skill's `trend.py` and `check-word-budgets --tighten`.
+   - After each merge, run the `purge` skill's `trend.py` and `check-word-budgets`. Tightening lands as its own item.
    - Then back to step 2, until nothing is pickable or the prompt's scope is done.
 
 ## Steering

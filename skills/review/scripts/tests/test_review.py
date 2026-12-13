@@ -272,7 +272,8 @@ def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tm
     repo, fx = gh
     commit(repo, {"src/a.py": "a = 2\n"})
     open_pr(repo, fx)
-    assert script("gate_stamp.sh", "--", "true").returncode == 0
+    for _ in range(2):  # one head stamped twice counts once
+        assert script("gate_stamp.sh", "--", "true").returncode == 0
     head = commit(repo, {"src/a.py": "a = 3\n"})
     open_pr(repo, fx)
     assert script("gate_stamp.sh", "--", "true").returncode == 0
@@ -280,6 +281,16 @@ def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tm
     done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
                   "--reviewers", "correctness-reviewer finding-verifier")
     assert done.returncode == 0 and "gates passed on 1 earlier heads with no review record" in done.stderr
+    sh(repo, "checkout", "-q", "main")
+    commit(repo, {"src/c.py": "c\n"})
+    sh(repo, "push", "-q", "origin", "main")
+    sh(repo, "checkout", "-q", "work")
+    sh(repo, "merge", "-q", "--no-edit", "main")
+    open_pr(repo, fx)
+    assert script("gate_stamp.sh", "--", "true").returncode == 0
+    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
+                  "--reviewers", "correctness-reviewer finding-verifier")
+    assert done.returncode == 0 and "gates passed on 1 earlier" in done.stderr  # the clean merge's head is no round
 
 
 def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:
