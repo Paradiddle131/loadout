@@ -217,6 +217,7 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
                   "--usage", "correctness-reviewer:opus:medium:58,634:137.4:2", "--usage", "nobody:opus:low:1:1:0",
                   "--usage", "finding-verifier:opus:medium:70258:174:1", "--usage", "scope-trimmer:op-->us:low:1:1:0")
     assert done.returncode == 1 and "'nobody" in done.stderr and "op-->us" in done.stderr, done.stderr
+    assert "no --usage for control-prober, guardrail-reviewer, scope-trimmer:" in done.stderr
     [c] = json.loads((fx / "comments.json").read_text())
     lines = c["body"].split("\n")
     assert lines[:2] == [
@@ -265,6 +266,20 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
     assert not any(ln.startswith("- Usage:") for ln in lines)
+
+
+def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
+    repo, fx = gh
+    commit(repo, {"src/a.py": "a = 2\n"})
+    open_pr(repo, fx)
+    assert script("gate_stamp.sh", "--", "true").returncode == 0
+    head = commit(repo, {"src/a.py": "a = 3\n"})
+    open_pr(repo, fx)
+    assert script("gate_stamp.sh", "--", "true").returncode == 0
+    (tmp_path / "out.md").write_text(output(head))
+    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
+                  "--reviewers", "correctness-reviewer finding-verifier")
+    assert done.returncode == 0 and "gates passed on 1 earlier heads with no review record" in done.stderr
 
 
 def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:

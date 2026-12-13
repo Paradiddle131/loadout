@@ -146,7 +146,17 @@ def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
                   "for an agent in --reviewers", file=sys.stderr)
             continue
         out.append(parts)
+    if missing := sorted(ran - {u[0] for u in out}):
+        print(f"warning: no --usage for {', '.join(missing)}: pass each agent's tokens and seconds from its result",
+              file=sys.stderr)
     return out
+
+
+def unrecorded(records: list[dict], head: str) -> list[str]:
+    """Earlier heads with green gates that no review record names: rounds whose verdict nobody recorded, as a rule."""
+    marks = [m[1] for c in records if (m := planner.marker(c))]
+    named = {m.get("reviewed") for m in marks} | {m.get("sha") for m in marks if "reviewed" in m} | {head}
+    return [m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success" and m["sha"] not in named]
 
 
 def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]]) -> list[str]:
@@ -205,6 +215,9 @@ def verdict(argv: list[str]) -> int:
         lines.append(f"- Reviewers: {', '.join(sorted(ran))}")
         raw = ["", *fenced(text, "Verifier output")]
         extra = round_line(text, full, records, usage(a.usage, ran))
+        if skipped := unrecorded(records, full):
+            print(f"warning: gates passed on {len(skipped)} earlier heads with no review record: "
+                  "record each round when its verifier returns, a FAIL too", file=sys.stderr)
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")
     body = [f"🤖 Review: {title} ({tier} tier)", f"<!-- loadout:review sha={head} state={state} {marker} -->",
             *extra[:1], *lines, *extra[1:], *raw]

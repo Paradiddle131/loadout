@@ -6,7 +6,7 @@ description: Protocol for one unattended wake of a scheduled cloud run on a repo
 # Autopilot
 
 A **wake** works a target repo's queue one **item** (an issue) at a time: its own branch and PR, reviewed, then merged.
-Nobody answers during a wake, a usage limit can cut it off at any step, and other wakes may run beside it. So claim before working, push early, and leave GitHub resumable.
+Nobody answers, a usage limit can cut a wake off, and other wakes may run beside it: claim first, push early, leave GitHub resumable.
 The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-template.md`). It fills the slots below and wins inside them.
 `$AP` is this skill's folder and `$R` the `review` skill's. Their scripts run from the target's root; `--dry-run` prints every write.
 
@@ -49,9 +49,9 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
 6. **Review and land** by the `review` skill. Renew the claim before each cycle and before the merge.
    - Gates: `$R/scripts/gate_stamp.sh --pr <n> -- <cloud gates>`. A red gate blocks the merge.
    - Plan: `$R/scripts/plan.py --pr <n>`. Set the depth by your own reason; never wait on the owner for it. A `Review override: <light|focused|full|no-review>` line in the routine prompt is the owner's: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
-   - Review: a fresh foreground subagent per planned lens, then `finding-verifier`, then `$R/scripts/verdict.sh <pr> --file <its output> --reviewers "<every agent that ran>"`. Fix and repeat within the skill's cap, then park with `needs-owner` and the open findings.
+   - Review: a fresh foreground subagent per planned lens, then `finding-verifier`, then `$R/scripts/verdict.sh <pr> --file <its output> --reviewers "<every agent that ran>"` on every round, a FAIL too. Fix and repeat within the skill's cap, then park.
    - No subagent tool: a standard or sensitive PR stops ready, `needs-review`, never reviewed by hand.
-   - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. Exit 4 (behind): merge the default branch in, push, stamp the gates and rerun `verdict.sh` with the same output.
+   - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. Exit 4 (behind): the `review` skill's step after a clean merge.
    - The issue's handoff ends the claim: remove `agent:claimed`.
 7. **Can't finish.** Commit nothing half-done. Swap `agent:*` for `needs-owner`, `blocked: *` or an environment hold, with the reason as the last comment. A wake whose environment passes a hold's check gives the item back to `agent:ready`.
 8. **Leave the backlog better.**
@@ -59,6 +59,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - A known condition that cost time gets one profile line; a repeat files a fix.
    - In the item's own epic, turn what the work made specific into `agent:ready` sub-issues. New scope is filed `needs-owner`, never built.
    - A packet whose recommendation is reversible may get one speculative PR, `[speculative: #<n> = <answer>]`, reviewed like any.
+   - After each merge, run the `purge` skill's `trend.py` and `check-word-budgets --tighten`.
    - Then back to step 2, until nothing is pickable or the prompt's scope is done.
 
 ## Steering
