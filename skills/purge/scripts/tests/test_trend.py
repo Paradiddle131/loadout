@@ -46,6 +46,7 @@ def test_a_pace_counts_days_with_a_commit_and_a_purge_ends_with_its_day():
     assert trend.status(busy, "checks", 5)["status"] == "ok"
     same_day = [[0, 100, ""], [DAY, 50, "purge"], [DAY + 60, 54, "its follow-up"], [2 * DAY, 55, ""]]
     assert trend.status(same_day, "rules_words", 10)["low"] == [DAY + 60, 54]
+    assert trend.opening([0, DAY + 60, 2 * DAY], DAY + 60) == 2 * DAY
     quiet = [[0, 3, ""], [DAY, 5, ""], [300 * DAY, 5, ""], [301 * DAY, 6, ""]]  # no purge: the low is looked for over days of work
     assert trend.status(quiet, "checks", 5)["low"] == [0, 3]
 
@@ -129,6 +130,7 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     data = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
     assert data["status"]["comment_density"]["status"] == "red"
     assert len(data["series"]["comment_density"]) == 5  # the side commit is no point of its own
+    assert data["since"] == 20_004 * DAY  # the page opens at the last commit when the purge's day has not ended
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
     assert data["series"]["comment_density"][-1][2].endswith("x… (#8)")
 

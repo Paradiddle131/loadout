@@ -411,7 +411,7 @@ def main() -> int:
         rows = series(points, prs)
         cuts = purges(points)
         st = {k: status(v, k, allow[k]) for k, v in rows.items() if k in allow}
-        # Where the page's zoom starts: where the statuses count from, so its bands match them
+        # Where the page's zoom starts; it counts growth and bands from the view's start, a status from its own low
         since = min(opening([p["t"] for p in points], cuts[-1][0] if cuts else None), points[-1]["t"])
         url = f"https://github.com/{full}" if (full := slug(repo)) else None  # the page links commits and PRs here
         cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url,
