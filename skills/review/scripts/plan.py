@@ -282,6 +282,14 @@ def show(plan: dict) -> str:
     return "\n".join(lines)
 
 
+def kit_behind() -> int:
+    """Commits this kit's clone lacks from its remote main: a long session keeps the kit it started with."""
+    here = str(Path(__file__).resolve().parent)
+    run("timeout", "15", "git", "-C", here, "fetch", "-q", "origin", "main")
+    done = run("git", "-C", here, "rev-list", "--count", "HEAD..FETCH_HEAD")
+    return int(done.stdout.strip() or 0) if done.returncode == 0 else 0
+
+
 def main(argv: list[str]) -> int:
     try:
         if argv[:1] == ["floor"]:
@@ -302,6 +310,9 @@ def main(argv: list[str]) -> int:
         a = p.parse_args(argv)
         plan = from_github(a.pr, a.depth, a.reason, a.raises)[0]
         print(json.dumps(plan, indent=2) if a.json else show(plan))
+        if behind := kit_behind():
+            print(f"warning: this review kit is {behind} commits behind its main: pull "
+                  f"{Path(__file__).resolve().parents[3]} before the round", file=sys.stderr)
         return 0
     except Refused as exc:
         print(f"plan.py: {exc}", file=sys.stderr)
