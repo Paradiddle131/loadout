@@ -3,11 +3,13 @@
 
   trend.py [--repo DIR]... [--json FILE] [--html FILE] [--prs] [--allow NAME=PCT]...
 
-A purge is a commit that cuts 5% or more of a measure. Prints each measure now, its low since its
-own last purge (else in the last two weeks), and its growth since that low against --allow: a pace in percent
-per week (counted over at least a week, and at least one unit a week) for counts that should grow slowly, a fixed
-limit for ratios that should not drift, a ceiling for review means. Sizes that grow with the product are shown
-without a status. Status: ok within the allowance, amber within twice it, red beyond; exits 1 on any red. --prs adds review rounds, must-fix findings and gate
+A purge is a commit that cuts 5% or more of a measure. Prints each measure now, its low since the day of its
+own last purge (else in the last 14 days with a commit), and its growth since that low against --allow: a fixed
+limit for prose and ratios, which should hold their level; a pace in percent per week of work (seven days with a
+commit, at least one week, at least one unit a week) for machinery that should grow slowly; a ceiling for review
+means. Idle days earn no allowance. Sizes that grow with the product are shown without a status. Status: ok
+within the allowance, amber within twice it or when a limit would be crossed at the last week of work's growth,
+red beyond; exits 1 on any red. --prs adds review rounds, must-fix findings and gate
 CPU seconds per merged PR from the review skill's records, and their weekly roll-up (needs gh). --json keeps the
 series, and its PRs are not fetched again until VERSION changes. --html writes the one-page view from trend.html
 beside this script.
@@ -26,19 +28,22 @@ import subprocess
 import sys
 import time
 import tokenize
+from collections import Counter
 from datetime import datetime
 from functools import cache
 from pathlib import Path
 from statistics import median
 
-VERSION = 5  # of the measures' definitions: raise it with any change to what they count (the page shows it)
-ALLOW = {"test_ratio": 5, "comment_density": 20, "over_comment_budget": 0, "rules_words": 3, "checks": 5, "targets": 5,
-         "gate_cpu": 10, "review_rounds": 2.0, "must_fix": 2.0}
-SHOWN = ("tests", "test_lines", "code_lines", "doc_words")  # they grow with the product: a pace would flag feature work
-LIMITS = {"test_ratio", "comment_density", "over_comment_budget"}  # growth since the low, not per week: ratios hold
+VERSION = 6  # of the measures' definitions: raise it with any change to what they count (the page shows it)
+ALLOW = {"doc_words": 10, "rules_words": 10, "test_ratio": 5, "comment_density": 20, "over_comment_budget": 0, "checks": 5,
+         "copied_lines": 5, "gate_cpu": 10, "review_rounds": 2.0, "must_fix": 2.0}
+SHOWN = ("tests", "test_lines", "code_lines", "targets")  # they grow with the product: a status would flag feature work
+# Growth since the low, whatever the time: a pace compounds, so prose under one would quadruple in a year
+LIMITS = {"doc_words", "rules_words", "test_ratio", "comment_density", "over_comment_budget"}
 PER_PR = ("review_rounds", "must_fix", "gate_cpu")  # read from PR records; the rest are counted in the tree
 CEILINGS = {"review_rounds", "must_fix"}  # a mean over the last ten reviewed PRs, not a growth rate
-WEEK = 7 * 86400
+DAY = 86400
+WEEK = 7 * DAY
 COMMENT = {".py": "#", ".sh": "#", ".bash": "#", ".rb": "#", ".sql": "--", ".js": "//", ".cjs": "//",
            ".mjs": "//", ".ts": "//", ".tsx": "//", ".go": "//", ".rs": "//", ".java": "//"}
 TEST = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*$|[._]test\.\w+$")
@@ -57,6 +62,12 @@ def words(text: str) -> int:
     return len(text.split())
 
 
+def copied(text: str) -> int:
+    """Lines of 40 characters or more past their second copy in one file: a block pasted a third time."""
+    seen = Counter(s for line in text.splitlines() if len(s := line.strip()) >= 40)
+    return sum(n - 2 for n in seen.values() if n > 2)
+
+
 def measure(path: str, text: str) -> dict[str, int]:
     """One file's share of each measure."""
     name, ext = path.rsplit("/", 1)[-1], Path(path).suffix
@@ -69,6 +80,8 @@ def measure(path: str, text: str) -> dict[str, int]:
     if not ext and text.startswith("#!"):  # a script named without a suffix: its #! line names the language
         ext = ".py" if "python" in text.split("\n", 1)[0] else ".sh"
     prefix = COMMENT.get(ext)
+    if (name == "Makefile" or prefix and not test) and (n := copied(text)):
+        m["copied_lines"] = n
     if not prefix:
         return m
     lines = text.splitlines()
@@ -346,20 +359,31 @@ def events(points: list[dict]) -> list[list]:
     return out
 
 
+def opening(times: list[int], cut: int | None) -> int:
+    """Where growth is counted from: the end of the purge's day, since what its later commits put back is part of
+    the purge; with no purge, the 14th last day with a commit, so an idle repo keeps its baseline."""
+    return (cut // DAY + 1) * DAY if cut else sorted({t // DAY for t in times})[-14:][0] * DAY
+
+
 def status(rows: list[list], name: str, allow: float) -> dict:
-    now, cur = rows[-1][0], rows[-1][1]
+    cur = rows[-1][1]
     if name in CEILINGS:
         level = "ok" if cur <= allow else "amber" if cur <= 2 * allow else "red"
         return {"now": cur, "allow": allow, "status": level}
+    days = sorted({r[0] // DAY for r in rows})  # days with a commit: an idle repo earns no allowance and keeps its baseline
     cuts = [b[0] for a, b in zip(rows, rows[1:]) if a[1] and b[1] <= 0.95 * a[1]]
-    since = cuts[-1] if cuts else now - 2 * WEEK
-    low = min((r for r in rows if r[0] >= since), key=lambda r: (r[1], r[0]))
-    grown = (cur - low[1]) / (low[1] if name in LIMITS and low[1] > 0 else max(low[1], 1)) * 100  # ratios run below 1
+    start = opening([r[0] for r in rows], cuts[-1] if cuts else None)
+    low = min([r for r in rows if r[0] < start][-1:] + [r for r in rows if r[0] >= start], key=lambda r: (r[1], r[0]))
+    base = low[1] if name in LIMITS and low[1] > 0 else max(low[1], 1)  # ratios run below 1
+    grown = (cur - low[1]) / base * 100
     if name in LIMITS:
         budget = allow
+        before = [r for r in rows if low[0] <= r[0] < days[-7:][0] * DAY]  # the value a week of work ago
+        ahead = grown + (cur - (before[-1][1] if before else low[1])) / base * 100 > budget
     else:
-        budget = max(allow, 100 / max(low[1], 1)) * max(now - low[0], WEEK) / WEEK  # one more a week is fine
-    level = "ok" if grown <= budget else "amber" if grown <= 2 * budget and budget else "red"
+        worked = len({r[0] // DAY for r in rows if r[0] > low[0]})
+        budget, ahead = max(allow, 100 / max(low[1], 1)) * max(worked, 7) / 7, False  # one more a week is fine
+    level = "ok" if grown <= budget and not ahead else "amber" if grown <= 2 * budget and budget or ahead and grown <= budget else "red"
     return {"now": cur, "low": low[:2], "grown": round(grown, 1), "budget": round(budget, 1),
             "allow": allow, "status": level} | ({"limit": True} if name in LIMITS else {})
 
@@ -387,7 +411,8 @@ def main() -> int:
         rows = series(points, prs)
         cuts = purges(points)
         st = {k: status(v, k, allow[k]) for k, v in rows.items() if k in allow}
-        since = cuts[-1][0] if cuts else points[-1]["t"] - 2 * WEEK  # where the page's zoom starts
+        # Where the page's zoom starts; it counts growth and bands from the view's start, a status from its own low
+        since = min(opening([p["t"] for p in points], cuts[-1][0] if cuts else None), points[-1]["t"])
         url = f"https://github.com/{full}" if (full := slug(repo)) else None  # the page links commits and PRs here
         cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url,
                                "events": events(points), "review": weekly(prs)}
