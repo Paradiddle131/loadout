@@ -130,11 +130,19 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     data = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
     assert data["status"]["comment_density"]["status"] == "red"
     assert len(data["series"]["comment_density"]) == 5  # the side commit is no point of its own
-    assert data["since"] == 20_004 * DAY  # the page opens at the last commit when the purge's day has not ended
+    assert [t for t, _ in data["purges"]] == [20_001 * DAY]  # dropping one check of two is no purge of the repo
+    assert data["since"] == 20_002 * DAY  # the page opens where the purge's day ended
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
     assert data["series"]["comment_density"][-1][2].endswith("x… (#8)")
 
     assert run(repo, tmp_path / "t.json", "--allow", "comment_density=30", *FIRST_DOC).returncode == 0
+    last = tmp_path / "last"
+    last.mkdir()
+    git(last, "init", "-q", "-b", "main")
+    commit(last, 20_000, {"a.md": "w " * 200})
+    commit(last, 20_001, {"a.md": "w " * 10})
+    run(last, tmp_path / "l.json")
+    assert json.loads((tmp_path / "l.json").read_text())["repos"]["last"]["since"] == 20_001 * DAY  # a purge today: the page opens at it
 
 
 def test_a_new_version_reads_prs_again_and_a_merged_pr_takes_its_title(tmp_path):

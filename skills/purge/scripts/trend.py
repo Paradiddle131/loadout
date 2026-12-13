@@ -342,9 +342,10 @@ def series(points: list[dict], prs: list[dict]) -> dict[str, list[list]]:
 
 
 def purges(points: list[dict]) -> list[list]:
-    """[time, label] of each commit that cut 5% or more of any measure."""
+    """[time, label] of each commit that cut 5% or more of any measure counting 100 or more: one check or one
+    pasted block fewer is a cut of its own measure, not a purge of the repo."""
     return [[b["t"], f"{b['sha'][:7]} {b['title']}"] for a, b in zip(points, points[1:])
-            if any(v and b["m"].get(k, 0) <= 0.95 * v for k, v in a["m"].items())]
+            if any(v >= 100 and b["m"].get(k, 0) <= 0.95 * v for k, v in a["m"].items())]
 
 
 def events(points: list[dict]) -> list[list]:
