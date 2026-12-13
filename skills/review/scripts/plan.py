@@ -285,7 +285,7 @@ def show(plan: dict) -> str:
 def kit_update() -> tuple[bool, str]:
     """(updated, warning) for the kit's own clone: a long session keeps the kit it started with.
     On main with a clean tree it fast-forwards to the remote main; elsewhere it only warns.
-    Silent when current, offline or not the kit's clone (a copy inside another repo is never touched)."""
+    Silent when current, offline or not the kit's clone (its top holds this skills folder and a plugin manifest)."""
     here = Path(__file__).resolve().parent
 
     def call(*a: str) -> subprocess.CompletedProcess[str]:
@@ -293,15 +293,16 @@ def kit_update() -> tuple[bool, str]:
 
     try:
         top = call("rev-parse", "--show-toplevel").stdout.strip()
-        if not top or Path(top).resolve() != here.parents[2]:
+        if not top or Path(top).resolve() != here.parents[2] or not Path(top, ".claude-plugin").is_dir():
             return False, ""
         tip = call("ls-remote", "origin", "refs/heads/main").stdout.split("\t")[0]
         if not tip or not call("merge-base", "--is-ancestor", tip, "HEAD").returncode:
             return False, ""
         if (call("symbolic-ref", "--short", "-q", "HEAD").stdout.strip() == "main"
                 and not call("status", "--porcelain", "--untracked-files=no").stdout.strip()
-                and not call("fetch", "-q", "origin", "main").returncode
-                and not call("merge", "-q", "--ff-only", "FETCH_HEAD").returncode):
+                and not os.environ.get("REVIEW_KIT_UPDATED")
+                and not call("fetch", "-q", "origin", "refs/heads/main").returncode
+                and not call("merge", "-q", "--ff-only", tip).returncode):
             return True, ""
     except (OSError, subprocess.SubprocessError):
         return False, ""
@@ -329,6 +330,7 @@ def main(argv: list[str]) -> int:
         updated, warning = kit_update()
         if updated:
             print("plan.py: the review kit moved to its main; re-read the review skill", file=sys.stderr)
+            os.environ["REVIEW_KIT_UPDATED"] = "1"  # one re-run at most
             os.execv(sys.executable, [sys.executable, __file__, *argv])
         if warning:
             print(warning, file=sys.stderr)

@@ -172,10 +172,12 @@ def round_line(text: str, reviewed: str, records: list[dict], used: list[list[st
     rows = [f"| {u[0]} | {u[1]} | {u[2]} | {int(u[3]):,} | {u[4]} | {u[5]} |" for u in used]
     rows += [f"| {name} | not recorded | | | | |" for name in sorted(ran - {u[0] for u in used})]
     total = [sum(int(u[i]) for u in used) for i in (3, 4, 5)]
+    total_row = (f"| Total{f' ({len(used)} of {len(ran)} recorded)' if len(used) < len(ran) else ''} | | | "
+                 f"{total[0]:,} | {total[1]} | {total[2]} |") if used else "| Total | not recorded | | | | |"
     return [f"<!-- loadout:review:round {' '.join(pairs)} -->",
             f"- Round {n}: {found['mustfix']} must-fix, {found['nits']} nits, {found['preexisting']} pre-existing", "",
             "| Reviewer | Model | Effort | Tokens | Seconds | Findings |", "|---|---|---|---:|---:|---:|", *rows,
-            f"| Total | | | {total[0]:,} | {total[1]} | {total[2]} |"]
+            total_row]
 
 
 def verdict(argv: list[str]) -> int:

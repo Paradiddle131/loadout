@@ -232,7 +232,7 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
         "| correctness-reviewer | opus | medium | 58,634 | 137 | 2 |",
         "| finding-verifier | opus | medium | 70,258 | 174 | 1 |",
         "| control-prober | not recorded | | | | |", "| guardrail-reviewer | not recorded | | | | |",
-        "| scope-trimmer | not recorded | | | | |", "| Total | | | 128,892 | 311 | 3 |"]
+        "| scope-trimmer | not recorded | | | | |", "| Total (2 of 5 recorded) | | | 128,892 | 311 | 3 |"]
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
@@ -272,6 +272,7 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
     assert "| correctness-reviewer | not recorded | | | | |" in lines
+    assert "| Total | not recorded | | | | |" in lines
 
 
 def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
@@ -352,7 +353,8 @@ def test_a_merged_finding_heading_holds_each_blocking_id() -> None:
 
 def test_kit_update_moves_only_a_clean_clone_of_the_kit_on_main(tmp_path: Path) -> None:
     def update(scripts: Path) -> list:
-        code = f"import sys; sys.path.insert(0, {str(scripts)!r}); import json, plan; print(json.dumps(plan.kit_update()))"
+        code = (f"import sys; sys.path.insert(0, {str(scripts)!r}); import json, plan; "
+                "print(json.dumps(plan.kit_update()))")
         return json.loads(subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True).stdout)
 
     def advance() -> str:
@@ -366,6 +368,8 @@ def test_kit_update_moves_only_a_clean_clone_of_the_kit_on_main(tmp_path: Path) 
     kit, host = tmp_path / "kit", tmp_path / "host"
     scripts = kit / "skills/review/scripts"
     scripts.mkdir(parents=True)
+    (kit / ".claude-plugin").mkdir()
+    (kit / ".claude-plugin/marketplace.json").write_text("{}\n")
     for f in ("plan.py", "tiers.py"):
         (scripts / f).write_text((SCRIPTS / f).read_text())
     commit(kit, {"a": "1\n"})
@@ -380,6 +384,15 @@ def test_kit_update_moves_only_a_clean_clone_of_the_kit_on_main(tmp_path: Path) 
     assert update(scripts) == [False, ""]  # current
     tip = advance()
     assert update(scripts) == [True, ""] and sh(kit, "rev-parse", "HEAD") == tip  # clean main fast-forwards
+    new = tmp_path / "other/skills/review/scripts/plan.py"
+    sh(tmp_path / "other", "pull", "-q", "origin", "main")
+    head = "def main(argv: list[str]) -> int:\n"
+    new.write_text(new.read_text().replace(head, head + "    print('NEW', argv)\n    return 0\n"))
+    commit(tmp_path / "other", {})
+    sh(tmp_path / "other", "push", "-q", "origin", "HEAD:main")
+    done = subprocess.run([sys.executable, "-I", str(scripts / "plan.py"), "--pr", "1"], capture_output=True, text=True)
+    assert done.stdout == "NEW ['--pr', '1']\n" and done.stderr.count("moved to its main") == 1  # one re-run, new code
+    tip = sh(kit, "rev-parse", "HEAD")
     advance()
     (kit / "a").write_text("dirty\n")
     moved, warning = update(scripts)
