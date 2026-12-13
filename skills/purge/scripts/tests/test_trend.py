@@ -57,6 +57,8 @@ def test_a_ratio_has_a_fixed_limit_and_a_count_that_must_not_rise_is_red_at_one(
     assert [trend.status(later(v), "test_ratio", 5)["status"] for v in (2.09, 2.15, 2.3)] == ["ok", "amber", "red"]
     assert trend.status(later(2.0) + [[70 * DAY, 2.09, ""]], "test_ratio", 5)["status"] == "amber"  # 4.5% in one day of work
     assert trend.status(cut + [[2 * DAY, 2.04, ""]], "doc_words", 10)["status"] == "ok"
+    gate = lambda v: [[0, 100, ""]] + [[d * DAY, v, ""] for d in range(1, 10)]  # a slower machine costs a quarter more
+    assert [trend.status(gate(v), "gate_cpu", trend.ALLOW["gate_cpu"])["status"] for v in (125, 160, 210)] == ["ok", "amber", "red"]
     assert [trend.status([[0, 4, ""], [DAY, n, ""]], "over_comment_budget", 0)["status"] for n in (3, 4, 5)] == ["ok", "ok", "red"]
     assert trend.measured({"test_lines": 230, "code_lines": 100}, "test_ratio") == 2.3
     assert trend.status([[0, 0.9, ""], [DAY, 0.6, "purge"], [2 * DAY, 0.69, ""]], "test_ratio", 5)["status"] == "red"
@@ -65,9 +67,15 @@ def test_a_ratio_has_a_fixed_limit_and_a_count_that_must_not_rise_is_red_at_one(
 def test_records_count_rounds_findings_and_gate_time():
     fail = "🤖 Review: fail\n<!-- loadout:review sha=a state=failure -->\n## Must-fix\n### COR-1\n### COR-2\n## Nits\n### N-1\n"
     passed = "🤖 Review: pass\n<!-- loadout:review sha=b state=success -->\nRound 1 (a) FAIL: x, y.\n"
-    gates = ["🤖 Gates: failure\nafter 90 s, 300 CPU s", "🤖 Gates: success\nafter 42 s, 120 CPU s"]
-    assert trend.records([fail, passed, *gates]) == {"rounds": 2, "must_fix": 2, "gate_cpu": 120}
-    assert trend.records([passed, "🤖 Gates: success\nafter 42 s"]) == {"rounds": 2, "must_fix": 2, "gate_cpu": None}
+    gates = ["🤖 Gates: failure\nafter 90 s, 300 CPU s", "🤖 Gates: success\n- Command: `make check`\nafter 42 s, 120 CPU s"]
+    assert trend.records([fail, passed, *gates]) == {"rounds": 2, "must_fix": 2, "gate_cpu": 120, "gate_cmd": "make check"}
+    assert trend.records([passed, "🤖 Gates: success\nafter 42 s"]) == {"rounds": 2, "must_fix": 2, "gate_cpu": None, "gate_cmd": None}
+    prs = [{"n": n, "t": n, "title": "", "rounds": 0, "gate_cpu": cpu, "gate_cmd": cmd}
+           for n, (cpu, cmd) in enumerate([(100, "make check"), (300, "make check && make slow"), (110, "make check")])]
+    assert [r[1] for r in trend.series([], prs)["gate_cpu"]] == [100, 105]  # the PR that also ran a slower suite is left out
+    moved = [{"n": n, "t": n, "title": "", "rounds": 0, "gate_cpu": 100 if n < 30 else 200 + n, "gate_cmd": "old" if n < 30 else "new"}
+             for n in range(40)]
+    assert [r[1] for r in trend.series([], moved)["gate_cpu"]][0] == 230  # the gate changed for good: the new one is judged
 
 
 def test_weekly_review_counts_a_pass_only_on_the_merged_head():

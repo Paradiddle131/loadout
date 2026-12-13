@@ -5,7 +5,7 @@
 
 A purge is a commit that cuts 5% or more of a measure. Prints each measure now, its low since the day of its
 own last purge (else in the last 14 days with a commit), and its growth since that low against --allow: a fixed
-limit for prose and ratios, which should hold their level; a pace in percent per week of work (seven days with a
+limit for prose, ratios and gate time, which should hold their level; a pace in percent per week of work (seven days with a
 commit, at least one week, at least one unit a week) for machinery that should grow slowly; a ceiling for review
 means. Idle days earn no allowance. Sizes that grow with the product are shown without a status. Status: ok
 within the allowance, amber within twice it or when a limit would be crossed at the last week of work's growth,
@@ -34,12 +34,13 @@ from functools import cache
 from pathlib import Path
 from statistics import median
 
-VERSION = 6  # of the measures' definitions: raise it with any change to what they count (the page shows it)
+VERSION = 7  # of the measures' definitions: raise it with any change to what they count (the page shows it)
 ALLOW = {"doc_words": 10, "rules_words": 10, "test_ratio": 5, "comment_density": 20, "over_comment_budget": 0, "checks": 5,
-         "copied_lines": 5, "gate_cpu": 10, "review_rounds": 2.0, "must_fix": 2.0}
+         "copied_lines": 5, "gate_cpu": 50, "review_rounds": 2.0, "must_fix": 2.0}
 SHOWN = ("tests", "test_lines", "code_lines", "targets")  # they grow with the product: a status would flag feature work
 # Growth since the low, whatever the time: a pace compounds, so prose under one would quadruple in a year
-LIMITS = {"doc_words", "rules_words", "test_ratio", "comment_density", "over_comment_budget"}
+# Gate time too, and a wide one: the same gate on the same commit costs a quarter more CPU on a slower machine
+LIMITS = {"doc_words", "rules_words", "test_ratio", "comment_density", "over_comment_budget", "gate_cpu"}
 PER_PR = ("review_rounds", "must_fix", "gate_cpu")  # read from PR records; the rest are counted in the tree
 CEILINGS = {"review_rounds", "must_fix"}  # a mean over the last ten reviewed PRs, not a growth rate
 DAY = 86400
@@ -193,9 +194,10 @@ def records(bodies: list[str]) -> dict:
     summed = [(int(n), items) for b in reviews for n, items in re.findall(r"Round (\d+)\b[^.\n]*?FAIL: ([^.\n]+)", b)]
     fixes = fixes or sum(len(re.split(r"[,;]", items)) for _, items in summed)
     # CPU seconds, not wall time: the same gate's wall time varies by half from one cloud machine to the next
-    gates = [int(m) for b in bodies if "Gates: success" in b.split("\n", 1)[0] for m in re.findall(r"(\d+) CPU s", b)]
+    gates = [(int(m), cmd[0] if (cmd := re.findall(r"^- Command: `(.*)`$", b, re.M)) else "")
+             for b in bodies if "Gates: success" in b.split("\n", 1)[0] for m in re.findall(r"(\d+) CPU s", b)]
     return {"rounds": max(len(reviews), max((n + 1 for n, _ in summed), default=0)), "must_fix": fixes,
-            "gate_cpu": gates[-1] if gates else None}
+            "gate_cpu": gates[-1][0] if gates else None, "gate_cmd": gates[-1][1] if gates else None}
 
 
 def lens_usage(body: str) -> list[list[str]]:
@@ -329,8 +331,12 @@ def series(points: list[dict], prs: list[dict]) -> dict[str, list[list]]:
         if any(r[1] for r in rows):
             out[k] = rows
     reviewed = [p for p in prs if p["rounds"]]
+    # Gate time is compared over one command, the usual one of the last ten gated PRs: a PR that also ran a slower
+    # suite is no slowdown, and a repo that changes its gate starts over on the new one
+    gated = [p for p in prs if p.get("gate_cpu")]
+    usual = Counter(p.get("gate_cmd") for p in gated[-10:]).most_common(1)[0][0] if gated else None
     for k, field, pool, roll in (("review_rounds", "rounds", reviewed, 10), ("must_fix", "must_fix", reviewed, 10),
-                                 ("gate_cpu", "gate_cpu", [p for p in prs if p.get("gate_cpu")], 5)):
+                                 ("gate_cpu", "gate_cpu", [p for p in gated if p.get("gate_cmd") == usual], 5)):
         rows = []
         for i, p in enumerate(pool):
             recent = [q[field] for q in pool[max(0, i - roll + 1): i + 1]]
