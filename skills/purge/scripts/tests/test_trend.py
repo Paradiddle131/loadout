@@ -22,6 +22,9 @@ def test_measure_splits_code_prose_and_tests():
     assert trend.measure("Makefile", ".PHONY: a\na: b\nb:\nX := 1\n") == {"targets": 2}
     make = "check: lint test\nlint:\ntest: export X := 1\ntest: lint\nup:\n"  # a variable line is no second target
     assert trend.measure("Makefile", make) == {"checks": 2, "targets": 2}
+    recipe = "\tsetup the thing; run the long step with its flags; tear it down\n"
+    assert trend.measure("Makefile", "".join(f"t{i}:\n{recipe}" for i in range(4))) == {"targets": 4, "copied_lines": 2}
+    assert "copied_lines" not in trend.measure("tests/test_x.py", recipe * 4)  # tests repeat themselves by design
     script = "#!/usr/bin/env python3\n# says hi\nprint(1)\n"
     assert trend.measure("bin/check-x", script) == {"checks": 1, "comment_words": 2, "code_lines": 1}
 
@@ -35,11 +38,23 @@ def test_status_levels_and_a_rise_from_zero():
     assert [trend.status([[0, v, ""]], "review_rounds", 2)["status"] for v in (2, 3.5, 4.5)] == ["ok", "amber", "red"]
 
 
+def test_a_pace_counts_days_with_a_commit_and_a_purge_ends_with_its_day():
+    idle = [[0, 20, ""], [DAY, 10, "purge"], [70 * DAY, 13, ""]]  # ten idle weeks earn nothing: one week's 10% is allowed
+    assert trend.status(idle, "checks", 5)["status"] == "red"
+    busy = idle[:2] + [[d * DAY, 10, ""] for d in range(2, 23)] + [[70 * DAY, 13, ""]]  # 22 days of work: 31%
+    assert trend.status(busy, "checks", 5)["status"] == "ok"
+    same_day = [[0, 100, ""], [DAY, 50, "purge"], [DAY + 60, 54, "its follow-up"], [2 * DAY, 55, ""]]
+    assert trend.status(same_day, "rules_words", 10)["low"] == [DAY + 60, 54]
+    quiet = [[0, 5, ""], [300 * DAY, 5, ""], [301 * DAY, 6, ""]]  # no purge: the low is looked for over days of work
+    assert trend.status(quiet, "checks", 5)["low"] == [0, 5]
+
+
 def test_a_ratio_has_a_fixed_limit_and_a_count_that_must_not_rise_is_red_at_one():
-    cut = [[0, 3.0, ""], [DAY, 2.0, "purge"]]  # nine weeks on, a weekly pace would allow 45%
-    assert trend.status(cut + [[9 * 7 * DAY, 2.09, ""]], "test_ratio", 5)["status"] == "ok"
-    assert trend.status(cut + [[9 * 7 * DAY, 2.15, ""]], "test_ratio", 5)["status"] == "amber"
-    assert trend.status(cut + [[9 * 7 * DAY, 2.3, ""]], "test_ratio", 5)["status"] == "red"
+    cut = [[0, 3.0, ""], [DAY, 2.0, "purge"]]
+    later = lambda v: cut + [[d * DAY, v, ""] for d in range(2, 10)]  # the rise is over a week of work old
+    assert [trend.status(later(v), "test_ratio", 5)["status"] for v in (2.09, 2.15, 2.3)] == ["ok", "amber", "red"]
+    assert trend.status(later(2.0) + [[70 * DAY, 2.09, ""]], "test_ratio", 5)["status"] == "amber"  # 4.5% in one day of work
+    assert trend.status(cut + [[2 * DAY, 2.04, ""]], "doc_words", 10)["status"] == "ok"
     assert [trend.status([[0, 4, ""], [DAY, n, ""]], "over_comment_budget", 0)["status"] for n in (3, 4, 5)] == ["ok", "ok", "red"]
     assert trend.measured({"test_lines": 230, "code_lines": 100}, "test_ratio") == 2.3
     assert trend.status([[0, 0.9, ""], [DAY, 0.6, "purge"], [2 * DAY, 0.69, ""]], "test_ratio", 5)["status"] == "red"
@@ -87,6 +102,9 @@ def run(repo: Path, out: Path, *extra: str) -> subprocess.CompletedProcess:
                            "--html", str(out.with_suffix(".html")), *extra], capture_output=True, text=True)
 
 
+FIRST_DOC = ("--allow", "doc_words=300")  # the repo's first document is two words, up from none
+
+
 def regrowth_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -105,7 +123,7 @@ def regrowth_repo(tmp_path: Path) -> Path:
 
 def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     repo = regrowth_repo(tmp_path)
-    done = run(repo, tmp_path / "t.json", "--allow", "comment_density=5")
+    done = run(repo, tmp_path / "t.json", "--allow", "comment_density=5", *FIRST_DOC)
     assert done.returncode == 1, done.stdout + done.stderr
     data = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
     assert data["status"]["comment_density"]["status"] == "red"
@@ -113,7 +131,7 @@ def test_regrowth_stays_red_through_an_unrelated_cut(tmp_path):
     assert "</script><b>" not in (tmp_path / "t.html").read_text()
     assert data["series"]["comment_density"][-1][2].endswith("x… (#8)")
 
-    assert run(repo, tmp_path / "t.json", "--allow", "comment_density=30").returncode == 0
+    assert run(repo, tmp_path / "t.json", "--allow", "comment_density=30", *FIRST_DOC).returncode == 0
 
 
 def test_a_new_version_reads_prs_again_and_a_merged_pr_takes_its_title(tmp_path):
@@ -161,7 +179,7 @@ const { chromium } = require("playwright");
 def test_page_pins_a_readout_with_links_zooms_and_focuses(tmp_path):
     if subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
         pytest.skip("node with playwright not installed")
-    run(regrowth_repo(tmp_path), tmp_path / "t.json", "--allow", "comment_density=5")
+    run(regrowth_repo(tmp_path), tmp_path / "t.json", "--allow", "comment_density=5", *FIRST_DOC)
     page = tmp_path / "t.html"  # as if made just after the last commit, so the chart spans days 20,000 to 20,005
     page.write_text(re.sub(r'"generated":\d+', f'"generated":{20_005 * DAY}', page.read_text()))
     (tmp_path / "page.cjs").write_text(PAGE)
@@ -193,7 +211,7 @@ def test_counts_files_over_their_comment_budget_and_shows_sizes_without_a_status
     rows = got["series"]
     assert "full_docs" not in rows and [r[1] for r in rows["over_comment_budget"]] == [1]  # starts with its rule
     assert got["status"]["over_comment_budget"]["status"] == "ok"
-    assert "doc_words" in rows and "doc_words" not in got["status"] and "over_comment_budget" in got["status"]
+    assert "code_lines" in rows and "code_lines" not in got["status"] and "over_comment_budget" in got["status"]
     commit(repo, 20_001, {".word-budgets": "ten a.md\n"})
     (tmp_path / "t.json").unlink()
     assert run(repo, tmp_path / "t.json").returncode in (0, 1)
