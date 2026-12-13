@@ -227,9 +227,12 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
                         r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 -->",
                         lines[2]), lines[2]
     assert "- Round 1: 1 must-fix, 0 nits, 0 pre-existing" in lines
-    assert ("- Usage: 128,892 tokens, 311 s over 2 of 5 agents (correctness-reviewer 58,634 tokens, 137 s; "
-            "finding-verifier 70,258 tokens, 174 s; control-prober not recorded; guardrail-reviewer not recorded; "
-            "scope-trimmer not recorded)") in lines
+    at = lines.index("| Reviewer | Model | Effort | Tokens | Seconds | Findings |")
+    assert lines[at + 2:at + 8] == [
+        "| correctness-reviewer | opus | medium | 58,634 | 137 | 2 |",
+        "| finding-verifier | opus | medium | 70,258 | 174 | 1 |",
+        "| control-prober | not recorded | | | | |", "| guardrail-reviewer | not recorded | | | | |",
+        "| scope-trimmer | not recorded | | | | |", "| Total | | | 128,892 | 311 | 3 |"]
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
@@ -268,7 +271,7 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
         assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
-    assert "- Usage: not recorded" in lines
+    assert "| correctness-reviewer | not recorded | | | | |" in lines
 
 
 def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
@@ -347,30 +350,44 @@ def test_a_merged_finding_heading_holds_each_blocking_id() -> None:
     assert plan.read_output(text)[2][0]["ids"] == "COR-1, GRD-1"
 
 
-def test_kit_behind_names_only_a_stale_clone_of_the_kit(tmp_path: Path) -> None:
-    def behind(scripts: Path) -> str:
-        code = f"import sys; sys.path.insert(0, {str(scripts)!r}); import plan; print(plan.kit_behind())"
-        return subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True).stdout.strip()
+def test_kit_update_moves_only_a_clean_clone_of_the_kit_on_main(tmp_path: Path) -> None:
+    def update(scripts: Path) -> list:
+        code = f"import sys; sys.path.insert(0, {str(scripts)!r}); import json, plan; print(json.dumps(plan.kit_update()))"
+        return json.loads(subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True).stdout)
+
+    def advance() -> str:
+        sh(tmp_path / "other", "pull", "-q", "origin", "main")
+        commit(tmp_path / "other", {"b": sh(tmp_path / "other", "rev-parse", "HEAD")})
+        sh(tmp_path / "other", "push", "-q", "origin", "HEAD:main")
+        return sh(tmp_path / "other", "rev-parse", "HEAD")
 
     sh(tmp_path, "init", "-q", "--bare", "-b", "main", "origin.git")
-    for name in ("kit", "host"):
-        sh(tmp_path, "clone", "-q", "origin.git" if name == "kit" else "kit", name)
+    sh(tmp_path, "clone", "-q", "origin.git", "kit")
     kit, host = tmp_path / "kit", tmp_path / "host"
-    for root in (kit / "skills/review/scripts", host / ".claude/skills/review/scripts"):
-        root.mkdir(parents=True)
-        for f in ("plan.py", "tiers.py"):
-            (root / f).write_text((SCRIPTS / f).read_text())
+    scripts = kit / "skills/review/scripts"
+    scripts.mkdir(parents=True)
+    for f in ("plan.py", "tiers.py"):
+        (scripts / f).write_text((SCRIPTS / f).read_text())
     commit(kit, {"a": "1\n"})
     sh(kit, "push", "-q", "origin", "HEAD:main")
-    assert behind(kit / "skills/review/scripts") == ""  # current
     sh(tmp_path, "clone", "-q", "origin.git", "other")
-    commit(tmp_path / "other", {"b": "2\n"})
-    sh(tmp_path / "other", "push", "-q", "origin", "HEAD:main")
-    before = sh(kit, "rev-parse", "origin/main")
-    assert behind(kit / "skills/review/scripts") == str(kit.resolve())
-    assert sh(kit, "rev-parse", "origin/main") == before  # nothing written
+    sh(tmp_path, "clone", "-q", "kit", "host")
+    copy = host / ".claude/skills/review/scripts"
+    copy.mkdir(parents=True)
+    for f in ("plan.py", "tiers.py"):
+        (copy / f).write_text((SCRIPTS / f).read_text())
     commit(host, {"h": "1\n"})
+    assert update(scripts) == [False, ""]  # current
+    tip = advance()
+    assert update(scripts) == [True, ""] and sh(kit, "rev-parse", "HEAD") == tip  # clean main fast-forwards
+    advance()
+    (kit / "a").write_text("dirty\n")
+    moved, warning = update(scripts)
+    assert not moved and str(kit.resolve()) in warning and sh(kit, "rev-parse", "HEAD") == tip  # local edits stay
+    sh(kit, "checkout", "-q", "--", "a")
+    sh(kit, "checkout", "-q", "-b", "work")
+    assert update(scripts)[1] and sh(kit, "rev-parse", "HEAD") == tip  # a branch other than main stays
     sh(host, "remote", "set-url", "origin", str(tmp_path / "origin.git"))  # its main is ahead too
-    assert behind(host / ".claude/skills/review/scripts") == ""  # a copy inside another repo is no clone of the kit
+    assert update(copy) == [False, ""]  # a copy inside another repo is never touched
     sh(kit, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
-    assert behind(kit / "skills/review/scripts") == ""  # offline
+    assert update(scripts) == [False, ""]  # offline

@@ -282,9 +282,10 @@ def show(plan: dict) -> str:
     return "\n".join(lines)
 
 
-def kit_behind() -> str:
-    """The kit's clone when its remote main holds commits it lacks; empty when current, offline or not the kit's clone.
-    A long session keeps the kit it started with. ls-remote reads the remote, so no clone is written."""
+def kit_update() -> tuple[bool, str]:
+    """(updated, warning) for the kit's own clone: a long session keeps the kit it started with.
+    On main with a clean tree it fast-forwards to the remote main; elsewhere it only warns.
+    Silent when current, offline or not the kit's clone (a copy inside another repo is never touched)."""
     here = Path(__file__).resolve().parent
 
     def call(*a: str) -> subprocess.CompletedProcess[str]:
@@ -293,11 +294,18 @@ def kit_behind() -> str:
     try:
         top = call("rev-parse", "--show-toplevel").stdout.strip()
         if not top or Path(top).resolve() != here.parents[2]:
-            return ""
+            return False, ""
         tip = call("ls-remote", "origin", "refs/heads/main").stdout.split("\t")[0]
-        return top if tip and call("merge-base", "--is-ancestor", tip, "HEAD").returncode else ""
+        if not tip or not call("merge-base", "--is-ancestor", tip, "HEAD").returncode:
+            return False, ""
+        if (call("symbolic-ref", "--short", "-q", "HEAD").stdout.strip() == "main"
+                and not call("status", "--porcelain", "--untracked-files=no").stdout.strip()
+                and not call("fetch", "-q", "origin", "main").returncode
+                and not call("merge", "-q", "--ff-only", "FETCH_HEAD").returncode):
+            return True, ""
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return False, ""
+    return False, f"warning: this review kit lacks commits on its main and could not update itself: pull {top}"
 
 
 def main(argv: list[str]) -> int:
@@ -318,10 +326,14 @@ def main(argv: list[str]) -> int:
         p.add_argument("--raise", dest="raises", action="append")
         p.add_argument("--json", action="store_true")
         a = p.parse_args(argv)
+        updated, warning = kit_update()
+        if updated:
+            print("plan.py: the review kit moved to its main; re-read the review skill", file=sys.stderr)
+            os.execv(sys.executable, [sys.executable, __file__, *argv])
+        if warning:
+            print(warning, file=sys.stderr)
         plan = from_github(a.pr, a.depth, a.reason, a.raises)[0]
         print(json.dumps(plan, indent=2) if a.json else show(plan))
-        if clone := kit_behind():
-            print(f"warning: this review kit lacks commits on its main: pull {clone} before the round", file=sys.stderr)
         return 0
     except Refused as exc:
         print(f"plan.py: {exc}", file=sys.stderr)
