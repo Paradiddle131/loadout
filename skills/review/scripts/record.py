@@ -165,13 +165,17 @@ def round_line(text: str, reviewed: str, records: list[dict], used: list[list[st
     kit = run("git", "-C", str(here), "rev-parse", "HEAD").stdout.strip() or "unknown"
     prior = {m[1].get("reviewed") for c in records if (m := planner.marker(c)) and m[0] == "review"
              and m[1].get("depth") != "none"} - {reviewed}
-    pairs = [f"kit={kit}", f"round={len(prior) + 1}", *(f"{k}={v}" for k, v in counts(text).items()),
+    found = counts(text)
+    pairs = [f"kit={kit}", f"round={len(prior) + 1}", *(f"{k}={v}" for k, v in found.items()),
              *(f"lens={':'.join(u)}" for u in used)]
-    line = [f"<!-- loadout:review:round {' '.join(pairs)} -->"]
-    if used:
-        tokens, seconds = (sum(int(u[i]) for u in used) for i in (3, 4))
-        line.append(f"- Usage: {tokens:,} tokens, {seconds} s over {len(used)} agents")
-    return line
+    line = [f"<!-- loadout:review:round {' '.join(pairs)} -->",
+            f"- Round {len(prior) + 1}: {found['mustfix']} must-fix, {found['nits']} nits, "
+            f"{found['preexisting']} pre-existing"]
+    if not used:
+        return [*line, "- Usage: not recorded"]
+    tokens, seconds = (sum(int(u[i]) for u in used) for i in (3, 4))
+    each = "; ".join(f"{u[0]} {int(u[3]):,} tokens, {u[4]} s" for u in used)
+    return [*line, f"- Usage: {tokens:,} tokens, {seconds} s over {len(used)} agents ({each})"]
 
 
 def verdict(argv: list[str]) -> int:

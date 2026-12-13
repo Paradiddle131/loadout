@@ -226,7 +226,9 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=1 nits=0 preexisting=0 "
                         r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 -->",
                         lines[2]), lines[2]
-    assert "- Usage: 128,892 tokens, 311 s over 2 agents" in lines
+    assert "- Round 1: 1 must-fix, 0 nits, 0 pre-existing" in lines
+    assert ("- Usage: 128,892 tokens, 311 s over 2 agents (correctness-reviewer 58,634 tokens, 137 s; "
+            "finding-verifier 70,258 tokens, 174 s)") in lines
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
@@ -265,7 +267,7 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
         assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
-    assert not any(ln.startswith("- Usage:") for ln in lines)
+    assert "- Usage: not recorded" in lines
 
 
 def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
