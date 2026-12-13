@@ -64,7 +64,7 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 - Run `$R/scripts/verdict.sh <pr> --file <verifier output> --reviewers "<every agent that ran, the verifier too>"`.
   It refuses a round that skips a planned lens, a malformed output, or a head with commits nobody reviewed.
-- Add `--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>` per agent, from the usage the harness printed (seconds: ms / 1000). Skip one you lack; never wait for it.
+- Add `--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>` for every agent, from its result's usage (seconds: ms / 1000).
 - A depth set to none: `$R/scripts/verdict.sh <pr> --depth none --reason "<why>"`.
 - A routine change with floor none needs no review record.
 - After a clean merge of the default branch, stamp the gates again and rerun `verdict.sh` with the same output.
