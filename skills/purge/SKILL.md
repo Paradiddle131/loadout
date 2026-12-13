@@ -19,7 +19,7 @@ Ask of each thing: who would notice if it were gone, and how?
 - Guards on personal data, spend and access. Cut other refusals only with the owner's yes.
 - Tests born of a real failure; the commit that added one shows it.
 - Guarded files whole. Restoring cuts one by one never converges.
-- Measurements and records written out: name their readers, the owner included. Cut their enforcement, never the output; keep a test that it is still emitted.
+- Measurements and records written out: name their readers, the owner included. Cut checks on their values, never the output or a test that it is still emitted.
 
 ## Where bloat pools
 
