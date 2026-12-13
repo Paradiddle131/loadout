@@ -45,7 +45,7 @@ Everything else goes under `<details>`.
   If secret data was removed, say only that. Ask the owner to delete the old revision and rotate the secret.
 - **File every issue under an epic** where the queue is epic sub-issues, even from attended sessions.
   Use `file_issue.sh --epic <n>` (the `autopilot` skill's).
-- **A new epic's body** holds `Review: <depth>` (`none`, `light`, `focused` or `full`) and why.
+- **A new epic's body** holds `Review: <depth>` (`none`, `light`, `focused` or `full`) and a few words why.
 - **An epic closes** only with each done-when line quoted beside its evidence.
 
 ## Artifacts
@@ -57,7 +57,7 @@ Types: `plan`, `generic` (Markdown), `embedded_html`, `link`.
 - Names hold no `:` or `/` (422).
 - HTML artifacts are self-contained: no scripts or external requests.
 - Update with PATCH; never duplicate one.
-- The body links one only when it relies on it.
+- Keep them concise. The body links one only when it relies on it.
 
 ```bash
 A=repos/<owner>/<repo>/issues/<n>/artifacts
@@ -65,4 +65,4 @@ gh api -X POST $A -f type=plan -f name="Plan - <what>" -F body=@plan.md   # -F r
 gh api -X PATCH $A/<artifact_number> -F body=@plan.md
 ```
 
-Artifacts are in public preview. When the endpoint refuses, put the Markdown in a comment under `<details>` and say so.
+When the artifacts endpoint refuses, put the Markdown in a comment under `<details>` and say so.
