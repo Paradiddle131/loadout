@@ -331,9 +331,10 @@ def series(points: list[dict], prs: list[dict]) -> dict[str, list[list]]:
         if any(r[1] for r in rows):
             out[k] = rows
     reviewed = [p for p in prs if p["rounds"]]
-    # Gate time is compared over one command, the repo's usual: a PR that also ran a slower suite is no slowdown
+    # Gate time is compared over one command, the usual one of the last ten gated PRs: a PR that also ran a slower
+    # suite is no slowdown, and a repo that changes its gate starts over on the new one
     gated = [p for p in prs if p.get("gate_cpu")]
-    usual = Counter(p.get("gate_cmd") for p in gated).most_common(1)[0][0] if gated else None
+    usual = Counter(p.get("gate_cmd") for p in gated[-10:]).most_common(1)[0][0] if gated else None
     for k, field, pool, roll in (("review_rounds", "rounds", reviewed, 10), ("must_fix", "must_fix", reviewed, 10),
                                  ("gate_cpu", "gate_cpu", [p for p in gated if p.get("gate_cmd") == usual], 5)):
         rows = []

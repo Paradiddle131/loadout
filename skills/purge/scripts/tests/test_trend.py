@@ -73,6 +73,9 @@ def test_records_count_rounds_findings_and_gate_time():
     prs = [{"n": n, "t": n, "title": "", "rounds": 0, "gate_cpu": cpu, "gate_cmd": cmd}
            for n, (cpu, cmd) in enumerate([(100, "make check"), (300, "make check && make slow"), (110, "make check")])]
     assert [r[1] for r in trend.series([], prs)["gate_cpu"]] == [100, 105]  # the PR that also ran a slower suite is left out
+    moved = [{"n": n, "t": n, "title": "", "rounds": 0, "gate_cpu": 100 if n < 30 else 200 + n, "gate_cmd": "old" if n < 30 else "new"}
+             for n in range(40)]
+    assert [r[1] for r in trend.series([], moved)["gate_cpu"]][0] == 230  # the gate changed for good: the new one is judged
 
 
 def test_weekly_review_counts_a_pass_only_on_the_merged_head():
