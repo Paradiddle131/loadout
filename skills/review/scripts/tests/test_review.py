@@ -345,3 +345,32 @@ def test_a_raise_at_light_adds_to_correctness_review(gh: tuple[Path, Path]) -> N
 def test_a_merged_finding_heading_holds_each_blocking_id() -> None:
     text = output("abc1234", "FAIL", '[{"ids": "COR-1, GRD-1", "harm": "rows drop"}]', "### COR-1, GRD-1")
     assert plan.read_output(text)[2][0]["ids"] == "COR-1, GRD-1"
+
+
+def test_kit_behind_names_only_a_stale_clone_of_the_kit(tmp_path: Path) -> None:
+    def behind(scripts: Path) -> str:
+        code = f"import sys; sys.path.insert(0, {str(scripts)!r}); import plan; print(plan.kit_behind())"
+        return subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True).stdout.strip()
+
+    sh(tmp_path, "init", "-q", "--bare", "-b", "main", "origin.git")
+    for name in ("kit", "host"):
+        sh(tmp_path, "clone", "-q", "origin.git" if name == "kit" else "kit", name)
+    kit, host = tmp_path / "kit", tmp_path / "host"
+    for root in (kit / "skills/review/scripts", host / ".claude/skills/review/scripts"):
+        root.mkdir(parents=True)
+        for f in ("plan.py", "tiers.py"):
+            (root / f).write_text((SCRIPTS / f).read_text())
+    commit(kit, {"a": "1\n"})
+    sh(kit, "push", "-q", "origin", "HEAD:main")
+    assert behind(kit / "skills/review/scripts") == ""  # current
+    sh(tmp_path, "clone", "-q", "origin.git", "other")
+    commit(tmp_path / "other", {"b": "2\n"})
+    sh(tmp_path / "other", "push", "-q", "origin", "HEAD:main")
+    before = sh(kit, "rev-parse", "origin/main")
+    assert behind(kit / "skills/review/scripts") == str(kit.resolve())
+    assert sh(kit, "rev-parse", "origin/main") == before  # nothing written
+    commit(host, {"h": "1\n"})
+    sh(host, "remote", "set-url", "origin", str(tmp_path / "origin.git"))  # its main is ahead too
+    assert behind(host / ".claude/skills/review/scripts") == ""  # a copy inside another repo is no clone of the kit
+    sh(kit, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    assert behind(kit / "skills/review/scripts") == ""  # offline

@@ -282,12 +282,22 @@ def show(plan: dict) -> str:
     return "\n".join(lines)
 
 
-def kit_behind() -> int:
-    """Commits this kit's clone lacks from its remote main: a long session keeps the kit it started with."""
-    here = str(Path(__file__).resolve().parent)
-    run("timeout", "15", "git", "-C", here, "fetch", "-q", "origin", "main")
-    done = run("git", "-C", here, "rev-list", "--count", "HEAD..FETCH_HEAD")
-    return int(done.stdout.strip() or 0) if done.returncode == 0 else 0
+def kit_behind() -> str:
+    """The kit's clone when its remote main holds commits it lacks; empty when current, offline or not the kit's clone.
+    A long session keeps the kit it started with. ls-remote reads the remote, so no clone is written."""
+    here = Path(__file__).resolve().parent
+
+    def call(*a: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "-C", str(here), *a], capture_output=True, text=True, timeout=15)
+
+    try:
+        top = call("rev-parse", "--show-toplevel").stdout.strip()
+        if not top or Path(top).resolve() != here.parents[2]:
+            return ""
+        tip = call("ls-remote", "origin", "refs/heads/main").stdout.split("\t")[0]
+        return top if tip and call("merge-base", "--is-ancestor", tip, "HEAD").returncode else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
 
 def main(argv: list[str]) -> int:
@@ -310,9 +320,8 @@ def main(argv: list[str]) -> int:
         a = p.parse_args(argv)
         plan = from_github(a.pr, a.depth, a.reason, a.raises)[0]
         print(json.dumps(plan, indent=2) if a.json else show(plan))
-        if behind := kit_behind():
-            print(f"warning: this review kit is {behind} commits behind its main: pull "
-                  f"{Path(__file__).resolve().parents[3]} before the round", file=sys.stderr)
+        if clone := kit_behind():
+            print(f"warning: this review kit lacks commits on its main: pull {clone} before the round", file=sys.stderr)
         return 0
     except Refused as exc:
         print(f"plan.py: {exc}", file=sys.stderr)
