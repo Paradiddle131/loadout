@@ -36,26 +36,27 @@ Everything else goes under `<details>`.
 - **One screen:** about 15 lines outside `<details>`, one line per bullet.
 - **Title is the ask:** imperative and specific.
 - **Evidence is runs,** not adjectives.
-- **Done when is checkable:** a reader can tell done from not-done.
-- **Needs you holds only a real decision.** Never a no-op line.
-- **Search open issues first.** Comment on a match instead of filing a twin.
+- **Done when is checkable:** a reader can tell done from not-done. A reported number names its bar or the decision it feeds.
+- **Needs you holds only a real decision.**
+- **Search open issues first;** comment on a match.
 - **A repo's issue template or labels win.**
-- **Edit by rewriting** into this shape. Do not append.
-- **Mark rewrites.** A rewritten state record ends with `Edited <UTC from date -u +%FT%H:%MZ>: <what changed and why>`. Never remove that line.
+- **Edit by rewriting** into this shape, never by appending.
+- **Mark rewrites:** a rewritten state record ends with `Edited <UTC from date -u +%FT%H:%MZ>: <what changed and why>`. Never remove that line.
   If secret data was removed, say only that. Ask the owner to delete the old revision and rotate the secret.
 - **File every issue under an epic** where the queue is epic sub-issues, even from attended sessions.
   Use `file_issue.sh --epic <n>` (the `autopilot` skill's).
 - **A new epic's body** holds `Review: <depth>` (`none`, `light`, `focused` or `full`) and a few words why.
+- **An epic closes** only with each done-when line quoted beside its evidence.
 
 ## Artifacts
 
-Keep at most three artifacts the next person would otherwise redo.
+Keep at most three artifacts the next person would redo.
 Types: `plan`, `generic` (Markdown), `embedded_html`, `link`.
 
-- Leave behind scratch files, full logs, regenerable files, and anything secret or private. Quote the key log line instead.
-- Names cannot contain `:` or `/`; GitHub returns 422.
-- HTML artifacts are self-contained: inline CSS, `data:` images, no scripts or external requests.
-- Update with PATCH to the artifact's number. Do not duplicate it.
+- Leave behind scratch files, full logs, regenerable files and anything secret or private. Quote the key log line.
+- Names hold no `:` or `/` (422).
+- HTML artifacts are self-contained: no scripts or external requests.
+- Update with PATCH; never duplicate one.
 - Keep them concise. The body links one only when it relies on it.
 
 ```bash
@@ -64,4 +65,4 @@ gh api -X POST $A -f type=plan -f name="Plan - <what>" -F body=@plan.md   # -F r
 gh api -X PATCH $A/<artifact_number> -F body=@plan.md
 ```
 
-Artifacts are in public preview. When the endpoint refuses, put the Markdown in a comment under `<details>` and say so.
+When the artifacts endpoint refuses, put the Markdown in a comment under `<details>` and say so.
