@@ -159,7 +159,7 @@ def unrecorded(records: list[dict], *now: str) -> set[str]:
     return {m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success"} - named
 
 
-def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]]) -> list[str]:
+def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]], ran: set[str]) -> list[str]:
     """The record's third line; a re-record of the same reviewed commit keeps its round number."""
     here = Path(__file__).resolve().parent
     kit = run("git", "-C", str(here), "rev-parse", "HEAD").stdout.strip() or "unknown"
@@ -174,8 +174,9 @@ def round_line(text: str, reviewed: str, records: list[dict], used: list[list[st
     if not used:
         return [*line, "- Usage: not recorded"]
     tokens, seconds = (sum(int(u[i]) for u in used) for i in (3, 4))
-    each = "; ".join(f"{u[0]} {int(u[3]):,} tokens, {u[4]} s" for u in used)
-    return [*line, f"- Usage: {tokens:,} tokens, {seconds} s over {len(used)} agents ({each})"]
+    each = [f"{u[0]} {int(u[3]):,} tokens, {u[4]} s" for u in used]
+    each += [f"{name} not recorded" for name in sorted(ran - {u[0] for u in used})]
+    return [*line, f"- Usage: {tokens:,} tokens, {seconds} s over {len(used)} of {len(ran)} agents ({'; '.join(each)})"]
 
 
 def verdict(argv: list[str]) -> int:
@@ -218,7 +219,7 @@ def verdict(argv: list[str]) -> int:
         marker += f" reviewed={full}"
         lines.append(f"- Reviewers: {', '.join(sorted(ran))}")
         raw = ["", *fenced(text, "Verifier output")]
-        extra = round_line(text, full, records, usage(a.usage, ran))
+        extra = round_line(text, full, records, usage(a.usage, ran), ran)
         if skipped := unrecorded(records, full, head):
             print(f"warning: gates passed on {len(skipped)} earlier heads with no review record: "
                   "record each round when its verifier returns, a FAIL too", file=sys.stderr)

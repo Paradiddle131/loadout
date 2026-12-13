@@ -227,8 +227,9 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
                         r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 -->",
                         lines[2]), lines[2]
     assert "- Round 1: 1 must-fix, 0 nits, 0 pre-existing" in lines
-    assert ("- Usage: 128,892 tokens, 311 s over 2 agents (correctness-reviewer 58,634 tokens, 137 s; "
-            "finding-verifier 70,258 tokens, 174 s)") in lines
+    assert ("- Usage: 128,892 tokens, 311 s over 2 of 5 agents (correctness-reviewer 58,634 tokens, 137 s; "
+            "finding-verifier 70,258 tokens, 174 s; control-prober not recorded; guardrail-reviewer not recorded; "
+            "scope-trimmer not recorded)") in lines
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
