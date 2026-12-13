@@ -75,13 +75,13 @@ def measure(path: str, text: str) -> dict[str, int]:
         return {"rules_words" if RULES.search(path) else "doc_words": words(text)}
     test = bool(TEST.search(path))
     m = makefile(text) if name == "Makefile" else {}
-    if (name == "Makefile" or ext in COMMENT and not test) and (n := copied(text)):
-        m["copied_lines"] = n
     if name.startswith(("check-", "check_")) and not test:
         m["checks"] = m.get("checks", 0) + 1
     if not ext and text.startswith("#!"):  # a script named without a suffix: its #! line names the language
         ext = ".py" if "python" in text.split("\n", 1)[0] else ".sh"
     prefix = COMMENT.get(ext)
+    if (name == "Makefile" or prefix and not test) and (n := copied(text)):
+        m["copied_lines"] = n
     if not prefix:
         return m
     lines = text.splitlines()
@@ -359,6 +359,12 @@ def events(points: list[dict]) -> list[list]:
     return out
 
 
+def opening(times: list[int], cut: int | None) -> int:
+    """Where growth is counted from: the end of the purge's day, since what its later commits put back is part of
+    the purge; with no purge, the 14th last day with a commit, so an idle repo keeps its baseline."""
+    return (cut // DAY + 1) * DAY if cut else sorted({t // DAY for t in times})[-14:][0] * DAY
+
+
 def status(rows: list[list], name: str, allow: float) -> dict:
     cur = rows[-1][1]
     if name in CEILINGS:
@@ -366,8 +372,7 @@ def status(rows: list[list], name: str, allow: float) -> dict:
         return {"now": cur, "allow": allow, "status": level}
     days = sorted({r[0] // DAY for r in rows})  # days with a commit: an idle repo earns no allowance and keeps its baseline
     cuts = [b[0] for a, b in zip(rows, rows[1:]) if a[1] and b[1] <= 0.95 * a[1]]
-    # From the end of the purge's day: what its later commits put back is part of the purge, not regrowth
-    start = (cuts[-1] // DAY + 1) * DAY if cuts else days[-14:][0] * DAY
+    start = opening([r[0] for r in rows], cuts[-1] if cuts else None)
     low = min([r for r in rows if r[0] < start][-1:] + [r for r in rows if r[0] >= start], key=lambda r: (r[1], r[0]))
     base = low[1] if name in LIMITS and low[1] > 0 else max(low[1], 1)  # ratios run below 1
     grown = (cur - low[1]) / base * 100
@@ -406,7 +411,8 @@ def main() -> int:
         rows = series(points, prs)
         cuts = purges(points)
         st = {k: status(v, k, allow[k]) for k, v in rows.items() if k in allow}
-        since = cuts[-1][0] if cuts else points[-1]["t"] - 2 * WEEK  # where the page's zoom starts
+        # Where the page's zoom starts: where the statuses count from, so its bands match them
+        since = min(opening([p["t"] for p in points], cuts[-1][0] if cuts else None), points[-1]["t"])
         url = f"https://github.com/{full}" if (full := slug(repo)) else None  # the page links commits and PRs here
         cache["repos"][name] = {"prs": prs, "series": rows, "status": st, "purges": cuts, "since": since, "url": url,
                                "events": events(points), "review": weekly(prs)}

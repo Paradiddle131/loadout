@@ -24,6 +24,7 @@ def test_measure_splits_code_prose_and_tests():
     assert trend.measure("Makefile", make) == {"checks": 2, "targets": 2}
     recipe = "\tsetup the thing; run the long step with its flags; tear it down\n"
     assert trend.measure("Makefile", "".join(f"t{i}:\n{recipe}" for i in range(4))) == {"targets": 4, "copied_lines": 2}
+    assert trend.measure("bin/run", "#!/bin/sh\n" + recipe * 3)["copied_lines"] == 1  # a script named without a suffix
     assert "copied_lines" not in trend.measure("tests/test_x.py", recipe * 4)  # tests repeat themselves by design
     script = "#!/usr/bin/env python3\n# says hi\nprint(1)\n"
     assert trend.measure("bin/check-x", script) == {"checks": 1, "comment_words": 2, "code_lines": 1}
@@ -45,8 +46,8 @@ def test_a_pace_counts_days_with_a_commit_and_a_purge_ends_with_its_day():
     assert trend.status(busy, "checks", 5)["status"] == "ok"
     same_day = [[0, 100, ""], [DAY, 50, "purge"], [DAY + 60, 54, "its follow-up"], [2 * DAY, 55, ""]]
     assert trend.status(same_day, "rules_words", 10)["low"] == [DAY + 60, 54]
-    quiet = [[0, 5, ""], [300 * DAY, 5, ""], [301 * DAY, 6, ""]]  # no purge: the low is looked for over days of work
-    assert trend.status(quiet, "checks", 5)["low"] == [0, 5]
+    quiet = [[0, 3, ""], [DAY, 5, ""], [300 * DAY, 5, ""], [301 * DAY, 6, ""]]  # no purge: the low is looked for over days of work
+    assert trend.status(quiet, "checks", 5)["low"] == [0, 3]
 
 
 def test_a_ratio_has_a_fixed_limit_and_a_count_that_must_not_rise_is_red_at_one():
@@ -205,13 +206,17 @@ def test_counts_files_over_their_comment_budget_and_shows_sizes_without_a_status
     git(repo, "init", "-q", "-b", "main")
     commit(repo, 19_999, {".word-budgets": "10 a.md\n", "dense.py": "# one two three\nx = 1\n"})  # no comment budget yet
     commit(repo, 20_000, {".word-budgets": "10 a.md\n10 b.md\n50/100 *.py\n", "a.md": "w " * 10, "b.md": "w",
-                          "dense.py": "# one two three\nx = 1\n", "lean.py": "x = 1\n"})
+                          "dense.py": "# one two three\nx = 1\n", "lean.py": "x = 1\n", "Makefile": "up:\n"})
     assert run(repo, tmp_path / "t.json").returncode in (0, 1)
     got = json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]
     rows = got["series"]
     assert "full_docs" not in rows and [r[1] for r in rows["over_comment_budget"]] == [1]  # starts with its rule
     assert got["status"]["over_comment_budget"]["status"] == "ok"
     assert "code_lines" in rows and "code_lines" not in got["status"] and "over_comment_budget" in got["status"]
+    assert "targets" in rows and "targets" not in got["status"]
+    commit(repo, 20_080, {"lean.py": "x = 2\n"})  # ten idle weeks on, the page still opens where the statuses count from
+    run(repo, tmp_path / "t.json")
+    assert json.loads((tmp_path / "t.json").read_text())["repos"]["repo"]["since"] == 19_999 * DAY
     commit(repo, 20_001, {".word-budgets": "ten a.md\n"})
     (tmp_path / "t.json").unlink()
     assert run(repo, tmp_path / "t.json").returncode in (0, 1)
