@@ -147,8 +147,8 @@ def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
         parts = spec.replace(",", "").split(":")
         try:
             parts[3:] = [str(round(float(x))) for x in parts[3:]]
-        except ValueError:
-            parts = []
+        except (ValueError, OverflowError):
+            parts = [""]
         if parts[0] not in ran or len(parts) not in (2, 6) or len(parts) == 2 and parts[1] != "none" or not all(
                 re.fullmatch(r"[\w.-]+", x) for x in parts):
             raise Refused(f"--usage {spec!r}: give <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>, or "

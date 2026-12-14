@@ -379,8 +379,17 @@ def test_a_raise_at_light_adds_to_correctness_review(gh: tuple[Path, Path]) -> N
 
 
 def test_a_merged_finding_heading_holds_each_blocking_id() -> None:
-    text = output("abc1234", "FAIL", '[{"ids": "COR-1, GRD-1", "harm": "rows drop"}]', "### COR-1, GRD-1")
-    assert plan.read_output(text)[2][0]["ids"] == "COR-1, GRD-1"
+    for heading in ("### COR-1, GRD-1", "### COR-1 (merged: GRD-1)"):
+        text = output("abc1234", "FAIL", '[{"ids": "COR-1, GRD-1", "harm": "rows drop"}]', heading)
+        assert plan.read_output(text)[2][0]["ids"] == "COR-1, GRD-1"
+    with pytest.raises(plan.Refused):  # an id must stand whole
+        plan.read_output(output("abc1234", "FAIL", '[{"ids": "COR-1", "harm": "rows drop"}]', "### XCOR-1"))
+
+
+@pytest.mark.parametrize("spec", ["finding-verifier:m:e:many:1:0", "finding-verifier:m:e:inf:1:0"])
+def test_a_usage_value_that_is_no_number_refuses(spec: str) -> None:
+    with pytest.raises(plan.Refused):
+        record.usage([spec], {"finding-verifier"})
 
 
 def test_kit_update_moves_only_a_clean_clone_of_the_kit_on_main(tmp_path: Path) -> None:

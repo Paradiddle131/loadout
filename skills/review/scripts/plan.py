@@ -181,7 +181,7 @@ def read_output(text: str) -> tuple[str, str, list[dict]]:
         raise Refused("a PASS lists no blocking finding, and a FAIL lists at least one")
     for b in items:
         for i in re.split(r"[,\s]+", str(b["ids"])):
-            if i and not re.search(rf"^###\s+(?:[\w-]+,\s*)*{re.escape(i)}(?![\w-])", text, re.M):
+            if i and not re.search(rf"^###\s[^\n]*(?<![\w-]){re.escape(i)}(?![\w-])", text, re.M):
                 raise Refused(f"`Blocking:` lists {i}, which no `### {i}` block below holds")
     return verdict, reviewed, items
 
