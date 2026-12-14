@@ -9,7 +9,7 @@
 
 A record's first line is for people; its second is the marker the guard parses:
   <!-- loadout:<gates|review> sha=<head> state=success|failure [tier=..] [reviewed=..] [depth=..] [override=..] -->
-A review record's third line is for later analysis, and nothing gates on it:
+A review record's third line is for later analysis, and nothing gates on it; a table of every round follows:
   <!-- loadout:review:round kit=<scripts commit> round=<n> mustfix=<n> nits=<n> preexisting=<n> [lens=<--usage value>]... -->
 Records guard against forgetting, not against a dishonest author: the same account posts the change and its records.
 """
@@ -122,20 +122,32 @@ def merges_only(reviewed: str, head: str, tip: str) -> bool:
     return True
 
 
-def counts(text: str) -> dict[str, int]:
-    """Findings per section of the verifier's output: the `### ` blocks under each `## ` heading, outside fences."""
-    found = {"mustfix": 0, "nits": 0, "preexisting": 0}
-    names = {"must-fix": "mustfix", "nits": "nits", "pre-existing": "preexisting"}
-    key, fence = None, False
+def counts(text: str, ran: set[str]) -> dict[str, list[int]]:
+    """[must-fix, nits, pre-existing] the verifier kept: in all under "", per reviewer in `ran` its `- lens:` line
+    names, and under "?" when it names none. A finding is a `### ` block under its `## ` heading, outside fences."""
+    found: dict[str, list[int]] = {"": [0, 0, 0]}
+    names = {"must-fix": 0, "nits": 1, "pre-existing": 2}
+    key = at = None
+    fence = False
     for ln in text.split("\n"):
         if ln.startswith("```"):
             fence = not fence
         elif fence:
             continue
         elif ln.startswith("## "):
-            key = names.get(ln[3:].strip().lower())
-        elif ln.startswith("### ") and key:
-            found[key] += 1
+            key, at = names.get(ln[3:].strip().lower()), None
+        elif ln.startswith("### ") and key is not None:
+            found[""][key] += 1
+            found.setdefault("?", [0, 0, 0])[key] += 1  # until its lens line names a reviewer
+            at = key
+        elif at is not None and (m := re.match(r"-\s*\**lens(?:es)?\**:(.+)", ln.strip(), re.I)):
+            hit = {n.split(":")[-1] for n in re.findall(r"[\w.:-]+", m[1].lower())} & ran
+            for name in hit:
+                found.setdefault(name, [0, 0, 0])[at] += 1
+            found["?"][at] -= bool(hit)
+            at = None
+    if not any(found.get("?", [])):
+        found.pop("?", None)
     return found
 
 
@@ -168,29 +180,67 @@ def unrecorded(records: list[dict], *now: str) -> set[str]:
     return {m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success"} - named
 
 
-def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]] | None, ran: set[str]) -> list[str]:
-    """The record's third line and its visible round table; a re-record of the same reviewed commit keeps its round."""
+def lenses(body: str) -> list[list[str]]:
+    """The --usage values a record's third line carries."""
+    third = (body.split("\n") + ["", "", ""])[2]
+    return [v.split(":") for v in re.findall(r"\blens=(\S+)", third)] if "loadout:review:round" in third else []
+
+
+def row(*cells: object) -> str:
+    return "| " + " | ".join(map(str, cells)) + " |"
+
+
+def rows(tag: str, used: list[list[str]], ran: set[str], found: dict[str, list[int]]) -> tuple[list[str], list[int]]:
+    """One round's table rows and its [tokens, seconds]: each reviewer's cost, its reported count and what the
+    verifier kept of it, then a total whose kept counts are the verifier's own sections, so a shared finding counts once."""
+    got = {u[0]: u for u in used if len(u) == 6}
+    out = []
+    for name in [*dict.fromkeys(u[0] for u in used), *sorted(ran - {u[0] for u in used})]:
+        u = got.get(name)
+        cost = [f"{u[1]}, {u[2]}", f"{int(u[3]):,}", u[4]] if u else ["not recorded", "", ""]
+        out.append(row(tag, name, *cost, u[5] if u and name != planner.VERIFIER else "", *found.get(name, [0, 0, 0])))
+    total = [sum(int(u[i]) for u in got.values()) for i in (3, 4)]
+    said = sum(int(u[5]) for u in got.values() if u[0] != planner.VERIFIER)
+    note = f" ({len(got)} of {len(ran)} recorded)" if len(got) < len(ran) else ""
+    cost = [f"{total[0]:,}", total[1], said] if got else ["", "", ""]
+    if "?" in found:
+        out.append(row(tag, "no reviewer named", "", "", "", "", *found["?"]))
+    return [*out, row(tag, f"Total{note}", "", *cost, *found[""])], total
+
+
+def round_line(text: str, reviewed: str, depth: str, records: list[dict], used: list[list[str]] | None,
+               ran: set[str]) -> list[str]:
+    """The record's third line and its table of every round on the way to `reviewed`, each rebuilt from its first
+    record; a re-record of the same reviewed commit keeps its round and its agents' usage."""
     here = Path(__file__).resolve().parent
     kit = run("git", "-C", str(here), "rev-parse", "HEAD").stdout.strip() or "unknown"
-    prior = {r for c in records if (m := planner.marker(c)) and m[0] == "review" and m[1].get("depth") != "none"
-             and (r := m[1].get("reviewed", "")) != reviewed and planner.is_ancestor(r, reviewed)}
-    found = counts(text)
-    n = len(prior) + 1
-    pairs = [f"kit={kit}", f"round={n}", *(f"{k}={v}" for k, v in found.items()),
-             *(f"lens={':'.join(u)}" for u in used or [])]
-    line = f"- Round {n}: {found['mustfix']} must-fix, {found['nits']} nits, {found['preexisting']} pre-existing"
-    if used is None:  # a re-record: its agents' usage is on the first record
-        return [f"<!-- loadout:review:round {' '.join(pairs)} -->", line]
-    used = [u for u in used if len(u) == 6]
-    rows = [f"| {u[0]} | {u[1]} | {u[2]} | {int(u[3]):,} | {u[4]} | {u[5]} |" for u in used]
-    rows += [f"| {name} | not recorded | | | | |" for name in sorted(ran - {u[0] for u in used})]
-    total = [sum(int(u[i]) for u in used) for i in (3, 4, 5)]
-    total_row = (f"| Total{f' ({len(used)} of {len(ran)} recorded)' if len(used) < len(ran) else ''} | | | "
-                 f"{total[0]:,} | {total[1]} | {total[2]} |") if used else "| Total | not recorded | | | | |"
-    return [f"<!-- loadout:review:round {' '.join(pairs)} -->",
-            line, "",
-            "| Reviewer | Model | Effort | Tokens | Seconds | Findings |", "|---|---|---|---:|---:|---:|", *rows,
-            total_row]
+    first: dict[str, dict] = {}
+    for c in records:
+        m = planner.marker(c)
+        if m and m[0] == "review" and m[1].get("depth") != "none" and (r := m[1].get("reviewed", "")) \
+                and r not in first and planner.is_ancestor(r, reviewed):
+            first[r] = {**c, "depth": m[1].get("depth", "")}
+    again = first.pop(reviewed, None)
+    if used is None:
+        used = lenses(again["body"]) if again else []
+    found = counts(text, ran)
+    n = len(first) + 1
+    pairs = [f"kit={kit}", f"round={n}", *(f"{k}={v}" for k, v in zip(("mustfix", "nits", "preexisting"), found[""])),
+             *(f"lens={':'.join(u)}" for u in used)]
+    table, spent = [], []
+    for i, c in enumerate(first.values(), 1):
+        shown = re.search(r"<summary>Verifier output</summary>\n\n(`{3,})text\n(.*?)\n\1\n", c["body"], re.S)
+        u = lenses(c["body"])
+        names = {x[0] for x in u}
+        spent.append(rows(f"{i}, {c['depth']}", u, names, counts(shown[2] if shown else "", names)))
+    spent.append(rows(f"{n}, {depth}", used, ran, found))
+    table = [r for lines, _ in spent for r in lines]
+    if n > 1:
+        table.append(row("All rounds", "", "", f"{sum(t[0] for _, t in spent):,}", sum(t[1] for _, t in spent),
+                         "", "", "", ""))
+    head = "| Round | Reviewer | Model | Tokens | Seconds | Reported | Must-fix | Nits | Pre-existing |"
+    return [f"<!-- loadout:review:round {' '.join(pairs)} -->", "", head, "|---|---|---|---:|---:|---:|---:|---:|---:|",
+            *table]
 
 
 def verdict(argv: list[str]) -> int:
@@ -207,15 +257,12 @@ def verdict(argv: list[str]) -> int:
     plan, _, records = planner.from_github(a.pr, a.depth, a.reason, a.raises)
     head, tier, depth = plan["head"], plan["tier"], plan["depth"]
     marker = f"tier={tier}"
-    lines = [f"- Planned: {', '.join(plan['lenses']) or 'no reviewer'} (floor {plan['floor']})"]
-    if plan["set"]:
-        lines.append(f"- Depth set to {depth}: \"{plan['reason']}\"")
-    if plan["raise"]:
-        lines.append(f"- Raised for: {', '.join(plan['raise'])}")
+    lines = []
     if depth == "none":
         if a.file or a.reviewers or a.usage:
             raise Refused("a round of depth none ran no reviewer: it takes no --file, --reviewers or --usage")
         state, title, raw, extra = "success", "pass", [], []
+        lines.append(f"- No reviewer ran (floor {plan['floor']})")
         marker += f" reviewed={head}"
     else:
         if not a.file:
@@ -235,7 +282,6 @@ def verdict(argv: list[str]) -> int:
             plan = {**plan, **planner.make_plan(change, planner.prior_round(records, change), first, a.depth,
                                                 a.reason, a.raises)}
             tier, depth, marker = plan["tier"], plan["depth"], f"tier={plan['tier']}"
-            lines[0] = f"- Planned: {', '.join(plan['lenses']) or 'no reviewer'} (floor {plan['floor']})"
         if missing := sorted((set(plan["lenses"]) | {planner.VERIFIER}) - ran):
             raise Refused(f"the plan needs {', '.join(missing)}, which --reviewers does not name")
         state, title = ("success", "pass") if result == "PASS" else ("failure", "fail")
@@ -243,11 +289,17 @@ def verdict(argv: list[str]) -> int:
         raw = ["", *fenced(text, "Verifier output")]
         again = full != head and not earlier and any((m := planner.marker(c)) and m[1].get("reviewed") == full
                                                       for c in records)  # a clean merge's re-record: no agent ran
-        extra = round_line(text, full, records, None if again and not a.usage else usage(a.usage, ran), ran)
+        extra = round_line(text, full, depth, records, None if again and not a.usage else usage(a.usage, ran), ran)
+        if again and not a.usage:
+            lines.append(f"- Re-recorded on {head}, a clean merge of the default branch: no reviewer ran")
         head = full if earlier else head
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")
+    if plan["set"]:
+        lines.append(f"- Depth set to {depth}: \"{plan['reason']}\"")
+    if plan["raise"]:
+        lines.append(f"- Raised for: {', '.join(plan['raise'])}")
     body = [f"🤖 Review: {title} ({tier} tier)", f"<!-- loadout:review sha={head} state={state} {marker} -->",
-            *extra[:1], *lines, *extra[1:], *raw]
+            *extra, *([""] if extra and lines else []), *lines, *raw]
     url = post(plan["repo"], plan["pr"], "\n".join(body) + "\n", a.dry_run)
     print(f"Review on {head}: {title}, {'recorded ' + url if url else 'not posted'}")
     return 0 if state == "success" else 1
