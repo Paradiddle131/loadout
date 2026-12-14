@@ -11,7 +11,7 @@ A cloud session starts with an empty `~/.claude`. This folder adds the plugins, 
    f=/home/user/loadout/cloud/setup.sh; if [ -f "$f" ]; then bash "$f" <target-repo>; else echo "loadout not cloned: setup skipped"; fi
    ```
 
-   If this repo is not cloned, the line skips setup, and the session still starts.
+   Without this repo cloned, setup is skipped and the session still starts.
 
 The session-start hook reruns setup when `setup.sh` or `plugins.txt` changes. A merged change reaches the next session without editing the field.
 
@@ -31,4 +31,4 @@ The session-start hook reruns setup when `setup.sh` or `plugins.txt` changes. A 
 Two optional files under its `docs/agents/` adjust the session:
 
 - `cloud-setup.local.sh`: tools only that repo needs. Setup runs it.
-- `no-session-gcp`: the repo does not use the environment's GCP project. Its first line gives the reason. The session then skips the GCP status.
+- `no-session-gcp`: the repo uses no environment GCP project (first line: why); the session skips the GCP status and the guard refuses GCP commands there.

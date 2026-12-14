@@ -306,6 +306,16 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     return "\n".join(kept), run
 
 
+def shell_body(args: list[str]) -> str | None:
+    """The command a shell runs: after `-c`, or combined flags such as `-lc`, and an optional `--`."""
+    for i, arg in enumerate(args):
+        if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", arg):
+            rest = args[i + 1 :]
+            rest = rest[1:] if rest[:1] == ["--"] else rest
+            return rest[0] if rest else None
+    return None
+
+
 def verdict(command: str, depth: int = 0) -> str | None:
     command, bodies = split_heredocs(command)
     for body in bodies if depth < 3 else []:
@@ -328,12 +338,8 @@ def verdict(command: str, depth: int = 0) -> str | None:
             reason = CHECKS[name](args)
             if reason:
                 return reason
-        if depth < 3 and (name in SHELLS and "-c" in args or name == "eval"):
-            inner = (
-                args[args.index("-c") + 1]
-                if name in SHELLS and args.index("-c") + 1 < len(args)
-                else " ".join(args)
-            )
+        inner = shell_body(args) if name in SHELLS else " ".join(args) if name == "eval" else None
+        if depth < 3 and inner:
             reason = verdict(inner, depth + 1)
             if reason:
                 return reason
@@ -347,6 +353,16 @@ def note_refusal(rule: str) -> None:
         runpy.run_path(str(friction), run_name="friction")["record_refusal"]("gcp-guard", rule)
     except Exception:  # noqa: BLE001 -- the log never changes or slows the decision
         pass
+
+
+def declined(cwd: str, command: str) -> str | None:
+    """A GCP command, run from a repo that declines the session's project while one is set."""
+    if not os.environ.get("GCP_PROJECT") or not re.search(r"\b(gcloud|bq|gsutil)\b|googleapis\.com", command):
+        return None
+    for folder in [Path(cwd), *Path(cwd).parents] if cwd else []:
+        if (folder / "docs/agents/no-session-gcp").is_file():
+            return f"a GCP command from {folder.name}, which declines the session's GCP project"
+    return None
 
 
 def main() -> int:
@@ -364,7 +380,7 @@ def main() -> int:
     try:
         if deep:
             raise ValueError("its input is nested too deep to read")
-        reason = verdict(command)
+        reason = declined(event.get("cwd") or "", command) or verdict(command)
     except Exception as exc:  # noqa: BLE001 -- a guard bug must not wave a GCP command through
         rule = "guard-error"
         reason = (

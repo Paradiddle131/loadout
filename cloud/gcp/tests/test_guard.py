@@ -158,6 +158,9 @@ BEHIND_KEYWORDS = [
     "! gcloud services enable x.googleapis.com",
     "true && { gcloud services enable x.googleapis.com; }",
     "( gcloud services enable x.googleapis.com )",
+    "bash -lc 'gcloud services enable x.googleapis.com'",
+    "bash -ec 'bq insert ds.t rows.json'",
+    "sh -c -- 'gsutil mb -l europe-west1 gs://b'",
 ]
 
 
@@ -230,3 +233,17 @@ def test_input_nested_too_deep_takes_the_failure_rule(home: Path, command: str, 
                           env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, timeout=60)
     assert done.returncode == 0 and done.stderr == "", done.stderr[-300:]
     assert ('"permissionDecision": "deny"' in done.stdout) is refused
+
+
+@pytest.mark.parametrize(("project", "refused"), [("p", True), ("", False)])
+def test_a_repo_that_declines_the_project_is_refused_a_gcp_command(
+    home: Path, tmp_path: Path, project: str, refused: bool
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / "docs/agents").mkdir(parents=True)
+    (repo / "docs/agents/no-session-gcp").write_text("uses a project of its own\n")
+    (repo / "src").mkdir()
+    event = {"tool_name": "Bash", "tool_input": {"command": "gcloud projects describe p"}, "cwd": str(repo / "src")}
+    out = subprocess.run([sys.executable, str(GUARD)], input=json.dumps(event), capture_output=True, text=True,
+                         env={"HOME": str(home), "PATH": "/usr/bin:/bin", "GCP_PROJECT": project}, check=True)
+    assert bool(out.stdout.strip()) is refused

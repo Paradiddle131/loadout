@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails when a reference in the repo's tracked Markdown, HTML, shell or Python files does not resolve.
 
-Checks relative Markdown links, backticked repo paths and `<plugin>:<name>` skill names from marketplace.json. Links into a tracker, URLs, placeholders and paths outside the repo are skipped.
+Checks relative Markdown links, backticked repo paths, `<plugin>:<name>` skill names from marketplace.json and bare names in "the `<name>` skill". Links into a tracker, URLs, placeholders and paths outside the repo are skipped.
 
 Usage: bin/check-refs   (exits 1 and lists each broken reference; the pre-commit hook runs it)
 """
@@ -19,6 +19,7 @@ SUFFIXES = {".md", ".html", ".sh", ".py", ".cjs", ".js", ".json", ""}
 LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 TICK = re.compile(r"`([^`\s]+)`")
 PLACEHOLDER = re.compile(r"[<>*{}$]|\.\.\.")
+BARE = re.compile(r"\bthe `([a-z][a-z0-9-]*)` skill\b")
 
 
 def tracked():
@@ -85,6 +86,9 @@ def main():
                 token = token.rstrip(".,:;)")
                 if token.startswith(TOP) and not PLACEHOLDER.search(token) and not resolves(token, src):
                     problems.append(f"{rel}:{n}: `{token}` names nothing in this repo")
+            for name in BARE.findall(line):
+                if not any(name in names for names in skills.values()):
+                    problems.append(f"{rel}:{n}: the `{name}` skill is no skill of any plugin")
             for plugin, name in skill.findall(line):
                 if name not in skills.get(plugin, set()):
                     problems.append(f"{rel}:{n}: {plugin}:{name} is no skill of the {plugin} plugin")
