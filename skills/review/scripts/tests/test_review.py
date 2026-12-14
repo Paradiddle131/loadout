@@ -304,6 +304,34 @@ def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path
     assert "gates passed on " + head[:7] in script("gate_stamp.sh", "--", "true").stderr
 
 
+def test_a_late_fail_is_checked_against_its_own_commits_plan(gh: tuple[Path, Path], tmp_path: Path) -> None:
+    repo, fx = gh
+    first = commit(repo, {"src/a.py": "a = 2\n"})
+    open_pr(repo, fx)
+    assert script("gate_stamp.sh", "--", "true").returncode == 0
+    commit(repo, {"secure/f.py": "x\n"})  # the fix raises the tier
+    head = open_pr(repo, fx)
+    (tmp_path / "out.md").write_text(output(first, "FAIL", '[{"ids": "COR-1", "harm": "a wrong total"}]', "## Must-fix\n### COR-1"))
+    use = ["--reviewers", "correctness-reviewer finding-verifier", "--usage", "correctness-reviewer:none",
+           "--usage", "finding-verifier:none"]
+    assert script("verdict.sh", "1", "--file", str(tmp_path / "out.md"), *use).returncode == 1
+    assert f"sha={first} state=failure tier=standard" in json.loads((fx / "comments.json").read_text())[-1]["body"]
+    (tmp_path / "out.md").write_text(output(head))
+    lenses = "correctness-reviewer guardrail-reviewer control-prober finding-verifier"
+    nones = [x for n in lenses.split() for x in ("--usage", f"{n}:none")]
+    assert script("verdict.sh", "1", "--file", str(tmp_path / "out.md"), "--reviewers", lenses, *nones).returncode == 0
+    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"), "--reviewers", lenses)
+    assert done.returncode == 2 and "no --usage for control-prober, correctness-reviewer" in done.stderr  # a new round on a reviewed head
+
+
+def test_gates_on_a_floor_none_change_need_no_review(gh: tuple[Path, Path]) -> None:
+    repo, fx = gh
+    for text in ("more\n", "again\n"):
+        commit(repo, {"README.md": text})
+        open_pr(repo, fx)
+        assert script("gate_stamp.sh", "--", "true").returncode == 0
+
+
 def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:
     repo, fx = gh
     commit(repo, {"src/a.py": "a = 2\n"})

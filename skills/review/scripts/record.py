@@ -229,13 +229,21 @@ def verdict(argv: list[str]) -> int:
             raise Refused(f"the verifier read {full}, and the PR's head {head} adds more than clean merges of the "
                           "default branch: review the new commits")
         ran = set(re.split(r"[,\s]+", a.reviewers)) - {""}
+        if earlier:  # that round ran on the earlier commit's plan
+            change = planner.Change(plan["tip"], full)
+            first = not any(planner.marker(c)[0] == "review" for c in records)
+            plan = {**plan, **planner.make_plan(change, planner.prior_round(records, change), first, a.depth,
+                                                a.reason, a.raises)}
+            tier, depth, marker = plan["tier"], plan["depth"], f"tier={plan['tier']}"
+            lines[0] = f"- Planned: {', '.join(plan['lenses']) or 'no reviewer'} (floor {plan['floor']})"
         if missing := sorted((set(plan["lenses"]) | {planner.VERIFIER}) - ran):
             raise Refused(f"the plan needs {', '.join(missing)}, which --reviewers does not name")
         state, title = ("success", "pass") if result == "PASS" else ("failure", "fail")
         marker += f" reviewed={full}"
         raw = ["", *fenced(text, "Verifier output")]
-        again = any((m := planner.marker(c)) and m[1].get("reviewed") == full for c in records)
-        extra = round_line(text, full, records, None if again else usage(a.usage, ran), ran)
+        again = full != head and not earlier and any((m := planner.marker(c)) and m[1].get("reviewed") == full
+                                                      for c in records)  # a clean merge's re-record: no agent ran
+        extra = round_line(text, full, records, None if again and not a.usage else usage(a.usage, ran), ran)
         head = full if earlier else head
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")
     body = [f"🤖 Review: {title} ({tier} tier)", f"<!-- loadout:review sha={head} state={state} {marker} -->",
