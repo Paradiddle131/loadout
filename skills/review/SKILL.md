@@ -18,13 +18,14 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 - Choose the depth the risk needs. To go below the floor, pass `--depth <d> --reason "<what the change touches and why that depth covers it>"`. Below the floor, sensitive paths still keep `guardrail-reviewer` and the lenses `REVIEW.md` names.
 - Never ask the owner which depth to use. An epic's `Review: <depth>` line is the default for its items.
 - Raise when the change touches what its paths cannot show: `--raise <reason>` adds the lens the reason calls for (table below).
-- Pass the same `--depth`, `--reason` and `--raise` to `plan.py` and `verdict.sh` on every round.
+- Pass `plan.py` and `verdict.sh` the same `--depth`, `--reason` and `--raise` each round.
 - Before the first round, cut the change to its done-when.
 
 ## 2. Stamp the gates
 
 - Merge the default branch in, push, and open the PR.
 - Run `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`. It runs them on the head and posts the gates record.
+  An earlier gated head with no review record refuses it: record that round, or pass `--unreviewed` if no reviewer ran on it.
 - Red goes back to the author. No reviewer starts on red.
 - Depth none: go to step 6.
 
@@ -46,7 +47,7 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 ## 4. Verify
 
 - Give [`finding-verifier`](../../agents/finding-verifier.md), a fresh subagent, the brief and every lens report.
-- It reproduces each finding, drops what it cannot confirm, and ranks the rest `must-fix`, `nit` or `pre-existing`. Its output is the round's verdict.
+- Its output is the round's verdict.
 - Record the verdict now (step 6), a FAIL included, before any fix is pushed.
 
 ## 5. Fix, capped
@@ -64,15 +65,15 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 - Run `$R/scripts/verdict.sh <pr> --file <verifier output> --reviewers "<every agent that ran, the verifier too>"`.
   It refuses a round that skips a planned lens, a malformed output, or a head with commits nobody reviewed.
-- Add `--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>` for every agent, from its result's usage (seconds: ms / 1000).
+- Add `--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>` for every agent, from its result's usage (seconds: ms / 1000), or `<agent>:none`.
 - A depth set to none: `$R/scripts/verdict.sh <pr> --depth none --reason "<why>"`.
 - A routine change with floor none needs no review record.
 - After a clean merge of the default branch, stamp the gates again and rerun `verdict.sh` with the same output.
 
 ## 7. Merge
 
-- Merge when both records pass on the PR's head, with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`. Start the merge in a separate command after `verdict.sh` has exited 0.
-- The merge guard (`cloud/hooks/merge-guard.py`) checks the records. It refuses a Bash command that mentions a merge or a hook bypass.
+- Merge when both records pass on the PR's head, with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`. Start the merge in a separate command after `verdict.sh` exits 0.
+- The merge guard (`cloud/hooks/merge-guard.py`) checks both records.
 - Where the owner keeps the merge (a repo rule, the profile or their word), list the PR as ready.
 
 ## 8. File and brief
