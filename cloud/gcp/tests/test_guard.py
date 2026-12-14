@@ -243,7 +243,7 @@ def test_input_nested_too_deep_takes_the_failure_rule(home: Path, command: str, 
         ("p", "gcloud projects describe p", True),
         ("p", "bash -lc 'curl https://bigquery.googleapis.com/x'", True),
         ("", "gcloud projects describe p", False),
-        ("p", "grep -n bq Makefile && ls ../bq-agent-lab", False),
+        ("p", "grep -n bq Makefile && ls ../example-repo", False),
     ],
 )
 def test_a_repo_that_declines_the_project_is_refused_a_gcp_command(
