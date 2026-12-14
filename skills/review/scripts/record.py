@@ -122,9 +122,9 @@ def merges_only(reviewed: str, head: str, tip: str) -> bool:
     return True
 
 
-def counts(text: str) -> dict[str, list[int]]:
-    """[must-fix, nits, pre-existing] the verifier kept: in all under "", and per lens its `- lens:` line names.
-    A finding is a `### ` block under its `## ` heading, outside fences; one two lenses saw counts for each."""
+def counts(text: str, ran: set[str]) -> dict[str, list[int]]:
+    """[must-fix, nits, pre-existing] the verifier kept: in all under "", and per reviewer in `ran` its `- lens:`
+    line names. A finding is a `### ` block under its `## ` heading, outside fences; one two lenses saw counts for each."""
     found: dict[str, list[int]] = {"": [0, 0, 0]}
     names = {"must-fix": 0, "nits": 1, "pre-existing": 2}
     key = at = None
@@ -139,8 +139,8 @@ def counts(text: str) -> dict[str, list[int]]:
         elif ln.startswith("### ") and key is not None:
             found[""][key] += 1
             at = key
-        elif at is not None and (m := re.match(r"- lens:(.+)", ln.strip())):
-            for name in {n.split(":")[-1] for n in re.split(r"[,\s`]+", m[1]) if n}:
+        elif at is not None and (m := re.match(r"-\s*\**lens\**:(.+)", ln.strip(), re.I)):
+            for name in {n.split(":")[-1] for n in re.findall(r"[\w.:-]+", m[1])} & ran:
                 found.setdefault(name, [0, 0, 0])[at] += 1
             at = None
     return found
@@ -214,18 +214,18 @@ def round_line(text: str, reviewed: str, depth: str, records: list[dict], used: 
                 and r not in first and planner.is_ancestor(r, reviewed):
             first[r] = {**c, "depth": m[1].get("depth", "")}
     again = first.pop(reviewed, None)
-    found = counts(text)
+    if used is None:
+        used = lenses(again["body"]) if again else []
+    found = counts(text, ran)
     n = len(first) + 1
     pairs = [f"kit={kit}", f"round={n}", *(f"{k}={v}" for k, v in zip(("mustfix", "nits", "preexisting"), found[""])),
-             *(f"lens={':'.join(u)}" for u in used or [])]
+             *(f"lens={':'.join(u)}" for u in used)]
     table, spent = [], []
     for i, c in enumerate(first.values(), 1):
         shown = re.search(r"<summary>Verifier output</summary>\n\n(`{3,})text\n(.*?)\n\1\n", c["body"], re.S)
-        was = counts(shown[2] if shown else "")
         u = lenses(c["body"])
-        spent.append(rows(f"{i}, {c['depth']}", u, {x[0] for x in u} | set(was) - {""}, was))
-    if used is None:
-        used = lenses(again["body"]) if again else []
+        names = {x[0] for x in u}
+        spent.append(rows(f"{i}, {c['depth']}", u, names, counts(shown[2] if shown else "", names)))
     spent.append(rows(f"{n}, {depth}", used, ran, found))
     table = [r for lines, _ in spent for r in lines]
     if n > 1:
@@ -255,6 +255,7 @@ def verdict(argv: list[str]) -> int:
         if a.file or a.reviewers or a.usage:
             raise Refused("a round of depth none ran no reviewer: it takes no --file, --reviewers or --usage")
         state, title, raw, extra = "success", "pass", [], []
+        lines.append(f"- No reviewer ran (floor {plan['floor']})")
         marker += f" reviewed={head}"
     else:
         if not a.file:

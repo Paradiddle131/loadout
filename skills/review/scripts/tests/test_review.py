@@ -257,9 +257,9 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
 
 
 def test_counts_reads_findings_per_section_and_lens() -> None:
-    text = output("abc1234", body="## Must-fix\n### A\n- lens: x:a, b\n### B\n## Nits\n### C\n- rank: nit\n- lens: `a`\n"
-                  "## Pre-existing\n### D\n```\n### E\n- lens: a\n```\n## Dropped\n### F\n- lens: b")
-    assert record.counts(text) == {"": [2, 1, 1], "a": [1, 1, 0], "b": [1, 0, 0]}
+    text = output("abc1234", body="## Must-fix\n### A\n- lens: x:a (A-1), b and c\n### B\n## Nits\n### C\n- rank: nit\n"
+                  "- **Lens**: `a`\n## Pre-existing\n### D\n```\n### E\n- lens: a\n```\n## Dropped\n### F\n- lens: b")
+    assert record.counts(text, {"a", "b"}) == {"": [2, 1, 1], "a": [1, 1, 0], "b": [1, 0, 0]}
 
 
 def test_verdict_refuses_a_head_the_verifier_did_not_read(gh: tuple[Path, Path], tmp_path: Path) -> None:
@@ -289,7 +289,8 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
                       "--reviewers", "correctness-reviewer finding-verifier", *extra)
         assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
-    assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
+    assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 "
+                        r"lens=correctness-reviewer:opus:medium:1:1:0 lens=finding-verifier:opus:medium:1:1:0 -->", lines[2])
     assert "| 1, light | correctness-reviewer | opus, medium | 1 | 1 | 0 | 0 | 0 | 0 |" in lines
     assert any(ln.startswith("- Re-recorded on ") and ln.endswith("no reviewer ran") for ln in lines)
 
@@ -355,6 +356,14 @@ def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:
     [c] = json.loads((fx / "comments.json").read_text())
     assert f"reviewed={head} depth=none override=none -->" in c["body"]
     assert '- Depth set to none: "a renamed local variable, nothing else"' in c["body"]
+
+
+def test_a_floor_none_record_says_no_reviewer_ran(gh: tuple[Path, Path]) -> None:
+    repo, fx = gh
+    commit(repo, {"README.md": "more\n"})
+    open_pr(repo, fx)
+    assert script("verdict.sh", "1").returncode == 0
+    assert json.loads((fx / "comments.json").read_text())[-1]["body"].endswith("- No reviewer ran (floor none)\n")
 
 
 def test_gates_record_the_heads_result(gh: tuple[Path, Path]) -> None:
