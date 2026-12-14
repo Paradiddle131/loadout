@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Fails when a plugin skill path holds no skill (Claude Code then refuses the whole plugin) or a plugin agent is
+# Fails when a plugin skill path holds no skill, or a skill whose name differs from its folder or has no description
+# (Claude Code then refuses the whole plugin), or a plugin agent is
 # not a read-only review agent with full frontmatter. A broken agent loads silently with every tool, on the
 # session's model.
 # Usage: bin/check-plugins.sh (run by the pre-commit hook, .githooks/)
@@ -26,13 +27,21 @@ def frontmatter(text):
     return keys
 
 
-bad, agents = [], 0
+bad, agents = [] if m["plugins"] else ["the marketplace lists no plugins"], 0
 for p in m["plugins"]:
     root = pathlib.Path(p.get("source", "./"))
     for s in p.get("skills", []):
         d = root / s
-        if not ((d / "SKILL.md").is_file() or any(d.glob("*/SKILL.md"))):
+        folders = [d] if (d / "SKILL.md").is_file() else sorted(x for x in d.glob("*") if x.is_dir())
+        bad += [f"{p['name']}: no skill at {x}" for x in folders if not (x / "SKILL.md").is_file()]
+        if not folders:
             bad.append(f"{p['name']}: no skill at {s}")
+        for f in [x / "SKILL.md" for x in folders if (x / "SKILL.md").is_file()]:
+            keys = frontmatter(f.read_text())
+            if keys.get("name") != f.parent.name or not keys.get("description", "").strip():
+                bad.append(f"{p['name']}: skill {f.parent} lacks a description or a name matching its folder")
+    if not p.get("skills"):
+        bad.append(f"{p['name']}: lists no skills")
     listed = p.get("agents")
     files = [root / a for a in ([listed] if isinstance(listed, str) else listed)] if listed else sorted((root / "agents").rglob("*.md"))
     for f in files:

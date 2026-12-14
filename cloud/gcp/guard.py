@@ -306,10 +306,22 @@ def split_heredocs(command: str) -> tuple[str, list[str]]:
     return "\n".join(kept), run
 
 
-def verdict(command: str, depth: int = 0) -> str | None:
+def shell_body(args: list[str]) -> str | None:
+    """The command a shell runs: after `-c`, or combined flags such as `-lc`, and an optional `--`."""
+    for i, arg in enumerate(args):
+        if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", arg):
+            rest = args[i + 1 :]
+            while rest and rest[0][:1] in ("-", "+") and rest[0] != "--":  # bash takes options after -c too
+                rest = rest[2:] if rest[0] in ("-o", "+o", "-O", "+O") else rest[1:]
+            rest = rest[1:] if rest[:1] == ["--"] else rest
+            return rest[0] if rest else None
+    return None
+
+
+def verdict(command: str, depth: int = 0, checks: dict = CHECKS) -> str | None:
     command, bodies = split_heredocs(command)
     for body in bodies if depth < 3 else []:
-        reason = verdict(body, depth + 1)
+        reason = verdict(body, depth + 1, checks)
         if reason:
             return reason
     tokens = tokenize(command)
@@ -324,17 +336,13 @@ def verdict(command: str, depth: int = 0) -> str | None:
         if not prog:
             continue
         name, args = prog
-        if name in CHECKS:
-            reason = CHECKS[name](args)
+        if name in checks:
+            reason = checks[name](args)
             if reason:
                 return reason
-        if depth < 3 and (name in SHELLS and "-c" in args or name == "eval"):
-            inner = (
-                args[args.index("-c") + 1]
-                if name in SHELLS and args.index("-c") + 1 < len(args)
-                else " ".join(args)
-            )
-            reason = verdict(inner, depth + 1)
+        inner = shell_body(args) if name in SHELLS else " ".join(args) if name == "eval" else None
+        if depth < 3 and inner:
+            reason = verdict(inner, depth + 1, checks)
             if reason:
                 return reason
     return None
@@ -347,6 +355,22 @@ def note_refusal(rule: str) -> None:
         runpy.run_path(str(friction), run_name="friction")["record_refusal"]("gcp-guard", rule)
     except Exception:  # noqa: BLE001 -- the log never changes or slows the decision
         pass
+
+
+ANY_GCP = {
+    **dict.fromkeys(("gcloud", "bq", "gsutil"), lambda args: "a GCP command"),
+    **dict.fromkeys(("curl", "wget", "http"), lambda args: "a GCP call" if "googleapis.com" in " ".join(args) else None),
+}
+
+
+def declined(cwd: str, command: str) -> str | None:
+    """A GCP command, run from a repo that declines the session's project while one is set."""
+    if not os.environ.get("GCP_PROJECT"):
+        return None
+    for folder in [Path(cwd), *Path(cwd).parents] if cwd else []:
+        if (folder / "docs/agents/no-session-gcp").is_file() and verdict(command, checks=ANY_GCP):
+            return f"a GCP command from {folder.name}, which declines the session's GCP project"
+    return None
 
 
 def main() -> int:
@@ -364,7 +388,7 @@ def main() -> int:
     try:
         if deep:
             raise ValueError("its input is nested too deep to read")
-        reason = verdict(command)
+        reason = declined(event.get("cwd") or "", command) or verdict(command)
     except Exception as exc:  # noqa: BLE001 -- a guard bug must not wave a GCP command through
         rule = "guard-error"
         reason = (
