@@ -209,7 +209,7 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
     head = open_pr(repo, fx)
     out = tmp_path / "out.md"
     out.write_text(output(head, "FAIL", '[{"ids": "CTL-1", "harm": "the fence lets spend through"}]',
-                          "## Must-fix\n### CTL-1\n- claim: x"))
+                          "## Must-fix\n### CTL-1\n- lens: control-prober\n- claim: x"))
     lenses = "correctness-reviewer guardrail-reviewer control-prober scope-trimmer"
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers", "correctness-reviewer")
     assert done.returncode == 2 and "finding-verifier" in done.stderr
@@ -231,22 +231,35 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
                         r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 "
                         r"lens=control-prober:none lens=guardrail-reviewer:none lens=scope-trimmer:none -->",
                         lines[2]), lines[2]
-    assert "- Round 1: 1 must-fix, 0 nits, 0 pre-existing" in lines
-    at = lines.index("| Reviewer | Model | Effort | Tokens | Seconds | Findings |")
+    assert not any(ln.startswith("- Planned") or ln.startswith("- Round") for ln in lines)
+    at = lines.index("| Round | Reviewer | Model | Tokens | Seconds | Reported | Must-fix | Nits | Pre-existing |")
     assert lines[at + 2:at + 8] == [
-        "| correctness-reviewer | opus | medium | 58,634 | 137 | 2 |",
-        "| finding-verifier | opus | medium | 70,258 | 174 | 1 |",
-        "| control-prober | not recorded | | | | |", "| guardrail-reviewer | not recorded | | | | |",
-        "| scope-trimmer | not recorded | | | | |", "| Total (2 of 5 recorded) | | | 128,892 | 311 | 3 |"]
+        "| 1, focused | correctness-reviewer | opus, medium | 58,634 | 137 | 2 | 0 | 0 | 0 |",
+        "| 1, focused | finding-verifier | opus, medium | 70,258 | 174 |  | 0 | 0 | 0 |",
+        "| 1, focused | control-prober | not recorded |  |  |  | 1 | 0 | 0 |",
+        "| 1, focused | guardrail-reviewer | not recorded |  |  |  | 0 | 0 | 0 |",
+        "| 1, focused | scope-trimmer | not recorded |  |  |  | 0 | 0 | 0 |",
+        "| 1, focused | Total (2 of 5 recorded) |  | 128,892 | 311 | 2 | 1 | 0 | 0 |"]
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
     assert (p["since"], p["lenses"]) == (head, ["correctness-reviewer", "guardrail-reviewer", "control-prober"])
+    out.write_text(output(p["head"]))
+    two = [x for n in ("correctness-reviewer", "guardrail-reviewer", "control-prober")
+           for x in ("--usage", f"{n}:opus:low:100:10:0")] + ["--usage", "finding-verifier:opus:low:50:5:0"]
+    done = script("verdict.sh", "1", "--file", str(out), "--reviewers",
+                  "correctness-reviewer guardrail-reviewer control-prober finding-verifier", *two)
+    assert done.returncode == 0, done.stderr
+    lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
+    totals = [ln for ln in lines if ln.startswith("| ") and " | Total" in ln or ln.startswith("| All")]
+    assert totals == ["| 1, focused | Total (2 of 5 recorded) |  | 128,892 | 311 | 2 | 1 | 0 | 0 |",
+                      "| 2, focused | Total |  | 350 | 35 | 0 | 0 | 0 | 0 |", "| All rounds |  |  | 129,242 | 346 |  |  |  |  |"]
 
 
-def test_counts_reads_findings_per_section() -> None:
-    text = output("abc1234", body="## Must-fix\n### A\n### B\n## Nits\n### C\n## Pre-existing\n### D\n```\n### E\n```")
-    assert record.counts(text) == {"mustfix": 2, "nits": 1, "preexisting": 1}
+def test_counts_reads_findings_per_section_and_lens() -> None:
+    text = output("abc1234", body="## Must-fix\n### A\n- lens: x:a, b\n### B\n## Nits\n### C\n- rank: nit\n- lens: `a`\n"
+                  "## Pre-existing\n### D\n```\n### E\n- lens: a\n```\n## Dropped\n### F\n- lens: b")
+    assert record.counts(text) == {"": [2, 1, 1], "a": [1, 1, 0], "b": [1, 0, 0]}
 
 
 def test_verdict_refuses_a_head_the_verifier_did_not_read(gh: tuple[Path, Path], tmp_path: Path) -> None:
@@ -277,7 +290,8 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
         assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
-    assert not any(ln.startswith("| ") for ln in lines)
+    assert "| 1, light | correctness-reviewer | opus, medium | 1 | 1 | 0 | 0 | 0 | 0 |" in lines
+    assert any(ln.startswith("- Re-recorded on ") and ln.endswith("no reviewer ran") for ln in lines)
 
 
 def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
