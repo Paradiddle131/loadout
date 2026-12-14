@@ -27,14 +27,16 @@ def frontmatter(text):
     return keys
 
 
-bad, agents = [], 0
+bad, agents = [] if m["plugins"] else ["the marketplace lists no plugins"], 0
 for p in m["plugins"]:
     root = pathlib.Path(p.get("source", "./"))
     for s in p.get("skills", []):
         d = root / s
-        if not ((d / "SKILL.md").is_file() or any(d.glob("*/SKILL.md"))):
+        folders = [d] if (d / "SKILL.md").is_file() else sorted(x for x in d.glob("*") if x.is_dir())
+        bad += [f"{p['name']}: no skill at {x}" for x in folders if not (x / "SKILL.md").is_file()]
+        if not folders:
             bad.append(f"{p['name']}: no skill at {s}")
-        for f in [d / "SKILL.md"] if (d / "SKILL.md").is_file() else sorted(d.glob("*/SKILL.md")):
+        for f in [x / "SKILL.md" for x in folders if (x / "SKILL.md").is_file()]:
             keys = frontmatter(f.read_text())
             if keys.get("name") != f.parent.name or not keys.get("description", "").strip():
                 bad.append(f"{p['name']}: skill {f.parent} lacks a description or a name matching its folder")

@@ -32,8 +32,9 @@ def run(tmp: Path, script: str) -> int:
 
 
 @pytest.mark.parametrize(("name", "code"), [("a", 0), ("gone", 1)])
-def test_check_refs_resolves_a_bare_skill_name(tmp_path: Path, name: str, code: int) -> None:
-    assert run(scratch(tmp_path, note=f"Use the `{name}` skill."), "check-refs") == code
+@pytest.mark.parametrize("article", ["the", "The"])
+def test_check_refs_resolves_a_bare_skill_name(tmp_path: Path, article: str, name: str, code: int) -> None:
+    assert run(scratch(tmp_path, note=f"{article} `{name}` skill."), "check-refs") == code
 
 
 @pytest.mark.parametrize(
@@ -48,3 +49,10 @@ def test_check_refs_resolves_a_bare_skill_name(tmp_path: Path, name: str, code: 
 )
 def test_check_plugins_refuses_a_broken_skill(tmp_path: Path, skill: str, skills: list[str] | None, code: int) -> None:
     assert run(scratch(tmp_path, skill, skills), "check-plugins.sh") == code
+
+
+def test_check_plugins_refuses_a_skill_folder_without_its_file(tmp_path: Path) -> None:
+    repo = scratch(tmp_path)
+    (repo / "skills/b").mkdir()
+    (repo / "skills/b/README.md").write_text("x\n")
+    assert run(repo, "check-plugins.sh") == 1

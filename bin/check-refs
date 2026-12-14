@@ -19,7 +19,7 @@ SUFFIXES = {".md", ".html", ".sh", ".py", ".cjs", ".js", ".json", ""}
 LINK = re.compile(r"\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 TICK = re.compile(r"`([^`\s]+)`")
 PLACEHOLDER = re.compile(r"[<>*{}$]|\.\.\.")
-BARE = re.compile(r"\bthe `([a-z][a-z0-9-]*)` skill\b")
+BARE = re.compile(r"\b(?i:the) `([a-z][a-z0-9-]*)` skill\b")
 
 
 def tracked():
