@@ -123,8 +123,8 @@ def merges_only(reviewed: str, head: str, tip: str) -> bool:
 
 
 def counts(text: str, ran: set[str]) -> dict[str, list[int]]:
-    """[must-fix, nits, pre-existing] the verifier kept: in all under "", and per reviewer in `ran` its `- lens:`
-    line names. A finding is a `### ` block under its `## ` heading, outside fences; one two lenses saw counts for each."""
+    """[must-fix, nits, pre-existing] the verifier kept: in all under "", per reviewer in `ran` its `- lens:` line
+    names, and under "?" when it names none. A finding is a `### ` block under its `## ` heading, outside fences."""
     found: dict[str, list[int]] = {"": [0, 0, 0]}
     names = {"must-fix": 0, "nits": 1, "pre-existing": 2}
     key = at = None
@@ -138,11 +138,16 @@ def counts(text: str, ran: set[str]) -> dict[str, list[int]]:
             key, at = names.get(ln[3:].strip().lower()), None
         elif ln.startswith("### ") and key is not None:
             found[""][key] += 1
+            found.setdefault("?", [0, 0, 0])[key] += 1  # until its lens line names a reviewer
             at = key
-        elif at is not None and (m := re.match(r"-\s*\**lens\**:(.+)", ln.strip(), re.I)):
-            for name in {n.split(":")[-1] for n in re.findall(r"[\w.:-]+", m[1])} & ran:
+        elif at is not None and (m := re.match(r"-\s*\**lens(?:es)?\**:(.+)", ln.strip(), re.I)):
+            hit = {n.split(":")[-1] for n in re.findall(r"[\w.:-]+", m[1].lower())} & ran
+            for name in hit:
                 found.setdefault(name, [0, 0, 0])[at] += 1
+            found["?"][at] -= bool(hit)
             at = None
+    if not any(found.get("?", [])):
+        found.pop("?", None)
     return found
 
 
@@ -198,6 +203,8 @@ def rows(tag: str, used: list[list[str]], ran: set[str], found: dict[str, list[i
     said = sum(int(u[5]) for u in got.values() if u[0] != planner.VERIFIER)
     note = f" ({len(got)} of {len(ran)} recorded)" if len(got) < len(ran) else ""
     cost = [f"{total[0]:,}", total[1], said] if got else ["", "", ""]
+    if "?" in found:
+        out.append(row(tag, "no reviewer named", "", "", "", "", *found["?"]))
     return [*out, row(tag, f"Total{note}", "", *cost, *found[""])], total
 
 

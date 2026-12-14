@@ -259,7 +259,10 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
 def test_counts_reads_findings_per_section_and_lens() -> None:
     text = output("abc1234", body="## Must-fix\n### A\n- lens: x:a (A-1), b and c\n### B\n## Nits\n### C\n- rank: nit\n"
                   "- **Lens**: `a`\n## Pre-existing\n### D\n```\n### E\n- lens: a\n```\n## Dropped\n### F\n- lens: b")
-    assert record.counts(text, {"a", "b"}) == {"": [2, 1, 1], "a": [1, 1, 0], "b": [1, 0, 0]}
+    assert record.counts(text, {"a", "b"}) == {"": [2, 1, 1], "a": [1, 1, 0], "b": [1, 0, 0], "?": [1, 0, 1]}
+    odd = "## Must-fix\n### X\n- Lenses: A, b\n### Y\n- lens: correctness (Y-1)\n## Nits\n### Z\n"
+    assert record.counts(odd, {"a", "b"}) == {"": [2, 1, 0], "a": [1, 0, 0], "b": [1, 0, 0], "?": [1, 1, 0]}
+    assert "| 1, light | no reviewer named |  |  |  |  | 1 | 1 | 0 |" in record.rows("1, light", [], {"a"}, record.counts(odd, {"a"}))[0]
 
 
 def test_verdict_refuses_a_head_the_verifier_did_not_read(gh: tuple[Path, Path], tmp_path: Path) -> None:
