@@ -213,18 +213,23 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
     lenses = "correctness-reviewer guardrail-reviewer control-prober scope-trimmer"
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers", "correctness-reviewer")
     assert done.returncode == 2 and "finding-verifier" in done.stderr
-    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier",
-                  "--usage", "correctness-reviewer:opus:medium:58,634:137.4:2", "--usage", "nobody:opus:low:1:1:0",
-                  "--usage", "finding-verifier:opus:medium:70258:174:1", "--usage", "scope-trimmer:op-->us:low:1:1:0")
-    assert done.returncode == 1 and "'nobody" in done.stderr and "op-->us" in done.stderr, done.stderr
-    assert "no --usage for control-prober, guardrail-reviewer, scope-trimmer:" in done.stderr
+    good = ["--usage", "correctness-reviewer:opus:medium:58,634:137.4:2", "--usage",
+            "finding-verifier:opus:medium:70258:174:1"]
+    for bad in (["--usage", "nobody:opus:low:1:1:0"], ["--usage", "scope-trimmer:op-->us:low:1:1:0"], []):
+        done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier", *good, *bad)
+        assert done.returncode == 2 and ("--usage '" in done.stderr if bad else
+                                         "no --usage for control-prober, guardrail-reviewer, scope-trimmer:" in done.stderr)
+    nones = [x for n in ("control-prober", "guardrail-reviewer", "scope-trimmer") for x in ("--usage", f"{n}:none")]
+    done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier", *good, *nones)
+    assert done.returncode == 1, done.stderr
     [c] = json.loads((fx / "comments.json").read_text())
     lines = c["body"].split("\n")
     assert lines[:2] == [
         "🤖 Review: fail (sensitive tier)",
         f"<!-- loadout:review sha={head} state=failure tier=sensitive reviewed={head} depth=focused -->"]
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=1 nits=0 preexisting=0 "
-                        r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 -->",
+                        r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 "
+                        r"lens=control-prober:none lens=guardrail-reviewer:none lens=scope-trimmer:none -->",
                         lines[2]), lines[2]
     assert "- Round 1: 1 must-fix, 0 nits, 0 pre-existing" in lines
     at = lines.index("| Reviewer | Model | Effort | Tokens | Seconds | Findings |")
@@ -265,39 +270,38 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
     sh(repo, "merge", "-q", "--no-edit", "main")
     open_pr(repo, fx)
     (tmp_path / "out.md").write_text(output(read))
-    for _ in range(2):  # the clean merge's re-record keeps round 1
+    use = ["--usage", "correctness-reviewer:opus:medium:1:1:0", "--usage", "finding-verifier:opus:medium:1:1:0"]
+    for extra in (use, []):  # the clean merge's re-record keeps round 1, and no agent ran for it
         done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
-                      "--reviewers", "correctness-reviewer finding-verifier")
+                      "--reviewers", "correctness-reviewer finding-verifier", *extra)
         assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 -->", lines[2])
-    assert "| correctness-reviewer | not recorded | | | | |" in lines
-    assert "| Total | not recorded | | | | |" in lines
+    assert not any(ln.startswith("| ") for ln in lines)
 
 
-def test_verdict_warns_of_gated_rounds_nobody_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
+def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path, Path], tmp_path: Path) -> None:
     repo, fx = gh
-    commit(repo, {"src/a.py": "a = 2\n"})
+    first = commit(repo, {"src/a.py": "a = 2\n"})
     open_pr(repo, fx)
-    for _ in range(2):  # one head stamped twice counts once
+    for _ in range(2):  # one head stamped twice is one round
         assert script("gate_stamp.sh", "--", "true").returncode == 0
-    head = commit(repo, {"src/a.py": "a = 3\n"})
+    commit(repo, {"src/a.py": "a = 3\n"})
     open_pr(repo, fx)
+    done = script("gate_stamp.sh", "--", "true")
+    assert done.returncode == 2 and f"gates passed on {first[:7]}" in done.stderr
+    (tmp_path / "out.md").write_text(output(first, "FAIL", '[{"ids": "COR-1", "harm": "a wrong total"}]', "## Must-fix\n### COR-1"))
+    use = ["--reviewers", "correctness-reviewer finding-verifier", "--usage", "correctness-reviewer:none",
+           "--usage", "finding-verifier:none"]
+    assert script("verdict.sh", "1", "--file", str(tmp_path / "out.md"), *use).returncode == 1
+    assert f"sha={first} state=failure" in json.loads((fx / "comments.json").read_text())[-1]["body"]
     assert script("gate_stamp.sh", "--", "true").returncode == 0
-    (tmp_path / "out.md").write_text(output(head))
-    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
-                  "--reviewers", "correctness-reviewer finding-verifier")
-    assert done.returncode == 0 and "gates passed on 1 earlier heads with no review record" in done.stderr
-    sh(repo, "checkout", "-q", "main")
-    commit(repo, {"src/c.py": "c\n"})
-    sh(repo, "push", "-q", "origin", "main")
-    sh(repo, "checkout", "-q", "work")
-    sh(repo, "merge", "-q", "--no-edit", "main")
+    commit(repo, {"src/a.py": "a = 4\n"})
+    head = open_pr(repo, fx)
+    assert script("gate_stamp.sh", "--unreviewed", "--", "true").returncode == 0
+    commit(repo, {"src/a.py": "a = 5\n"})
     open_pr(repo, fx)
-    assert script("gate_stamp.sh", "--", "true").returncode == 0
-    done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
-                  "--reviewers", "correctness-reviewer finding-verifier")
-    assert done.returncode == 0 and "gates passed on 1 earlier" in done.stderr  # the clean merge's head is no round
+    assert "gates passed on " + head[:7] in script("gate_stamp.sh", "--", "true").stderr
 
 
 def test_a_set_none_records_that_no_reviewer_ran(gh: tuple[Path, Path]) -> None:

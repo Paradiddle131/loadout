@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Posts the review path's two records on a PR, as comments the merge guard reads (cloud/hooks/merge-guard.py).
 
-  record.py gates [--pr <n>] [--dry-run] -- <command...>          gate_stamp.sh runs this
+  record.py gates [--pr <n>] [--unreviewed] [--dry-run] -- <command...>   gate_stamp.sh runs this
   record.py verdict <pr> --file <verifier output> --reviewers "<names>" [--depth <d>] [--reason "<why>"]
                     [--raise <reason>]... [--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>]...
                     [--dry-run]                                     verdict.sh runs this
@@ -59,6 +59,7 @@ def post(repo: str, pr: str, body: str, dry: bool) -> str:
 def gates(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="gate_stamp.sh")
     p.add_argument("--pr")
+    p.add_argument("--unreviewed", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("command", nargs=argparse.REMAINDER)
     a = p.parse_args(argv)
@@ -78,6 +79,12 @@ def gates(argv: list[str]) -> int:
     pr_head = planner.gh(f"repos/{repo}/pulls/{a.pr}")["head"]["sha"]
     if pr_head != head:
         raise Refused(f"PR {a.pr}'s head is {pr_head}, but this clone is at {head}: push or pull first")
+    plan, _, records = planner.from_github(a.pr)
+    skipped = sorted(unrecorded(records, head)) if plan["floor"] != "none" else []
+    if skipped and not a.unreviewed:
+        raise Refused(f"gates passed on {', '.join(s[:7] for s in skipped)}, and no review record names it: record "
+                      "that round's verdict first (verdict.sh takes a FAIL on an earlier commit), or pass "
+                      "--unreviewed if no reviewer ran on it")
     started, before = time.monotonic(), resource.getrusage(resource.RUSAGE_CHILDREN)
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     out = b""
@@ -93,7 +100,8 @@ def gates(argv: list[str]) -> int:
     text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", out.replace(b"\0", b"").decode("utf-8", "replace"))
     lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
     state = "success" if code == 0 else "failure"
-    body = [f"🤖 Gates: {state}", f"<!-- loadout" f":gates sha={head} state={state} -->",
+    left = f" unreviewed={','.join(skipped)}" if skipped else ""
+    body = [f"🤖 Gates: {state}", f"<!-- loadout" f":gates sha={head} state={state}{left} -->",
             f"- Command: `{shlex.join(command)}`", f"- Exit code: {code}, after {took} s, {cpu} CPU s", "",
             *fenced("\n".join(lines[-40:]), f"Output: last {min(40, len(lines))} of {len(lines)} lines")]
     url = post(repo, a.pr, "\n".join(body) + "\n", a.dry_run)
@@ -133,7 +141,7 @@ def counts(text: str) -> dict[str, int]:
 
 def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
     """The --usage values, as the harness printed them when each agent returned; seconds are its ms / 1000.
-    A value that does not parse, or names an agent outside --reviewers, is dropped with a warning: usage never blocks."""
+    `<agent>:none` says its result showed no usage. Every agent in --reviewers needs one, so none is left out unseen."""
     out = []
     for spec in specs:
         parts = spec.replace(",", "").split(":")
@@ -141,41 +149,46 @@ def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
             parts[3:] = [str(round(float(x))) for x in parts[3:]]
         except ValueError:
             parts = []
-        if len(parts) != 6 or parts[0] not in ran or not all(re.fullmatch(r"[\w.-]+", x) for x in parts):
-            print(f"warning: --usage {spec!r} dropped: give <agent>:<model>:<effort>:<tokens>:<seconds>:<findings> "
-                  "for an agent in --reviewers", file=sys.stderr)
-            continue
+        if parts[0] not in ran or len(parts) not in (2, 6) or len(parts) == 2 and parts[1] != "none" or not all(
+                re.fullmatch(r"[\w.-]+", x) for x in parts):
+            raise Refused(f"--usage {spec!r}: give <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>, or "
+                          "<agent>:none, for an agent in --reviewers")
         out.append(parts)
     if missing := sorted(ran - {u[0] for u in out}):
-        print(f"warning: no --usage for {', '.join(missing)}: pass each agent's tokens and seconds from its result",
-              file=sys.stderr)
+        raise Refused(f"no --usage for {', '.join(missing)}: pass each agent's tokens and seconds from its result, "
+                      "or <agent>:none if it showed none")
     return out
 
 
 def unrecorded(records: list[dict], *now: str) -> set[str]:
-    """Earlier heads with green gates that no review record names: rounds whose verdict nobody recorded, as a rule."""
+    """Earlier heads with green gates that no review record names, nor a gates record as left unreviewed."""
     marks = [m[1] for c in records if (m := planner.marker(c))]
     named = {m.get("reviewed") for m in marks} | {m.get("sha") for m in marks if "reviewed" in m} | set(now)
+    named |= {s for m in marks for s in m.get("unreviewed", "").split(",")}
     return {m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success"} - named
 
 
-def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]], ran: set[str]) -> list[str]:
+def round_line(text: str, reviewed: str, records: list[dict], used: list[list[str]] | None, ran: set[str]) -> list[str]:
     """The record's third line and its visible round table; a re-record of the same reviewed commit keeps its round."""
     here = Path(__file__).resolve().parent
     kit = run("git", "-C", str(here), "rev-parse", "HEAD").stdout.strip() or "unknown"
-    prior = {m[1].get("reviewed") for c in records if (m := planner.marker(c)) and m[0] == "review"
-             and m[1].get("depth") != "none"} - {reviewed}
+    prior = {r for c in records if (m := planner.marker(c)) and m[0] == "review" and m[1].get("depth") != "none"
+             and (r := m[1].get("reviewed", "")) != reviewed and planner.is_ancestor(r, reviewed)}
     found = counts(text)
     n = len(prior) + 1
     pairs = [f"kit={kit}", f"round={n}", *(f"{k}={v}" for k, v in found.items()),
-             *(f"lens={':'.join(u)}" for u in used)]
+             *(f"lens={':'.join(u)}" for u in used or [])]
+    line = f"- Round {n}: {found['mustfix']} must-fix, {found['nits']} nits, {found['preexisting']} pre-existing"
+    if used is None:  # a re-record: its agents' usage is on the first record
+        return [f"<!-- loadout:review:round {' '.join(pairs)} -->", line]
+    used = [u for u in used if len(u) == 6]
     rows = [f"| {u[0]} | {u[1]} | {u[2]} | {int(u[3]):,} | {u[4]} | {u[5]} |" for u in used]
     rows += [f"| {name} | not recorded | | | | |" for name in sorted(ran - {u[0] for u in used})]
     total = [sum(int(u[i]) for u in used) for i in (3, 4, 5)]
     total_row = (f"| Total{f' ({len(used)} of {len(ran)} recorded)' if len(used) < len(ran) else ''} | | | "
                  f"{total[0]:,} | {total[1]} | {total[2]} |") if used else "| Total | not recorded | | | | |"
     return [f"<!-- loadout:review:round {' '.join(pairs)} -->",
-            f"- Round {n}: {found['mustfix']} must-fix, {found['nits']} nits, {found['preexisting']} pre-existing", "",
+            line, "",
             "| Reviewer | Model | Effort | Tokens | Seconds | Findings |", "|---|---|---|---:|---:|---:|", *rows,
             total_row]
 
@@ -210,7 +223,9 @@ def verdict(argv: list[str]) -> int:
         text = Path(a.file).read_text(encoding="utf-8")
         result, reviewed, _ = planner.read_output(text)
         full = git("rev-parse", "--verify", f"{reviewed}^{{commit}}")
-        if full != head and not (planner.is_ancestor(full, head) and merges_only(full, head, plan["tip"])):
+        earlier = result == "FAIL" and full != head and planner.is_ancestor(full, head) and not planner.is_ancestor(
+            full, plan["tip"])
+        if full != head and not earlier and not (planner.is_ancestor(full, head) and merges_only(full, head, plan["tip"])):
             raise Refused(f"the verifier read {full}, and the PR's head {head} adds more than clean merges of the "
                           "default branch: review the new commits")
         ran = set(re.split(r"[,\s]+", a.reviewers)) - {""}
@@ -219,10 +234,9 @@ def verdict(argv: list[str]) -> int:
         state, title = ("success", "pass") if result == "PASS" else ("failure", "fail")
         marker += f" reviewed={full}"
         raw = ["", *fenced(text, "Verifier output")]
-        extra = round_line(text, full, records, usage(a.usage, ran), ran)
-        if skipped := unrecorded(records, full, head):
-            print(f"warning: gates passed on {len(skipped)} earlier heads with no review record: "
-                  "record each round when its verifier returns, a FAIL too", file=sys.stderr)
+        again = any((m := planner.marker(c)) and m[1].get("reviewed") == full for c in records)
+        extra = round_line(text, full, records, None if again else usage(a.usage, ran), ran)
+        head = full if earlier else head
     marker += f" depth={depth}" + (f" override={depth}" if plan["set"] else "")
     body = [f"🤖 Review: {title} ({tier} tier)", f"<!-- loadout:review sha={head} state={state} {marker} -->",
             *extra[:1], *lines, *extra[1:], *raw]
