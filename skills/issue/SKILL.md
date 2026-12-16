@@ -3,8 +3,8 @@ name: issue
 description: "Use when filing or editing a GitHub issue, or saving a session's plan, analysis or visual onto one, in any repo."
 ---
 
-An issue is read by whoever picks up the work later.
-Put on one screen, in order: what is wrong or wanted, the proof, when it is done.
+Write for whoever picks up the work later.
+On one screen, in order: what is wrong or wanted, the proof, when it is done.
 Everything else goes under `<details>`.
 
 ````markdown
@@ -36,9 +36,8 @@ Everything else goes under `<details>`.
 - **One screen:** about 15 lines outside `<details>`, one line per bullet.
 - **Title is the ask:** imperative and specific.
 - **Evidence is runs,** not adjectives.
-- **Done when is checkable:** a reader can tell done from not-done. A reported number names its bar or the decision it feeds.
-- **Needs you holds only a real decision.**
-- **Search open issues first;** comment on a match.
+- **Done when is checkable:** a reader tells done from not-done. A reported number names its bar or the decision it feeds.
+- **Search first:** comment on an open match; reopen a closed `no-go` match only if its `Reopen if` came true (the `epic-hunt` skill).
 - **A repo's issue template or labels win.**
 - **Edit by rewriting** into this shape, never by appending.
 - **Mark rewrites:** a rewritten state record ends with `Edited <UTC from date -u +%FT%H:%MZ>: <what changed and why>`. Never remove that line.
@@ -57,7 +56,7 @@ Types: `plan`, `generic` (Markdown), `embedded_html`, `link`.
 - Names hold no `:` or `/` (422).
 - HTML artifacts are self-contained: no scripts or external requests.
 - Update with PATCH; never duplicate one.
-- Keep them concise. The body links one only when it relies on it.
+- The body links one only if it relies on it.
 
 ```bash
 A=repos/<owner>/<repo>/issues/<n>/artifacts
@@ -65,4 +64,4 @@ gh api -X POST $A -f type=plan -f name="Plan - <what>" -F body=@plan.md   # -F r
 gh api -X PATCH $A/<artifact_number> -F body=@plan.md
 ```
 
-When the artifacts endpoint refuses, put the Markdown in a comment under `<details>` and say so.
+If the artifacts endpoint refuses, comment the Markdown under `<details>` and say so.
