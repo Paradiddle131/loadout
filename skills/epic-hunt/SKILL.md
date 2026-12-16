@@ -9,8 +9,9 @@ Find the few epics worth building next, and never rebuild a known dead end.
 
 ## Steps
 
-1. **Read the dead ends.** List the repo's closed `no-go` issues and their `Reopen if` lines.
-   Done when the list is in hand.
+1. **Read the dead ends.** List the repo's closed `no-go` issues.
+   Skip any idea one covers, unless its `Reopen if` line has come true; then say what changed.
+   Done when every candidate is checked against the list.
 2. **Gather evidence.** Count real demand and failures (questions asked, refusals, failed runs), with sources.
    Done when each candidate has a count.
 3. **Propose a few epics.** Each opens with one cheap go/no-go test as its first issue.
@@ -20,7 +21,7 @@ Find the few epics worth building next, and never rebuild a known dead end.
    For example: one to three isolated reviewers from different angles, then one that reviews them all. You choose.
    Done when each finding has a decision.
 5. **Harden.** Apply what holds up. Cut scope rather than add.
-   Done when no epic repeats a dead end, and the plan is no bigger than before review.
+   Done when every epic passes step 1's check again, and the plan is no bigger than before review.
 6. **File and build.** File with the `issue` skill, as the repo files new scope; build once it is approved.
    Run each go/no-go test first, a measured one by the `experiment-preflight` skill.
    A pass unlocks the epic. A fail closes it as a no-go. A broken run is no verdict.
