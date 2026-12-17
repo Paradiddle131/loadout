@@ -81,7 +81,7 @@ function Sheet(svg, opt = {}) {
   el('rect', { width: 6, height: 6, class: 'screen-bg' }, screen);
   el('circle', { cx: 3, cy: 3, r: 0.75, class: 'screen-dot' }, screen);
 
-  // The headline: the one line above the drawing, the question the sheet answers or its takeaway.
+  // The headline: the one line above the drawing, the sheet's plain title.
   // The drawing starts below it; check.cjs enforces the rest.
   if (opt.headline !== undefined) text(svg, HEAD[0], HEAD[1], opt.headline, 'headline');
 

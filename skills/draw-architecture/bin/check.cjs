@@ -116,7 +116,7 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
     if (overlap({ x: a.x, y: a.y + 2, w: a.w, h: a.h - 4 }, { x: b.x, y: b.y + 2, w: b.w, h: b.h - 4 })) out.push(`texts overlap: "${a.s}" / "${b.s}"`);
   }
   const heads = all('text.headline');
-  if (heads.length !== 1) out.push(heads.length ? `${heads.length} headlines: a sheet carries exactly one` : "no headline: pass Sheet(svg, {headline: '…'}), the question the sheet answers or its takeaway");
+  if (heads.length !== 1) out.push(heads.length ? `${heads.length} headlines: a sheet carries exactly one` : "no headline: pass Sheet(svg, {headline: '…'}), the sheet's plain title");
   for (const h of heads) {
     const s = h.textContent.trim();
     if (!s) { out.push('the headline is empty'); continue; }
@@ -124,7 +124,6 @@ function inspect({ maxLogos, coverage, aliases, headlineMax, cardWords }) {
     if (n > headlineMax) out.push(`headline of ${n} characters, over ${headlineMax}: "${s}"`);
     if (/\.$/.test(s)) out.push(`headline ends in a full stop: "${s}"`);
     if (/[.!?;]\s/.test(s)) out.push(`headline holds a second sentence: "${s}"`);
-    if (s.toLowerCase() === document.title.trim().toLowerCase()) out.push(`headline repeats the <title>: say the question or the takeaway instead: "${s}"`);
     const b = box(h), floor = b.y + b.h + 12;
     if (b.x + b.w > svg.viewBox.baseVal.width - 24) out.push(`headline runs past the sheet: "${s}"`);
     const rest = [...texts.filter(a => a.t !== h).map(a => [`text "${a.s}"`, a]), ...cards.map(c => ['a card', c]), ...outlines.map(f => ['a frame', f]),
