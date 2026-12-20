@@ -38,7 +38,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - Act on owner answers to `needs-owner` items: swap the label for `agent:ready`, or close.
    - Act on owner comments on agent PRs, one reply per thread. A fix to a merged PR is a new item, done first.
    - Resume an open agent PR with work left and no live claim, on its own head branch.
-   - A dependency bot's PRs: land green minor and patch updates, lock-sharing ones in one PR; a major only if no breaking change reaches the repo, else `needs-owner`.
+   - A dependency bot's PRs: file one item for its minor and patch updates, landed on your own branch (steps 4–6); a major or `0.x` minor gets `needs-owner`.
 3. **Pick one item** from the queue, in order. Pickable: `agent:ready` or `agent:research`, no waiting label or live claim, no open PR for it, every `Blocked by` closed. Keep out of the Digest's `Owner lane`. Nothing pickable: step 8, then end.
 4. **Claim.** `$AP/scripts/claim.sh <n> [--wake <id>]`. The first call prints the wake id; pass it to every later call. Exit 2: another wake holds it. A claim lasts 3 hours or until a handoff; rerun to renew.
 5. **Do it.**
