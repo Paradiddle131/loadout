@@ -104,11 +104,12 @@ if ! ~/.local/bin/gitleaks version 2>/dev/null | grep -qx "$GITLEAKS_VERSION"; t
   rm -f "$tgz"
 fi
 
-# 3c. A local code graph: the pinned spannercg CLI and its MCP server, which answers from a SQLite index
-#     per clone (no Spanner instance). The session-start hook builds the index. LOADOUT_CODEGRAPH=off removes it.
+# 3c. A local code graph for each clone beside this one that checks in a spannercg.json (the tool's project
+#     config): the pinned spannercg CLI and its MCP server, run through cloud/codegraph.sh, which keeps them local
+#     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index.
 SPANNERCG_VERSION=0.1.19
-if [ "${LOADOUT_CODEGRAPH:-on}" = off ]; then
-  command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (LOADOUT_CODEGRAPH=off)"
+if ! ls "$(dirname "$ROOT")"/*/spannercg.json >/dev/null 2>&1; then
+  command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (no clone opts in)"
 elif command -v npm >/dev/null && command -v claude >/dev/null; then
   [ "$(spannercg --version 2>/dev/null)" = "$SPANNERCG_VERSION" ] ||
     npm i -g --silent --ignore-scripts "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
@@ -133,7 +134,8 @@ if [ -n "$REPO" ] && [ -f "$REPO/docs/agents/cloud-setup.local.sh" ]; then
 fi
 
 # 7. The stamp; keep its inputs in step with setup_stamp in cloud/hooks/session-start.sh.
-cat "$CLOUD/setup.sh" "$CLOUD/plugins.txt" ${REPO:+"$REPO/docs/agents/cloud-setup.local.sh"} 2>/dev/null |
+cat "$CLOUD/setup.sh" "$CLOUD/plugins.txt" ${REPO:+"$REPO/docs/agents/cloud-setup.local.sh"} \
+  "$(dirname "$ROOT")"/*/spannercg.json 2>/dev/null |
   sha256sum | cut -d' ' -f1 > ~/.claude/cloud-setup.stamp
 
 # 8. Heal a session that started without this setup: run the session-start hook now.
