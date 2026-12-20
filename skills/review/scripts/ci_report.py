@@ -15,16 +15,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import tomllib
 import xml.etree.ElementTree as ET
-from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "purge/scripts"))
 import trend  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ci_wait import seconds, stopped  # noqa: E402
 
 MARK = "<!-- ci-report by loadout -->"
 SIZES = ("code_lines", "test_lines", "tests", "doc_words", "rules_words", "comment_density", "test_ratio",
@@ -33,11 +34,6 @@ SIZES = ("code_lines", "test_lines", "tests", "doc_words", "rules_words", "comme
 
 def gh(*args: str) -> str:
     return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
-
-
-def seconds(job: dict) -> int:
-    end = job.get("completed_at") or job["started_at"]
-    return int((datetime.fromisoformat(end) - datetime.fromisoformat(job["started_at"])).total_seconds())
 
 
 def jobs(repo: str, run: str) -> list[str]:
@@ -49,11 +45,8 @@ def jobs(repo: str, run: str) -> list[str]:
         done.append(job)
     for job in done:
         if job["conclusion"] == "failure":
-            log = gh("api", f"repos/{repo}/actions/jobs/{job['id']}/logs").splitlines()
-            lines = [re.sub(r"^\S+Z ", "", line) for line in log]
-            at = next((i for i, line in enumerate(lines) if re.search(r"make: \*\*\* .* Error|^FAILED ", line)), len(lines))
             out += ["", f"<details><summary>{job['name']}: where it failed</summary>", "", "```text",
-                    *lines[max(0, at - 15): at + 1], "```", "</details>"]
+                    *stopped(repo, job["id"]), "```", "</details>"]
     return out
 
 
