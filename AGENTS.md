@@ -21,11 +21,4 @@ The pre-commit hook runs them (`git config core.hooksPath .githooks`; the cloud 
 - `bin/check-generic.sh`: no owner login, sibling repo name, date or issue number in shared content (extra words from `$GENERIC_DENY_FILE`);
 - `cloud/githooks/check-process-ids.py`: no issue, PR, phase or decision id on an added line (the other clones run it too; exemptions in `.process-ids`).
 
-Tests:
-
-```bash
-uvx --from pytest==8.4.2 pytest -q bin/tests cloud/skills/autopilot/scripts/tests cloud/gcp/tests cloud/githooks/tests cloud/hooks/tests skills/review/scripts/tests skills/experiment-preflight/scripts/tests skills/purge/scripts/tests
-node skills/report-kit/tests/scope.test.cjs
-node skills/report-kit/tests/dialog.test.cjs
-claude plugin validate --strict .
-```
+`.github/workflows/check.yml` runs them and the tests on pull requests and main; its test steps run locally as written.

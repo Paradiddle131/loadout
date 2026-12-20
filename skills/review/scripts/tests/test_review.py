@@ -378,7 +378,8 @@ def test_gates_record_the_heads_result(gh: tuple[Path, Path]) -> None:
     bodies = [c["body"].split("\n")[1] for c in json.loads((fx / "comments.json").read_text())]
     assert bodies == [f"<!-- loadout" f":gates sha={head} state=failure -->",
                       f"<!-- loadout" f":gates sha={head} state=success -->"]
-    assert script("gate_stamp.sh", "--", sys.executable, "-c", "sum(range(5 * 10**7))").returncode == 0
+    assert script("gate_stamp.sh", "--", sys.executable, "-c",
+                  "import time\nwhile time.process_time() < 1.5: pass").returncode == 0
     busy = json.loads((fx / "comments.json").read_text())[-1]["body"]
     assert int(re.search(r", (\d+) CPU s$", busy, re.M)[1]) >= 1  # a child's CPU time, the measure trend.py reads
 
