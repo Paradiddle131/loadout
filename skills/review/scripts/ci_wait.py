@@ -31,10 +31,12 @@ def seconds(run: dict) -> int:
 
 
 def stopped(repo: str, job: int, before: int = 15) -> list[str]:
-    """The lines of an Actions job's log up to its first failed make target or test."""
+    """The lines of an Actions job's log up to its first failed make target or test, else its last lines."""
     log = subprocess.run(["gh", "api", f"repos/{repo}/actions/jobs/{job}/logs"], capture_output=True, text=True).stdout
     lines = [re.sub(r"^\S+Z ", "", line) for line in log.splitlines()]
-    at = next((i for i, line in enumerate(lines) if re.search(r"make: \*\*\* .* Error|^FAILED ", line)), len(lines))
+    at = next((i for i, line in enumerate(lines) if re.search(r"make: \*\*\* .* Error|^FAILED ", line)), None)
+    if at is None:  # no make or pytest failure line: the job's last lines say why it ended
+        return lines[-before:] or ["(the job's log was not ready yet)"]
     return lines[max(0, at - before): at + 1]
 
 
