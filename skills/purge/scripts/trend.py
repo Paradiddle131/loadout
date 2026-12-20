@@ -133,6 +133,31 @@ def default_ref(repo: str) -> str:
     return "HEAD"
 
 
+def snapshot(repo: str, sha: str, cat: subprocess.Popen, blobs: dict) -> dict[str, int]:
+    """Every measure summed over one commit's tree; `cat` is a `git cat-file --batch`, `blobs` its cache."""
+    total: dict[str, int] = {}
+    files: dict[str, dict[str, int]] = {}
+    for entry in sh("git", "ls-tree", "-r", sha, cwd=repo).splitlines():
+        meta, path = entry.split("\t", 1)
+        mode, kind, blob = meta.split()
+        if kind != "blob" or mode == "120000":
+            continue
+        if (blob, path) not in blobs:
+            cat.stdin.write(blob.encode() + b"\n")
+            cat.stdin.flush()
+            size = int(cat.stdout.readline().split()[2])
+            data = cat.stdout.read(size + 1)[:-1]
+            text = data.decode("utf-8", "replace")
+            blobs[blob, path] = measure(path, text) | {"words": words(text)} if b"\0" not in data[:8000] else {}
+            if path == ".word-budgets":
+                blobs[blob, path]["budgets"] = text  # type: ignore[assignment]
+        files[path] = blobs[blob, path]
+        for k, v in blobs[blob, path].items():
+            if isinstance(v, int):
+                total[k] = total.get(k, 0) + v
+    return total | at_budget(files)
+
+
 def commits(repo: str) -> list[dict]:
     """One point per first-parent commit. A shallow clone is deepened first: its history would start mid-way and hide the purge."""
     if sh("git", "rev-parse", "--is-shallow-repository", cwd=repo).strip() == "true":
@@ -145,27 +170,7 @@ def commits(repo: str) -> list[dict]:
         sha, t, subject, body = line.strip("\n").split("\t", 3)
         if merged := re.match(r"Merge pull request #(\d+) from ", subject):  # GitHub puts the PR's title in the body
             subject = f"{body.strip().splitlines()[0]} (#{merged[1]})" if body.strip() else subject
-        total: dict[str, int] = {}
-        files: dict[str, dict[str, int]] = {}
-        for entry in sh("git", "ls-tree", "-r", sha, cwd=repo).splitlines():
-            meta, path = entry.split("\t", 1)
-            mode, kind, blob = meta.split()
-            if kind != "blob" or mode == "120000":
-                continue
-            if (blob, path) not in blobs:
-                cat.stdin.write(blob.encode() + b"\n")
-                cat.stdin.flush()
-                size = int(cat.stdout.readline().split()[2])
-                data = cat.stdout.read(size + 1)[:-1]
-                text = data.decode("utf-8", "replace")
-                blobs[blob, path] = measure(path, text) | {"words": words(text)} if b"\0" not in data[:8000] else {}
-                if path == ".word-budgets":
-                    blobs[blob, path]["budgets"] = text  # type: ignore[assignment]
-            files[path] = blobs[blob, path]
-            for k, v in blobs[blob, path].items():
-                if isinstance(v, int):
-                    total[k] = total.get(k, 0) + v
-        total |= at_budget(files)
+        total = snapshot(repo, sha, cat, blobs)
         pr = re.search(r" \(#\d+\)$", subject)  # kept through the cut: the page links the PR from it
         title = subject if len(subject) <= 100 else subject[: 99 - (len(pr[0]) if pr else 0)] + "…" + (pr[0] if pr else "")
         points.append({"t": int(t), "sha": sha[:10], "title": title, "m": total})
