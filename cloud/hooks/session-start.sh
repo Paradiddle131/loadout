@@ -58,7 +58,7 @@ fi
 #     fresh is rebuilt.
 sg() { timeout 60 "$ROOT/cloud/codegraph.sh" "$@" >/dev/null 2>&1; }
 fresh() { case $(timeout 60 "$ROOT/cloud/codegraph.sh" status --json 2>/dev/null) in
-  *'"pendingChanges":{"added":0,"modified":0,"removed":0}'*'"state":"complete"'*) ;; *) return 1 ;; esac; }
+  *'"pendingChanges":{"added":0,"modified":0,"removed":0}'*'"state":"complete","pendingRefs":0'*) ;; *) return 1 ;; esac; }
 indexed=""
 for c in "$(dirname "$ROOT")"/*/spannercg.json; do
   r=$(dirname "$c") g="$r/.git" x="$r/.git/info/exclude"
@@ -69,7 +69,9 @@ for c in "$(dirname "$ROOT")"/*/spannercg.json; do
   if (cd "$r" && { sg sync; fresh || { sg index && fresh; }; })
   then indexed="$indexed $(basename "$r")"; else echo "cloud: code graph index of $r failed"; fi
 done
-[ -z "$indexed" ] || echo "cloud: code graph indexed:$indexed. Ask spannercg_explore first, with projectPath set to the clone (without the tool: spannercg explore \"<question>\" there); local only, never run spannercg setup or connect."
+# The nudge goes only to a session that starts in an opted-in clone or outside every clone.
+top=$(git -C "${CLAUDE_PROJECT_DIR:-$PWD}" rev-parse --show-toplevel 2>/dev/null)
+[ -z "$indexed" ] || { [ -n "$top" ] && [ ! -f "$top/spannercg.json" ]; } || echo "cloud: code graph indexed:$indexed. Ask spannercg_explore first, with projectPath set to the clone (without the tool: spannercg explore \"<question>\" there); local only, never run spannercg setup or connect."
 
 # 2b. With a GCP project in $GCP_PROJECT, show its guard, fences and month-to-date cost.
 # A target that declines the session's project says so in docs/agents/no-session-gcp (first line: the reason); the status then does not run.

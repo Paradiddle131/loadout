@@ -106,7 +106,8 @@ fi
 
 # 3c. A local code graph for each clone beside this one that checks in a spannercg.json (the tool's project
 #     config): the pinned spannercg CLI and its MCP server, run through cloud/codegraph.sh, which keeps them local
-#     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index.
+#     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index. User scope, as
+#     multi-repo sessions start in the clones' parent, where no repo's .mcp.json loads; elsewhere it points to Grep.
 SPANNERCG_VERSION=0.1.19
 if ! ls "$(dirname "$ROOT")"/*/spannercg.json >/dev/null 2>&1; then
   command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (no clone opts in)"
