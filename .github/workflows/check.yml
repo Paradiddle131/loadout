@@ -33,6 +33,11 @@ jobs:
           curl -fsSL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           echo "$GITLEAKS_SHA256  gl.tgz" | sha256sum -c --quiet && mkdir -p ~/.local/bin && tar -xzf gl.tgz -C ~/.local/bin gitleaks
           ~/.local/bin/gitleaks git --no-banner --redact -v --log-opts="${{ github.event.pull_request.base.sha || github.event.before }}..HEAD" .
+      - name: playwright for the page tests
+        run: |
+          npm install --prefix ~/pw --no-save --no-audit --no-fund playwright@1.63.0
+          echo "NODE_PATH=$HOME/pw/node_modules" >> "$GITHUB_ENV"
+          ~/pw/node_modules/.bin/playwright install --with-deps chromium
       - run: >-
           uvx --from pytest==8.4.2 pytest -q -rs bin/tests cloud/skills/autopilot/scripts/tests cloud/gcp/tests
           cloud/githooks/tests cloud/hooks/tests skills/review/scripts/tests skills/experiment-preflight/scripts/tests
