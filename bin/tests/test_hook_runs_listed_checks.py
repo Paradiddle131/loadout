@@ -16,9 +16,9 @@ HOOK = ROOT / ".githooks/pre-commit"
 
 
 def listed_checks() -> list[str]:
-    """The first word of each bullet's backticked command under `## Checks`, before `Tests:`."""
+    """The first word of each bullet's backticked command under `## Checks`."""
     text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    section = text.split("## Checks", 1)[1].split("\nTests:", 1)[0]
+    section = text.split("## Checks", 1)[1].split("\n## ", 1)[0]
     return [m.group(1).split()[0] for m in re.finditer(r"^- `([^`]+)`", section, re.M)]
 
 

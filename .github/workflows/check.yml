@@ -1,0 +1,46 @@
+# This repo's checks and tests on every pull request and on main.
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # every main commit keeps its result
+env:
+  GITLEAKS_VERSION: 8.21.2
+  GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: 1
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the word budgets and the secret scan compare with the base
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: bin/check-plugins.sh
+      - run: bin/check-refs
+      - run: bin/check-word-budgets
+      - run: python3 cloud/githooks/check-process-ids.py --all
+      - run: bin/check-generic.sh
+      - name: gitleaks over the pushed commits
+        run: |
+          curl -fsSL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gl.tgz" | sha256sum -c --quiet && mkdir -p ~/.local/bin && tar -xzf gl.tgz -C ~/.local/bin gitleaks
+          ~/.local/bin/gitleaks git --no-banner --redact -v --log-opts="${{ github.event.pull_request.base.sha || github.event.before }}..HEAD" .
+      - name: playwright for the page tests
+        run: |
+          npm install --prefix ~/pw --no-save --no-audit --no-fund playwright@1.63.0
+          echo "NODE_PATH=$HOME/pw/node_modules" >> "$GITHUB_ENV"
+          ~/pw/node_modules/.bin/playwright install --with-deps chromium
+      - run: >-
+          uvx --from pytest==8.4.2 pytest -q -rs bin/tests cloud/skills/autopilot/scripts/tests cloud/gcp/tests
+          cloud/githooks/tests cloud/hooks/tests skills/review/scripts/tests skills/experiment-preflight/scripts/tests
+          skills/purge/scripts/tests
+      - run: node skills/report-kit/tests/scope.test.cjs && node skills/report-kit/tests/dialog.test.cjs
+      - run: npx -y @anthropic-ai/claude-code@2.1.353 plugin validate --strict .
