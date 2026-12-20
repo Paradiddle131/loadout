@@ -178,6 +178,7 @@ def tree(tmp_path: Path) -> dict[str, Path]:
     (root / "cloud/hooks").mkdir(parents=True)
     (root / "cloud/gcp").mkdir()
     shutil.copy(HOOKS / "session-start.sh", root / "cloud/hooks/session-start.sh")
+    shutil.copy(HOOKS.parent / "codegraph.sh", root / "cloud/codegraph.sh")
     (root / "cloud/memory.sh").write_text("exit 0\n")
     (root / "cloud/setup.sh").write_text("exit 0\n")
     (root / "cloud/plugins.txt").write_text("")
@@ -272,34 +273,42 @@ def test_session_start_lists_the_targets_waiting_labels(tree: dict[str, Path]) -
 
 
 def test_session_start_indexes_every_clone_for_the_code_graph_unless_switched_off(tree: dict[str, Path]) -> None:
-    calls = tree["home"] / "spannercg.calls"
+    calls, target = tree["home"] / "spannercg.calls", tree["target"]
     stub = tree["bin"] / "spannercg"
     stub.write_text(
         "#!/bin/sh\n"
-        f'[ "$1" = status ] || echo "$PWD $1 ${{SPANNERCG_SPANNER_PROJECT:-}}" >> {calls}\n'
-        '[ "$1" = status ] && [ -f .spannercg/done ] && echo \'{"index":{"state":"complete"}}\'\n'
-        '[ "$1" = index ] && mkdir -p .spannercg && touch .spannercg/done\n'
+        f'[ "$1" = status ] || echo "$1 ${{SPANNERCG_SPANNER_PROJECT:-}}${{SPANNERCG_REGISTRY_REPO_ID:-}}|$XDG_CONFIG_HOME" >> {calls}\n'
+        '[ "$1" = status ] && [ -f .spannercg/done ] && [ ! -f .spannercg/pending ] && echo \''
+        '{"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete"}}\'\n'
+        '[ "$1" = sync ] && [ ! -d .spannercg ] && exit 1\n'
+        '[ "$1" = index ] && mkdir -p .spannercg && touch .spannercg/done && rm -f .spannercg/pending\n'
         "exit 0\n"
     )
     stub.chmod(0o755)
-    out = start(tree, SPANNERCG_SPANNER_PROJECT="a-backend")
+    exclude = target / ".git/info/exclude"
+    exclude.write_text("*.log")  # no trailing newline
+    backend = {"SPANNERCG_SPANNER_PROJECT": "p", "SPANNERCG_REGISTRY_REPO_ID": "r", "XDG_CONFIG_HOME": str(tree["home"])}
+    out = start(tree, **backend)
     assert "cloud: code graph indexed: target." in out
-    assert calls.read_text().splitlines() == [f"{tree['target']} index "]  # no backend reaches spannercg
-    assert (tree["target"] / ".git/info/exclude").read_text().splitlines().count(".spannercg/") == 1
-    assert git(tree["target"], "status", "--porcelain") == ""  # the index stays out of git status
-    start(tree)
-    assert calls.read_text().splitlines()[1:] == [f"{tree['target']} sync "]
-    assert (tree["target"] / ".git/info/exclude").read_text().splitlines().count(".spannercg/") == 1
-    (tree["target"] / ".spannercg/done").unlink()  # a run killed mid-index
-    start(tree)
-    assert calls.read_text().splitlines()[2:] == [f"{tree['target']} index "]
+    assert calls.read_text().splitlines() == ["sync |/nonexistent", "index |/nonexistent"]  # no backend reaches it
+    assert exclude.read_text().splitlines() == ["*.log", ".spannercg/"]
+    assert git(target, "status", "--porcelain") == ""  # the index stays out of git status
+    rounds = [("fresh", ["sync"]), ("done", ["sync", "index"]), ("pending", ["sync", "index"])]
+    for cut, expected in rounds:  # a fresh index syncs; one cut mid-index or mid-sync is rebuilt
+        if cut == "done":
+            (target / ".spannercg/done").unlink()
+        if cut == "pending":
+            (target / ".spannercg/pending").touch()
+        calls.unlink()
+        assert "cloud: code graph indexed: target." in start(tree)
+        assert [c.split()[0] for c in calls.read_text().splitlines()] == expected
+    assert exclude.read_text().splitlines().count(".spannercg/") == 1
     calls.unlink()
+    claude = tree["bin"] / "claude"
+    claude.write_text(f'#!/bin/sh\necho "$*" >> {calls}\n')
+    claude.chmod(0o755)
     assert "code graph" not in start(tree, LOADOUT_CODEGRAPH="off")
-    config = tree["home"] / ".config/spannercg/config.json"
-    config.parent.mkdir(parents=True)
-    config.write_text("{}")
-    assert "code graph not indexed" in start(tree)
-    assert not calls.exists()
+    assert calls.read_text().splitlines() == ["mcp remove -s user spannercg"]
 
 
 def test_save_work_without_gitleaks_pushes_and_logs_it_unscanned(clone: Path, tmp_path: Path) -> None:

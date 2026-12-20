@@ -111,9 +111,9 @@ if [ "${LOADOUT_CODEGRAPH:-on}" = off ]; then
   command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (LOADOUT_CODEGRAPH=off)"
 elif command -v npm >/dev/null && command -v claude >/dev/null; then
   [ "$(spannercg --version 2>/dev/null)" = "$SPANNERCG_VERSION" ] ||
-    npm i -g --silent "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
-  claude mcp get spannercg >/dev/null 2>&1 ||
-    claude mcp add -s user spannercg -- spannercg serve --mcp >/dev/null 2>&1 || echo "spannercg: mcp add FAILED"
+    npm i -g --silent --ignore-scripts "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
+  claude mcp remove -s user spannercg >/dev/null 2>&1
+  claude mcp add -s user spannercg -- "$ROOT/cloud/codegraph.sh" serve --mcp >/dev/null 2>&1 || echo "spannercg: mcp add FAILED"
   echo "spannercg: $(spannercg --version 2>/dev/null || echo missing)"
 fi
 
