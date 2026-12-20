@@ -21,4 +21,4 @@ The pre-commit hook runs them (`git config core.hooksPath .githooks`; the cloud 
 - `bin/check-generic.sh`: no owner login, sibling repo name, date or issue number in shared content (extra words from `$GENERIC_DENY_FILE`);
 - `cloud/githooks/check-process-ids.py`: no issue, PR, phase or decision id on an added line (the other clones run it too; exemptions in `.process-ids`).
 
-`.github/workflows/check.yml` runs them and the tests on pull requests and main, whose ruleset requires its `check`; its test steps run locally as written.
+`.github/workflows/check.yml` runs them and the tests on pull requests and main; its test steps run locally as written.
