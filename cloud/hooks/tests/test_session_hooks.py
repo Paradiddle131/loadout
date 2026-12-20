@@ -274,18 +274,31 @@ def test_session_start_lists_the_targets_waiting_labels(tree: dict[str, Path]) -
 def test_session_start_indexes_every_clone_for_the_code_graph_unless_switched_off(tree: dict[str, Path]) -> None:
     calls = tree["home"] / "spannercg.calls"
     stub = tree["bin"] / "spannercg"
-    stub.write_text(f'#!/bin/sh\necho "$PWD $1" >> {calls}\n[ "$1" = index ] && mkdir -p .spannercg\nexit 0\n')
+    stub.write_text(
+        "#!/bin/sh\n"
+        f'[ "$1" = status ] || echo "$PWD $1 ${{SPANNERCG_SPANNER_PROJECT:-}}" >> {calls}\n'
+        '[ "$1" = status ] && [ -f .spannercg/done ] && echo \'{"index":{"state":"complete"}}\'\n'
+        '[ "$1" = index ] && mkdir -p .spannercg && touch .spannercg/done\n'
+        "exit 0\n"
+    )
     stub.chmod(0o755)
-    out = start(tree)
+    out = start(tree, SPANNERCG_SPANNER_PROJECT="a-backend")
     assert "cloud: code graph indexed: target." in out
-    assert calls.read_text().splitlines() == [f"{tree['target']} index"]
+    assert calls.read_text().splitlines() == [f"{tree['target']} index "]  # no backend reaches spannercg
     assert (tree["target"] / ".git/info/exclude").read_text().splitlines().count(".spannercg/") == 1
     assert git(tree["target"], "status", "--porcelain") == ""  # the index stays out of git status
     start(tree)
-    assert calls.read_text().splitlines()[1:] == [f"{tree['target']} sync"]
+    assert calls.read_text().splitlines()[1:] == [f"{tree['target']} sync "]
     assert (tree["target"] / ".git/info/exclude").read_text().splitlines().count(".spannercg/") == 1
+    (tree["target"] / ".spannercg/done").unlink()  # a run killed mid-index
+    start(tree)
+    assert calls.read_text().splitlines()[2:] == [f"{tree['target']} index "]
     calls.unlink()
     assert "code graph" not in start(tree, LOADOUT_CODEGRAPH="off")
+    config = tree["home"] / ".config/spannercg/config.json"
+    config.parent.mkdir(parents=True)
+    config.write_text("{}")
+    assert "code graph not indexed" in start(tree)
     assert not calls.exists()
 
 

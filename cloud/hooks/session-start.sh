@@ -53,13 +53,21 @@ if command -v dockerd >/dev/null && [ "$(id -u)" = 0 ] && ! docker info >/dev/nu
 fi
 
 # 2a. Index every clone for the local code graph cloud/setup.sh installs; its server follows later edits.
-if command -v spannercg >/dev/null && [ "${LOADOUT_CODEGRAPH:-on}" != off ]; then
+#     A run killed mid-index leaves a truncated index that sync keeps, so only a complete one is synced.
+#     With a Spanner backend set, index and sync publish to it: the variables are dropped, and a machine config skips it.
+sg() { env -u SPANNERCG_SPANNER_BACKEND -u SPANNERCG_SPANNER_PROJECT -u SPANNERCG_SPANNER_INSTANCE \
+  -u SPANNERCG_SPANNER_DATABASE -u SPANNERCG_SPANNER_ENDPOINT timeout 60 spannercg "$@"; }
+if [ "${LOADOUT_CODEGRAPH:-on}" = off ]; then
+  command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1
+elif [ -f "$HOME/.config/spannercg/config.json" ]; then
+  echo "cloud: code graph not indexed: ~/.config/spannercg/config.json names a Spanner backend"
+elif command -v spannercg >/dev/null; then
   indexed=""
   for g in "$(dirname "$ROOT")"/*/.git; do
     [ -d "$g" ] || continue
     r=$(dirname "$g")
     grep -qsx '.spannercg/' "$g/info/exclude" || { mkdir -p "$g/info" && echo '.spannercg/' >> "$g/info/exclude"; }
-    if (cd "$r" && if [ -d .spannercg ]; then timeout 120 spannercg sync; else timeout 120 spannercg index; fi) >/dev/null 2>&1
+    if (cd "$r" && if sg status --json 2>/dev/null | grep -q '"state":"complete"'; then sg sync; else sg index; fi) >/dev/null 2>&1
     then indexed="$indexed $(basename "$r")"; else echo "cloud: code graph index of $r failed"; fi
   done
   [ -z "$indexed" ] || echo "cloud: code graph indexed:$indexed. Ask spannercg_explore first, with projectPath set to the clone; local only, never run spannercg setup or connect."
