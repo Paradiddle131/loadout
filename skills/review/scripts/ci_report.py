@@ -104,13 +104,20 @@ def sizes(base: str) -> list[str]:
 
 
 def packages(base: str) -> list[str]:
-    def lock(ref: str) -> dict[str, str]:
+    def lock(ref: str) -> dict[str, list[str]]:
+        """Each name's versions: a split resolution locks one name more than once."""
         text = subprocess.run(["git", "show", f"{ref}:uv.lock"], capture_output=True, text=True).stdout
-        return {p["name"]: p.get("version", "?") for p in tomllib.loads(text).get("package", [])} if text else {}
+        out: dict[str, list[str]] = {}
+        for p in tomllib.loads(text).get("package", []) if text else []:
+            out.setdefault(p["name"], []).append(p.get("version", "?"))
+        return {n: sorted(v) for n, v in out.items()}
 
     a, b = lock(base), lock("HEAD")
-    moved = [f"{n} {a.get(n, '—')} → {b.get(n, '—')}" for n in sorted(a.keys() | b.keys()) if a.get(n) != b.get(n)]
-    return [f"{len(b)} locked packages ({len(b) - len(a):+d}): " + ", ".join(moved)] if moved else []
+    shown = lambda v: ", ".join(v) or "—"  # noqa: E731
+    moved = [f"{n} {shown(a.get(n, []))} → {shown(b.get(n, []))}" for n in sorted(a.keys() | b.keys())
+             if a.get(n) != b.get(n)]
+    count = lambda lk: sum(map(len, lk.values()))  # noqa: E731
+    return [f"{count(b)} locked packages ({count(b) - count(a):+d}): " + "; ".join(moved)] if moved else []
 
 
 def main() -> int:

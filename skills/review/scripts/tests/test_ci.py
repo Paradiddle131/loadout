@@ -37,7 +37,7 @@ def commit(repo: Path, files: dict[str, str]) -> str:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     r = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
-    git(r, "remote", "add", "origin", "https://github.com/example-owner/example-repo.git")
+    git(r, "remote", "add", "origin", "http://local_proxy@127.0.0.1:1234/git/example-owner/example-repo")
     monkeypatch.chdir(r)
     return r
 
@@ -52,6 +52,7 @@ def waiting(monkeypatch: pytest.MonkeyPatch, polls: list[list[dict]], required: 
     asked: list[str] = []
 
     def gh(path: str) -> object:
+        assert path.startswith("repos/example-owner/example-repo/"), path
         asked.append(path)
         if path.endswith("/check-runs?per_page=100"):
             return {"check_runs": polls.pop(0) if len(polls) > 1 else polls[0]}
@@ -101,14 +102,14 @@ def test_wait_gives_up_at_its_timeout(repo: Path, monkeypatch: pytest.MonkeyPatc
     assert ci_wait.main() == 1
 
 
-LOCK = '[[package]]\nname = "a"\nversion = "1.0"\n\n[[package]]\nname = "b"\nversion = "2.0"\n'
+LOCK = '[[package]]\nname = "a"\nversion = "1.0"\n\n[[package]]\nname = "a"\nversion = "2.0"\n\n[[package]]\nname = "b"\nversion = "2.0"\n'
 
 
 def test_report_measures_the_change_and_edits_its_own_comment(repo: Path, tmp_path: Path,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:
     base = commit(repo, {"src/m.py": "x = 1\n", "uv.lock": LOCK})
     commit(repo, {"src/m.py": "x = 1\ny = 2\n# a note\n",
-                  "uv.lock": LOCK.replace('"2.0"', '"2.1"') + '\n[[package]]\nname = "c"\nversion = "3"\n'})
+                  "uv.lock": LOCK.replace('"1.0"', '"1.1"').replace('name = "b"\nversion = "2.0"', 'name = "b"\nversion = "2.1"') + '\n[[package]]\nname = "c"\nversion = "3"\n'})
     (tmp_path / "junit").mkdir()
     (tmp_path / "junit/1.xml").write_text(
         '<testsuites><testsuite><testcase classname="t" name="ok" time="2"/>'
@@ -140,4 +141,4 @@ def test_report_measures_the_change_and_edits_its_own_comment(repo: Path, tmp_pa
     text = comments[0]["body"]
     assert "3 tests over 1 runners: 1 passed, 1 failed, 1 skipped" in text and "Failed: `t::bad`" in text
     assert "| code_lines | 1 | 2 | +1 (+100.0%) |" in text
-    assert "3 locked packages (+1): b 2.0 → 2.1, c — → 3" in text
+    assert "4 locked packages (+1): a 1.0, 2.0 → 1.1, 2.0; b 2.0 → 2.1; c — → 3" in text

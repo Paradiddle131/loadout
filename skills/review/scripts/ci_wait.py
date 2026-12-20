@@ -17,6 +17,10 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plan import repo_name  # noqa: E402  REVIEW_REPO, else any remote form, the cloud proxy's included
 
 DONE = {"success", "skipped", "neutral"}
 
@@ -52,8 +56,7 @@ def main() -> int:
     ap.add_argument("--check", action="append", default=[])
     ap.add_argument("--timeout", type=int, default=1800)
     a = ap.parse_args()
-    repo = re.sub(r"^.*github\.com[:/]|\.git$", "", subprocess.run(
-        ["git", "remote", "get-url", "origin"], check=True, capture_output=True, text=True).stdout.strip())
+    repo = repo_name()
     head = subprocess.run(["git", "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     names = set(a.check) or required(repo)
     deadline = time.monotonic() + a.timeout
