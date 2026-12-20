@@ -24,7 +24,8 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 ## 2. Stamp the gates
 
 - Merge the default branch in, push, and open the PR.
-- Run `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`. It runs them on the head and posts the gates record.
+- Run `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`: it posts the head's gates record.
+  Where CI runs every gate, pass `$R/scripts/ci_wait.py` as the command.
   An earlier gated head with no review record refuses it: record that round, or pass `--unreviewed` if no reviewer ran on it.
 - Red goes back to the author. No reviewer starts on red.
 - Depth none: go to step 6.
@@ -48,11 +49,11 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 - Give [`finding-verifier`](../../agents/finding-verifier.md), a fresh subagent, the brief and every lens report.
 - Its output is the round's verdict.
-- Record the verdict now (step 6), a FAIL included, before any fix is pushed.
+- Record the verdict now (step 6), a FAIL too, before pushing any fix.
 
 ## 5. Fix, capped
 
-- Fix each must-fix the `Blocking:` line lists. A fix closes every place the same defect occurs.
+- Fix each must-fix the `Blocking:` line lists. A fix closes every place the defect occurs.
 - Add a test only for a mistake someone could really make that no test catches.
 - A wording must-fix is fixed by cutting the claim. Swapping one number or absolute for another is no fix.
 - On a sensitive change, a fix round changes only what `Blocking:` lists.
@@ -74,12 +75,12 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 - Merge when both records pass on the PR's head, with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`. Start the merge in a separate command after `verdict.sh` exits 0.
 - The merge guard (`cloud/hooks/merge-guard.py`) checks both records.
-- Where the owner keeps the merge (a repo rule, the profile or their word), list the PR as ready.
+- Where the owner keeps the merge (by rule, profile or word), list the PR as ready.
 
 ## 8. File and brief
 
 - Write down each unfixed `pre-existing` or `unverified` finding by `RULES.md`. A parked item's must-fix findings stay in its packet.
 - The owner's brief opens with what needs them, in at most three plain lines: the decision, the recommendation and why.
-- Then link the sensitive landings, the rounds set below the floor (with the reason), and anything unreviewed.
+- Then link the sensitive landings, rounds below the floor (with the reason) and anything unreviewed.
 - A choice that weakens how a guardrail is enforced is a conflict packet on its issue, labelled `needs-owner` (`ways/guardrails.md`).
-- Before the owner sees the brief, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR. Fix what it confirms.
+- Before the owner sees the brief, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR; fix what it confirms.

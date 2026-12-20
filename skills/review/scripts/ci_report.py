@@ -50,11 +50,14 @@ def jobs(repo: str, run: str) -> list[str]:
     return out
 
 
+STATE = {"failure": "failed", "error": "error", "skipped": "skipped"}
+
+
 def junit(folder: str) -> dict:
     cases = []
     for f in sorted(Path(folder).rglob("*.xml")):
         for case in ET.parse(f).iter("testcase"):
-            state = next((c.tag for c in case if c.tag in ("failure", "error", "skipped")), "passed")
+            state = next((STATE[c.tag] for c in case if c.tag in STATE), "passed")
             cases.append((float(case.get("time") or 0), f"{case.get('classname')}::{case.get('name')}", state))
     return {"cases": cases, "files": len(list(Path(folder).rglob("*.xml")))}
 
@@ -74,7 +77,6 @@ def main_junit(repo: str) -> dict | None:
 def tests(now: dict, main: dict | None) -> list[str]:
     cases = now["cases"]
     count = {s: sum(1 for c in cases if c[2] == s) for s in ("passed", "failed", "error", "skipped")}
-    count["failed"] += sum(1 for c in cases if c[2] == "failure")
     spent = sum(c[0] for c in cases)
     line = f"{len(cases)} tests over {now['files']} runners: " + ", ".join(f"{v} {k}" for k, v in count.items() if v)
     line += f"; {spent:.0f} test seconds"
@@ -83,7 +85,7 @@ def tests(now: dict, main: dict | None) -> list[str]:
         line += f" ({len(cases) - len(main['cases']):+d} tests, {spent - before:+.0f} s against the default branch)"
     out = [line, "", "| Slowest | Seconds |", "|---|---:|"]
     out += [f"| `{name}` | {t:.1f} |" for t, name, _ in sorted(cases, reverse=True)[:5]]
-    bad = [name for _, name, s in cases if s in ("failure", "error")]
+    bad = [name for _, name, s in cases if s in ("failed", "error")]
     return out + ([f"Failed: `{n}`" for n in bad[:10]] if bad else [])
 
 
