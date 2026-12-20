@@ -120,7 +120,9 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     repo, run = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"]
-    body = [MARK, f"🤖 CI report for `{subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()}`"
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()) if "GITHUB_EVENT_PATH" in os.environ else {}
+    head = event.get("pull_request", {}).get("head", {}).get("sha", "HEAD")[:7]  # HEAD is the merge commit
+    body = [MARK, f"🤖 CI report for `{head}`"
             f" ([run]({os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/{repo}/actions/runs/{run}))", "",
             *jobs(repo, run), "", "**Tests**", "", *tests(junit(a.junit), main_junit(repo)), "",
             "**Size** (purge's trend measures, base against this head)", "", *sizes(a.base)]
