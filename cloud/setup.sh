@@ -104,6 +104,19 @@ if ! ~/.local/bin/gitleaks version 2>/dev/null | grep -qx "$GITLEAKS_VERSION"; t
   rm -f "$tgz"
 fi
 
+# 3c. A local code graph: the pinned spannercg CLI and its MCP server, which answers from a SQLite index
+#     per clone (no Spanner instance). The session-start hook builds the index. LOADOUT_CODEGRAPH=off removes it.
+SPANNERCG_VERSION=0.1.19
+if [ "${LOADOUT_CODEGRAPH:-on}" = off ]; then
+  command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (LOADOUT_CODEGRAPH=off)"
+elif command -v npm >/dev/null && command -v claude >/dev/null; then
+  [ "$(spannercg --version 2>/dev/null)" = "$SPANNERCG_VERSION" ] ||
+    npm i -g --silent "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
+  claude mcp get spannercg >/dev/null 2>&1 ||
+    claude mcp add -s user spannercg -- spannercg serve --mcp >/dev/null 2>&1 || echo "spannercg: mcp add FAILED"
+  echo "spannercg: $(spannercg --version 2>/dev/null || echo missing)"
+fi
+
 # 4. The target, for the session-start hook (multi-repo sessions skip repo hooks).
 [ -n "$REPO" ] && echo "$REPO" > ~/.claude/cloud-target
 

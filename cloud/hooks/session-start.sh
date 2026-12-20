@@ -52,6 +52,19 @@ if command -v dockerd >/dev/null && [ "$(id -u)" = 0 ] && ! docker info >/dev/nu
     echo "cloud: dockerd failed to start; see /tmp/dockerd.log"
 fi
 
+# 2a. Index every clone for the local code graph cloud/setup.sh installs; its server follows later edits.
+if command -v spannercg >/dev/null && [ "${LOADOUT_CODEGRAPH:-on}" != off ]; then
+  indexed=""
+  for g in "$(dirname "$ROOT")"/*/.git; do
+    [ -d "$g" ] || continue
+    r=$(dirname "$g")
+    grep -qsx '.spannercg/' "$g/info/exclude" || { mkdir -p "$g/info" && echo '.spannercg/' >> "$g/info/exclude"; }
+    if (cd "$r" && if [ -d .spannercg ]; then timeout 120 spannercg sync; else timeout 120 spannercg index; fi) >/dev/null 2>&1
+    then indexed="$indexed $(basename "$r")"; else echo "cloud: code graph index of $r failed"; fi
+  done
+  [ -z "$indexed" ] || echo "cloud: code graph indexed:$indexed. Ask spannercg_explore first, with projectPath set to the clone; local only, never run spannercg setup or connect."
+fi
+
 # 2b. With a GCP project in $GCP_PROJECT, show its guard, fences and month-to-date cost.
 # A target that declines the session's project says so in docs/agents/no-session-gcp (first line: the reason); the status then does not run.
 gcp_repo=${target:-${CLAUDE_PROJECT_DIR:-}}

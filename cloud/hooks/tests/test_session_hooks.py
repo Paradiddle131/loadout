@@ -1,4 +1,4 @@
-"""save-work.sh's secret scan and session-start.sh's GCP opt-out, in throwaway trees.
+"""save-work.sh's secret scan and session-start.sh's GCP opt-out and code-graph index, in throwaway trees.
 
 Run: uvx --from pytest==8.4.2 pytest -q cloud/hooks/tests
 """
@@ -269,6 +269,24 @@ def test_session_start_lists_the_targets_waiting_labels(tree: dict[str, Path]) -
     (tree["home"] / ".claude/cloud-target").write_text(str(tree["root"]) + "\n")
     script.write_text("echo SHOULD-NOT-RUN\n")
     assert "SHOULD-NOT-RUN" not in start(tree)  # the collection's own clone is no target of its scripts
+
+
+def test_session_start_indexes_every_clone_for_the_code_graph_unless_switched_off(tree: dict[str, Path]) -> None:
+    calls = tree["home"] / "spannercg.calls"
+    stub = tree["bin"] / "spannercg"
+    stub.write_text(f'#!/bin/sh\necho "$PWD $1" >> {calls}\n[ "$1" = index ] && mkdir -p .spannercg\nexit 0\n')
+    stub.chmod(0o755)
+    out = start(tree)
+    assert "cloud: code graph indexed: target." in out
+    assert calls.read_text().splitlines() == [f"{tree['target']} index"]
+    assert (tree["target"] / ".git/info/exclude").read_text().splitlines().count(".spannercg/") == 1
+    assert git(tree["target"], "status", "--porcelain") == ""  # the index stays out of git status
+    start(tree)
+    assert calls.read_text().splitlines()[1:] == [f"{tree['target']} sync"]
+    assert (tree["target"] / ".git/info/exclude").read_text().splitlines().count(".spannercg/") == 1
+    calls.unlink()
+    assert "code graph" not in start(tree, LOADOUT_CODEGRAPH="off")
+    assert not calls.exists()
 
 
 def test_save_work_without_gitleaks_pushes_and_logs_it_unscanned(clone: Path, tmp_path: Path) -> None:

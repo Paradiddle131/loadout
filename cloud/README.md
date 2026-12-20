@@ -19,7 +19,7 @@ The session-start hook reruns setup when `setup.sh` or `plugins.txt` changes. A 
 
 | Piece | Effect |
 |---|---|
-| [`setup.sh`](setup.sh) | installs this repo's plugins and the pinned ones in [`plugins.txt`](plugins.txt), writes `~/.claude/CLAUDE.md`, installs gitleaks, and runs the target's `docs/agents/cloud-setup.local.sh` if it has one |
+| [`setup.sh`](setup.sh) | installs this repo's plugins, the pinned ones in [`plugins.txt`](plugins.txt), writes `~/.claude/CLAUDE.md`, installs gitleaks and a local code graph (`LOADOUT_CODEGRAPH=off` skips it), and runs the target's `docs/agents/cloud-setup.local.sh` |
 | [`CLAUDE.md`](CLAUDE.md) | the cloud VM's known conditions |
 | [`hooks/`](hooks/hooks.json) | session start sets up the session; save-work pushes unsaved work to `claude/wip/*`; the merge guard requires passing gates and review records |
 | [`gcp/`](gcp/README.md) | keeps an attached GCP project at $0.00 |
