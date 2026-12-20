@@ -38,7 +38,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - Act on owner answers to `needs-owner` items: swap the label for `agent:ready`, or close.
    - Act on owner comments on agent PRs, one reply per thread. A fix to a merged PR is a new item, done first.
    - Resume an open agent PR with work left and no live claim, on its own head branch.
-   - A dependency bot's PRs: file one item for its minor and patch updates, landed on your own branch (steps 4–6); a major or `0.x` minor gets `needs-owner`.
+   - A dependency bot's PRs with no open item yet: file one for their minor and patch updates (steps 4–6, your own branch); a major or `0.x` minor is filed `needs-owner`.
 3. **Pick one item** from the queue, in order. Pickable: `agent:ready` or `agent:research`, no waiting label or live claim, no open PR for it, every `Blocked by` closed. Keep out of the Digest's `Owner lane`. Nothing pickable: step 8, then end.
 4. **Claim.** `$AP/scripts/claim.sh <n> [--wake <id>]`. The first call prints the wake id; pass it to every later call. Exit 2: another wake holds it. A claim lasts 3 hours or until a handoff; rerun to renew.
 5. **Do it.**
@@ -65,7 +65,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
 
 ## Steering
 
-Two lines at the top of the Digest issue, edited by the owner:
+Two lines at the top of the Digest issue, the owner's:
 - `Mode: paused | offline | full`. `paused` ends a wake at its next read; `offline` keeps off the live systems the profile names. The stricter of this and the routine prompt wins.
 - `Owner lane: <issues> — <path globs>`: the owner's own work, which wakes keep out of.
 
@@ -101,7 +101,7 @@ Never edit a gates or review record; post a new one.
 </details>
 ```
 
-The issue gets a short `🤖 Handoff` too: the PR link and its state.
+The issue gets a short `🤖 Handoff` too: the PR link and state.
 
 ## Local resume
 
