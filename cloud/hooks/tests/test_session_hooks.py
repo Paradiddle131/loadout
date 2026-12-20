@@ -1,10 +1,11 @@
-"""save-work.sh's secret scan and session-start.sh's GCP opt-out, in throwaway trees.
+"""save-work.sh's secret scan and session-start.sh's GCP opt-out and code-graph index, in throwaway trees.
 
 Run: uvx --from pytest==8.4.2 pytest -q cloud/hooks/tests
 """
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import shutil
@@ -178,6 +179,7 @@ def tree(tmp_path: Path) -> dict[str, Path]:
     (root / "cloud/hooks").mkdir(parents=True)
     (root / "cloud/gcp").mkdir()
     shutil.copy(HOOKS / "session-start.sh", root / "cloud/hooks/session-start.sh")
+    shutil.copy(HOOKS.parent / "codegraph.sh", root / "cloud/codegraph.sh")
     (root / "cloud/memory.sh").write_text("exit 0\n")
     (root / "cloud/setup.sh").write_text("exit 0\n")
     (root / "cloud/plugins.txt").write_text("")
@@ -269,6 +271,84 @@ def test_session_start_lists_the_targets_waiting_labels(tree: dict[str, Path]) -
     (tree["home"] / ".claude/cloud-target").write_text(str(tree["root"]) + "\n")
     script.write_text("echo SHOULD-NOT-RUN\n")
     assert "SHOULD-NOT-RUN" not in start(tree)  # the collection's own clone is no target of its scripts
+
+
+def spannercg_stub(tree: dict[str, Path], calls: Path) -> None:
+    """A spannercg that logs each run with any backend setting it sees, and keeps an index's state in files."""
+    stub = tree["bin"] / "spannercg"
+    stub.write_text(
+        "#!/bin/sh\n"
+        f'[ "$1" = status ] || echo "$1 ${{SPANNERCG_SPANNER_PROJECT:-}}${{SPANNERCG_REGISTRY_REPO_ID:-}}|$XDG_CONFIG_HOME" >> {calls}\n'
+        '[ "$1" = status ] && [ -f .spannercg/done ] && n=0 && { [ -f .spannercg/pending ] && n=1; } ; '
+        '[ "$1" = status ] && [ -f .spannercg/done ] && r=0 && { [ -f .spannercg/refs ] && r=1; } ; '
+        '[ "$1" = status ] && [ -f .spannercg/done ] && echo "{\\"pendingChanges\\":{\\"added\\":0,\\"modified\\":$n,'
+        '\\"removed\\":0},\\"index\\":{\\"state\\":\\"complete\\",\\"pendingRefs\\":$r}}"\n'
+        '[ "$1" = sync ] && [ ! -d .spannercg ] && exit 1\n'
+        '[ "$1" = index ] && mkdir -p .spannercg && touch .spannercg/done && rm -f .spannercg/pending .spannercg/refs\n'
+        '[ "$1" = prompt-hook ] && cat\n'
+        "exit 0\n"
+    )
+    stub.chmod(0o755)
+
+
+def test_session_start_indexes_only_the_clones_that_opt_in_to_the_code_graph(tree: dict[str, Path]) -> None:
+    calls, target = tree["home"] / "spannercg.calls", tree["target"]
+    spannercg_stub(tree, calls)
+    (target.parent / "other").mkdir()
+    git(target.parent / "other", "init", "-q")  # a clone without a spannercg.json
+    assert "code graph" not in start(tree)
+    assert not calls.exists()
+    (target / "spannercg.json").write_text("{}\n")
+    exclude = target / ".git/info/exclude"
+    exclude.write_text("*.log")  # no trailing newline
+    backend = {"SPANNERCG_SPANNER_PROJECT": "p", "SPANNERCG_REGISTRY_REPO_ID": "r", "XDG_CONFIG_HOME": str(tree["home"])}
+    out = start(tree, **backend)
+    assert "cloud: code graph indexed: target." in out
+    assert calls.read_text().splitlines() == ["sync |/nonexistent", "index |/nonexistent"]  # no backend reaches it
+    assert exclude.read_text().splitlines() == ["*.log", ".spannercg/"]
+    assert git(target, "status", "--porcelain") == "?? spannercg.json"  # the index stays out of git status
+    rounds = [("fresh", ["sync"]), ("done", ["sync", "index"]), ("pending", ["sync", "index"]), ("refs", ["sync", "index"])]
+    for cut, expected in rounds:  # a fresh index syncs; one cut mid-index or mid-sync is rebuilt
+        if cut == "done":
+            (target / ".spannercg/done").unlink()
+        if cut in ("pending", "refs"):
+            (target / ".spannercg" / cut).touch()
+        calls.unlink()
+        assert "cloud: code graph indexed: target." in start(tree)
+        assert [c.split()[0] for c in calls.read_text().splitlines()] == expected
+    assert exclude.read_text().splitlines().count(".spannercg/") == 1
+    calls.unlink()
+    out = start(tree, CLAUDE_PROJECT_DIR=str(target.parent / "other"))  # a session in a clone that does not opt in
+    assert "code graph" not in out
+    assert [c.split()[0] for c in calls.read_text().splitlines()] == ["sync"]
+
+
+def prompt_hook(tree: dict[str, Path], payload: str) -> subprocess.CompletedProcess[str]:
+    env = {**os.environ, "HOME": str(tree["home"]), "PATH": f"{tree['bin']}:/usr/bin:/bin"}
+    return subprocess.run(["bash", str(tree["root"] / "cloud/codegraph.sh"), "prompt-hook"], input=payload, env=env,
+                          capture_output=True, text=True, timeout=30)
+
+
+def test_the_prompt_hook_answers_only_for_the_opted_in_clone_and_never_fails(tree: dict[str, Path]) -> None:
+    target = tree["target"]
+    assert prompt_hook(tree, "{}").returncode == 0  # no spannercg: nothing runs
+    spannercg_stub(tree, tree["home"] / "spannercg.calls")
+    assert prompt_hook(tree, json.dumps({"prompt": "p", "cwd": str(tree["home"])})).stdout == ""  # no clone opts in
+    (target / "spannercg.json").write_text("{}\n")
+    (target / "sub").mkdir()
+    other = target.parent / "other"
+    (other / ".spannercg").mkdir(parents=True)  # an index left in a clone that does not opt in
+    git(other, "init", "-q")
+
+    def ask(cwd: Path) -> str:
+        return prompt_hook(tree, json.dumps({"prompt": "p", "cwd": str(cwd)})).stdout
+
+    assert json.loads(ask(tree["home"])) == {"prompt": "p", "cwd": str(target)}  # outside every clone
+    assert json.loads(ask(target / "sub"))["cwd"] == str(target / "sub")
+    assert ask(other) == ""
+    assert ask(other / ".spannercg") == ""
+    broken = prompt_hook(tree, "not json")
+    assert (broken.returncode, broken.stdout, broken.stderr) == (0, "", "")
 
 
 def test_save_work_without_gitleaks_pushes_and_logs_it_unscanned(clone: Path, tmp_path: Path) -> None:
