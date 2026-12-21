@@ -4,7 +4,7 @@ How a repo worked on by agents keeps its documents few and current.
 A repo adopts these with one line in its `CLAUDE.md`, where `<owner>/<collection>` is the GitHub repo holding your copy of this collection:
 
 ```markdown
-Ways of working: [ways](https://github.com/<owner>/<collection>/tree/main/ways) (on cloud, the `ways/` folder of the clone `~/.claude/CLAUDE.md` names); this file wins where it is more specific.
+Ways of working: [ways](https://github.com/<owner>/<collection>/tree/main/ways) (on cloud, the `ways/` folder of the collection's clone); this file wins where it is more specific.
 ```
 
 ## What lives where

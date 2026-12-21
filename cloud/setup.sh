@@ -118,40 +118,17 @@ fi
 
 # 3c. A local code graph for each clone beside this one that checks in a spannercg.json (the tool's project
 #     config): the pinned spannercg CLI and its MCP server, run through cloud/codegraph.sh, which keeps them local
-#     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index. Registered in user
-#     scope and in the .mcp.json of the clones' parent, where sessions start: a project thread loads no user scope.
+#     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index. User scope, as
+#     multi-repo sessions start in the clones' parent, where no repo's .mcp.json loads. A project thread loads no MCP
+#     server of this machine, neither user nor project scope: there agents run `cloud/codegraph.sh explore`.
 SPANNERCG_VERSION=0.1.19
-TOP=$(dirname "$ROOT")
-mcp_here() {  # $1 on|off: spannercg in $TOP/.mcp.json, approved in $TOP/.claude/settings.local.json
-  python3 - "$TOP" "$ROOT/cloud/codegraph.sh" "$1" <<'PY'
-import json, pathlib, sys
-top, cmd, on = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "on"
-for path, key, value in [(top / ".mcp.json", "mcpServers", {"command": cmd, "args": ["serve", "--mcp"]}),
-                         (top / ".claude/settings.local.json", "enabledMcpjsonServers", None)]:
-    d = json.loads(path.read_text() or "{}") if path.exists() else {}
-    got = d.get(key) or ({} if value else [])
-    if value:
-        got = {k: v for k, v in got.items() if k != "spannercg"} | ({"spannercg": value} if on else {})
-    else:
-        got = [n for n in got if n != "spannercg"] + (["spannercg"] if on else [])
-    d = d | {key: got} if got else {k: v for k, v in d.items() if k != key}
-    if d:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(d, indent=2) + "\n")
-    elif path.exists():
-        path.unlink()
-PY
-  [ $? = 0 ] || echo "spannercg: project scope FAILED"
-}
-if ! ls "$TOP"/*/spannercg.json >/dev/null 2>&1; then
-  mcp_here off
+if ! ls "$(dirname "$ROOT")"/*/spannercg.json >/dev/null 2>&1; then
   command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (no clone opts in)"
 elif command -v npm >/dev/null && command -v claude >/dev/null; then
   [ "$(spannercg --version 2>/dev/null)" = "$SPANNERCG_VERSION" ] ||
     npm i -g --silent --ignore-scripts "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
   claude mcp remove -s user spannercg >/dev/null 2>&1
   claude mcp add -s user spannercg -- "$ROOT/cloud/codegraph.sh" serve --mcp >/dev/null 2>&1 || echo "spannercg: mcp add FAILED"
-  mcp_here on
   echo "spannercg: $(spannercg --version 2>/dev/null || echo missing)"
 fi
 
