@@ -59,16 +59,30 @@ def test_a_merge_whose_records_cannot_be_read_is_refused(bin_: Path, method: lis
     assert "/merge" not in ran(bin_)
 
 
-@pytest.mark.parametrize("argv", [["pr", "merge", "7"], ["alias", "set", "land", "api -XPUT repos/o/r/pulls/$1/merge"]])
-def test_a_merge_with_no_pr_endpoint_is_refused(bin_: Path, argv: list[str]) -> None:
-    assert run(bin_, "gh", *argv).returncode == 1 and ran(bin_) == ""
+@pytest.mark.parametrize("argv", [["pr", "-R", "o/r", "merge", "7"], ["alias", "set", "p", "api -X PUT repos/o/r/$1/$2"],
+                                  ["alias", "import", "a.yml"], ["api", "-X", "POST", "repos/o/r/merges"],
+                                  ["api", "-X", "PUT", "repos/o/r/pulls/7/ccr/auto_merge"]])
+def test_a_merge_by_any_other_route_is_refused(bin_: Path, argv: list[str]) -> None:
+    out = run(bin_, "gh", *argv)
+    assert out.returncode == 1 and "merge-guard: refused" in out.stderr and argv[-1] not in ran(bin_)
+
+
+def test_a_defined_alias_is_refused(bin_: Path) -> None:
+    (bin_ / "real/gh").write_text(f'#!/bin/sh\necho "$*" >> {bin_}/ran\necho "land: api -X PUT repos/o/r/$1/$2"\n')
+    assert run(bin_, "gh", "land", "pulls/7", "merge").returncode == 1 and "pulls/7" not in ran(bin_)
 
 
 def test_a_checked_merge_goes_only_when_it_names_the_checked_head(passing: Path) -> None:
     merge = ["gh", "api", "-X", "PUT", "repos/o/r/pulls/7/merge"]
     assert run(passing, *merge).returncode == 1
     assert run(passing, *merge, "-f", f"sha={'b' * 40}").returncode == 1
-    assert run(passing, *merge, "-f", f"sha={HEAD}").returncode == 0 and f"sha={HEAD}" in ran(passing)
+    assert run(passing, *merge, "-f", f"commit_title=sha={HEAD}").returncode == 1
+    assert run(passing, *merge, "-f", f"sha={HEAD}", "-f", f"sha={'b' * 40}").returncode == 1
+    decoy = ["gh", "api", "-H", "X: repos/o/r/pulls/7/merge", "-X", "PUT", "repos/o/r/pulls/8/merge"]
+    assert run(passing, *decoy, "-f", f"sha={HEAD}").returncode == 1
+    assert ran(passing) == ""
+    assert run(passing, *merge, "-f", "merge_method=squash", "-f", f"sha={HEAD}").returncode == 0
+    assert f"sha={HEAD}" in ran(passing)
 
 
 def test_other_gh_calls_reach_the_real_gh_whatever_the_shim_dir_is_spelled(bin_: Path) -> None:
