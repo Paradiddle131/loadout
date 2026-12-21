@@ -72,8 +72,8 @@ else
   echo "plugins: claude CLI not found; read skills from the clone by path"
 fi
 
-# 3. Settings: no `attribution` key. Register hooks/settings-hooks.json in user settings (project threads skip a
-#    plugin's hooks), replacing any clone's earlier copy; drop hooks whose script is gone.
+# 3. Settings: no `attribution` key. Register hooks/settings-hooks.json in user settings, replacing any clone's
+#    earlier copy; drop hooks whose script is gone.
 python3 - "$CLOUD" <<'EOF'
 import json, os, pathlib, shlex, sys
 cloud, raw = sys.argv[1], pathlib.Path(sys.argv[1], "hooks/settings-hooks.json").read_text()
@@ -99,6 +99,13 @@ s["hooks"] = {e: ms for e, ms in hooks.items() if ms}
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(s, indent=2) + "\n")
 EOF
+
+# 3a. Project threads run no hooks, plugin or settings: the guards also run as PATH shims (cloud/shim.sh).
+mkdir -p ~/.local/bin
+for t in gh gcloud bq gsutil; do
+  [ -e ~/.local/bin/$t ] && [ ! -L ~/.local/bin/$t ] && { echo "shim: ~/.local/bin/$t is a real file; $t unguarded"; continue; }
+  ln -sfn "$CLOUD/shim.sh" ~/.local/bin/$t
+done
 
 # 3b. gitleaks for the pre-commit secret scan, pinned and checksum-checked.
 GITLEAKS_VERSION=8.21.2 GITLEAKS_SHA256=5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
@@ -144,7 +151,7 @@ cat "$CLOUD/setup.sh" "$CLOUD/plugins.txt" "$CLOUD/hooks/settings-hooks.json" ${
   "$(dirname "$ROOT")"/*/spannercg.json 2>/dev/null |
   sha256sum | cut -d' ' -f1 > ~/.claude/cloud-setup.stamp
 
-# 8. Run the session-start hook now: a project thread may not fire it, and a session started without this setup heals.
+# 8. Run the session-start hook now: a project thread never fires it, and a session started without this setup heals.
 if [ -z "${CLOUD_SETUP_REFRESH:-}" ]; then
   bash "$CLOUD/hooks/session-start.sh" </dev/null
   [ -z "${CLAUDECODE:-}" ] || echo "cloud setup: healed this session; read skills from the clone by path until the next session"

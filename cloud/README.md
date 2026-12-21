@@ -19,11 +19,12 @@ The session-start hook reruns setup when its inputs change, so a merged change r
 
 | Piece | Effect |
 |---|---|
-| [`setup.sh`](setup.sh) | installs this repo's plugins, the pinned ones in [`plugins.txt`](plugins.txt), writes `~/.claude/CLAUDE.md`, installs gitleaks and a local code graph ([`codegraph.sh`](codegraph.sh)), and runs the target's `docs/agents/cloud-setup.local.sh` |
+| [`setup.sh`](setup.sh) | installs the plugins (and [`plugins.txt`](plugins.txt)), `~/.claude/CLAUDE.md`, gitleaks and a code graph ([`codegraph.sh`](codegraph.sh)); runs the target's `docs/agents/cloud-setup.local.sh` |
 | [`CLAUDE.md`](CLAUDE.md) | the cloud VM's known conditions |
-| [`hooks/`](hooks/settings-hooks.json) | setup registers them in user settings and runs session start; save-work pushes unsaved work to `claude/wip/*`; the merge guard wants gates and review records |
+| [`hooks/`](hooks/settings-hooks.json) | session start (setup runs it too); save-work pushes unsaved work to `claude/wip/*`; the merge guard |
 | [`gcp/`](gcp/README.md) | keeps an attached GCP project at $0.00 |
-| [`githooks/`](githooks/pre-commit) | pre-commit checks in the other clones: no owner login, process id or secret in a commit |
+| [`shim.sh`](shim.sh) | the guards as `gh`, `gcloud`, `bq` and `gsutil` shims, for threads with no hooks |
+| [`githooks/`](githooks/pre-commit) | other clones' pre-commit: no owner login, process id or secret |
 | [`skills/`](skills/) | `autopilot`, `image-cache` |
 
 ## What a target repo declares
