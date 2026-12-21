@@ -58,3 +58,35 @@ def test_registers_this_clones_hooks_once_and_drops_another_clones(tmp_path: Pat
     assert run(tmp_path / "home", None) == first
     listed = json.loads((CLOUD / "hooks/settings-hooks.json").read_text().replace("${CLOUD}", str(CLOUD)))
     assert sorted(commands(first)) == sorted(commands(listed) + ["echo mine"])
+
+
+def test_project_scope_code_graph_comes_and_goes_and_keeps_other_entries(tmp_path: Path) -> None:
+    body = re.search(r"^mcp_here\(\) \{.*?^\}$", SETUP.read_text(), re.S | re.M)
+    assert body
+    local = tmp_path / ".claude/settings.local.json"
+    local.parent.mkdir()
+    local.write_text(json.dumps({"permissions": {"allow": ["Bash(ls)"]}}))
+    run_it = lambda arg: subprocess.run(["bash", "-c", f"{body.group(0)}\nmcp_here {arg}"], check=True,
+                                        env={**os.environ, "ROOT": "/c/loadout", "TOP": str(tmp_path)})
+    run_it("on")
+    run_it("on")
+    server = {"command": "/c/loadout/cloud/codegraph.sh", "args": ["serve", "--mcp"]}
+    assert json.loads((tmp_path / ".mcp.json").read_text()) == {"mcpServers": {"spannercg": server}}
+    assert json.loads(local.read_text())["enabledMcpjsonServers"] == ["spannercg"]
+    run_it("off")
+    assert not (tmp_path / ".mcp.json").exists()
+    assert json.loads(local.read_text()) == {"permissions": {"allow": ["Bash(ls)"]}}
+
+
+def test_rules_reach_home_and_the_clones_parent_but_not_over_a_file_of_someone_elses(tmp_path: Path) -> None:
+    root = tmp_path / "clones/loadout"
+    (root / "cloud").mkdir(parents=True)
+    (root / "cloud/memory.sh").write_text((CLOUD / "memory.sh").read_text())
+    theirs = tmp_path / "home/.claude/CLAUDE.md"
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text("mine\n")
+    env = {**os.environ, "HOME": str(tmp_path / "home")}
+    for _ in range(2):
+        subprocess.run(["bash", str(root / "cloud/memory.sh")], env=env, check=True, capture_output=True)
+    assert theirs.read_text() == "mine\n"
+    assert f"@{root}/RULES.md" in (tmp_path / "clones/CLAUDE.md").read_text().splitlines()
