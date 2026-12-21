@@ -129,18 +129,19 @@ top, cmd, on = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3] == "on"
 for path, key, value in [(top / ".mcp.json", "mcpServers", {"command": cmd, "args": ["serve", "--mcp"]}),
                          (top / ".claude/settings.local.json", "enabledMcpjsonServers", None)]:
     d = json.loads(path.read_text() or "{}") if path.exists() else {}
-    got = d.get(key, {} if value else [])
+    got = d.get(key) or ({} if value else [])
     if value:
         got = {k: v for k, v in got.items() if k != "spannercg"} | ({"spannercg": value} if on else {})
     else:
         got = [n for n in got if n != "spannercg"] + (["spannercg"] if on else [])
-    d = {k: v for k, v in (d | {key: got}).items() if v}
+    d = d | {key: got} if got else {k: v for k, v in d.items() if k != key}
     if d:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(d, indent=2) + "\n")
     elif path.exists():
         path.unlink()
 PY
+  [ $? = 0 ] || echo "spannercg: project scope FAILED"
 }
 if ! ls "$TOP"/*/spannercg.json >/dev/null 2>&1; then
   mcp_here off

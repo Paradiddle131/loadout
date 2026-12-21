@@ -65,7 +65,7 @@ def test_project_scope_code_graph_comes_and_goes_and_keeps_other_entries(tmp_pat
     assert body
     local = tmp_path / ".claude/settings.local.json"
     local.parent.mkdir()
-    local.write_text(json.dumps({"permissions": {"allow": ["Bash(ls)"]}}))
+    local.write_text(json.dumps(theirs := {"permissions": {"allow": ["Bash(ls)"]}, "includeCoAuthoredBy": False}))
     run_it = lambda arg: subprocess.run(["bash", "-c", f"{body.group(0)}\nmcp_here {arg}"], check=True,
                                         env={**os.environ, "ROOT": "/c/loadout", "TOP": str(tmp_path)})
     run_it("on")
@@ -75,7 +75,7 @@ def test_project_scope_code_graph_comes_and_goes_and_keeps_other_entries(tmp_pat
     assert json.loads(local.read_text())["enabledMcpjsonServers"] == ["spannercg"]
     run_it("off")
     assert not (tmp_path / ".mcp.json").exists()
-    assert json.loads(local.read_text()) == {"permissions": {"allow": ["Bash(ls)"]}}
+    assert json.loads(local.read_text()) == theirs
 
 
 def test_rules_reach_home_and_the_clones_parent_but_not_over_a_file_of_someone_elses(tmp_path: Path) -> None:

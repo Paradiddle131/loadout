@@ -8,8 +8,8 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 slug=$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#p')
 mark="<!-- Written by $ROOT/cloud/memory.sh; regenerated every session. -->"
 mkdir -p ~/.claude
-[ ! -L ~/.claude/CLAUDE.md ] || rm -f ~/.claude/CLAUDE.md # an older setup may have left a symlink into another clone
 for f in ~/.claude/CLAUDE.md "$(dirname "$ROOT")/CLAUDE.md"; do
+  [ ! -L "$f" ] || rm -f "$f" # an older setup may have left a symlink into another clone
   [ ! -e "$f" ] || head -1 "$f" | grep -q "^<!-- Written by .*/cloud/memory.sh;" || { echo "memory: $f is not ours; left as it is"; continue; }
   cat > "$f" <<MD
 $mark
