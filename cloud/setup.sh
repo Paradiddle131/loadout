@@ -108,6 +108,7 @@ fi
 #     config): the pinned spannercg CLI and its MCP server, run through cloud/codegraph.sh, which keeps them local
 #     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index. User scope, as
 #     multi-repo sessions start in the clones' parent, where no repo's .mcp.json loads; elsewhere it points to Grep.
+#     The index is built here too: project threads load neither the MCP server nor any plugin hook.
 SPANNERCG_VERSION=0.1.19
 if ! ls "$(dirname "$ROOT")"/*/spannercg.json >/dev/null 2>&1; then
   command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (no clone opts in)"
@@ -116,7 +117,7 @@ elif command -v npm >/dev/null && command -v claude >/dev/null; then
     npm i -g --silent --ignore-scripts "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
   claude mcp remove -s user spannercg >/dev/null 2>&1
   claude mcp add -s user spannercg -- "$ROOT/cloud/codegraph.sh" serve --mcp >/dev/null 2>&1 || echo "spannercg: mcp add FAILED"
-  echo "spannercg: $(spannercg --version 2>/dev/null || echo missing)"
+  echo "spannercg: $(spannercg --version 2>/dev/null || echo missing), indexed: $(bash "$ROOT/cloud/codegraph.sh" index-clones | xargs)"
 fi
 
 # 4. The target, for the session-start hook (multi-repo sessions skip repo hooks).
