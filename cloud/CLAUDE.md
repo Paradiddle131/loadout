@@ -8,7 +8,7 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - The environment's Setup field runs `cloud/setup.sh <target-repo>` (the [README](README.md) has the line). The session-start hook reruns it when the clone changed since the snapshot.
 - No `~/.claude/cloud-target` means setup did not run: run `bash <clone>/cloud/setup.sh <target-repo>` before other work, and tell the owner in the handoff.
 - A scheduled task that starts fresh sessions gets no repositories: its prompt must `add_repo` both repos, clone them and run the setup itself.
-- Skills load in place from the clone. A project thread runs no hook or MCP server: `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims; the code graph is `cloud/codegraph.sh explore`, so a brief on a repo with `.spannercg/` asks for one lookup before grep.
+- Skills, hooks and rules load in place from the clone. A project thread runs no hook or MCP server: `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims; the code graph is `cloud/codegraph.sh explore`, so a brief on a repo with `.spannercg/` asks for one lookup before grep.
 - A session with several repos starts in `/home/user` and skips their hooks and settings: `cd` into the target and read its `CLAUDE.md` yourself.
 - A target repo's own tools go in its `docs/agents/cloud-setup.local.sh`, which the setup runs.
 - Clones live at `/home/user/<repo>`; `$HOME` is `/root`. Install extra CLIs pinned in `~/.local/bin`.
@@ -22,7 +22,7 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - Write only to the owner's repos. An upstream bug goes in the owner's issue as a draft.
 - Commit statuses are refused, so gates and review records are PR comments (the `review` skill).
 - Merge with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`. The merge guard (`cloud/hooks/merge-guard.py`) refuses a Bash command that mentions `pr merge`, `pulls/<n>/merge`, `--no-verify` or `hooksPath=`: search with Grep, write such text with the Write tool, commit with `git commit -F <file>`.
-- Actions runs a repo's workflows; where it has none, run the fast gates in the session.
+- Actions runs a repo's push and PR workflows; where none runs every gate, run the fast gates in the session.
 
 **Containers**
 - Docker Hub rate-limits: `dockerd` pulls through `mirror.gcr.io`. Share heavy images through ghcr.io (the `image-cache` skill); plain `docker push` works there.
