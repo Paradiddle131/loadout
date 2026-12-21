@@ -19,6 +19,7 @@ def test_measure_splits_code_prose_and_tests():
     assert trend.measure("tests/test_mod.py", "def test_a():\n    pass\n")["tests"] == 1
     assert trend.measure("skills/x/SKILL.md", "one two three") == {"rules_words": 3}
     assert trend.measure("README.md", "one two") == {"doc_words": 2}
+    assert trend.measure("model/okf/terms/award.md", "one two") == {}  # a glossary kept as Markdown is data
     assert trend.measure("Makefile", ".PHONY: a\na: b\nb:\nX := 1\n") == {"targets": 2}
     make = "check: lint test\nlint:\ntest: export X := 1\ntest: lint\nup:\n"  # a variable line is no second target
     assert trend.measure("Makefile", make) == {"checks": 2, "targets": 2}

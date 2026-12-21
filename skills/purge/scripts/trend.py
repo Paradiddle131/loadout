@@ -34,7 +34,7 @@ from functools import cache
 from pathlib import Path
 from statistics import median
 
-VERSION = 7  # of the measures' definitions: raise it with any change to what they count (the page shows it)
+VERSION = 8  # of the measures' definitions: raise it with any change to what they count (the page shows it)
 ALLOW = {"doc_words": 10, "rules_words": 10, "test_ratio": 5, "comment_density": 20, "over_comment_budget": 0, "checks": 5,
          "copied_lines": 5, "gate_cpu": 50, "review_rounds": 2.0, "must_fix": 2.0}
 SHOWN = ("tests", "test_lines", "code_lines", "targets")  # they grow with the product: a status would flag feature work
@@ -49,6 +49,7 @@ COMMENT = {".py": "#", ".sh": "#", ".bash": "#", ".rb": "#", ".sql": "--", ".js"
            ".mjs": "//", ".ts": "//", ".tsx": "//", ".go": "//", ".rs": "//", ".java": "//"}
 TEST = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)test_[^/]*$|[._]test\.\w+$")
 RULES = re.compile(r"(^|/)(skills|agents|ways|\.claude|docs/agents)/|(^|/)(AGENTS|CLAUDE|RULES|REVIEW|SKILL)\.md$")
+DATA = re.compile(r"(^|/)okf/")  # an Open Knowledge Format bundle: records kept as Markdown, read by programs, not prose
 TEST_DEF = re.compile(r"^\s*(async\s+)?def test_|^\s*(it|test)\(", re.M)
 TARGET = re.compile(r"^([A-Za-z0-9_.-]+):(?!=)(.*)", re.M)
 VARIABLE = re.compile(r"^\s*(export\s+)?[A-Za-z_]\w*\s*[:+?!]?=")  # `name: VAR = x` sets a variable, adds no target
@@ -73,7 +74,7 @@ def measure(path: str, text: str) -> dict[str, int]:
     """One file's share of each measure."""
     name, ext = path.rsplit("/", 1)[-1], Path(path).suffix
     if ext == ".md":
-        return {"rules_words" if RULES.search(path) else "doc_words": words(text)}
+        return {} if DATA.search(path) else {"rules_words" if RULES.search(path) else "doc_words": words(text)}
     test = bool(TEST.search(path))
     m = makefile(text) if name == "Makefile" else {}
     if name.startswith(("check-", "check_")) and not test:
