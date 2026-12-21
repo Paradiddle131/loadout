@@ -8,11 +8,11 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - The environment's Setup field runs `cloud/setup.sh <target-repo>` (the [README](README.md) has the line). The session-start hook reruns it when the clone changed since the snapshot.
 - No `~/.claude/cloud-target` means setup did not run: run `bash <clone>/cloud/setup.sh <target-repo>` before other work, and tell the owner in the handoff.
 - A scheduled task that starts fresh sessions gets no repositories: its prompt must `add_repo` both repos, clone them and run the setup itself.
-- Skills, hooks and rules load in place from the clone, so each session reads the fresh version.
+- Skills, hooks and rules load in place from the clone. A project thread loads only skills and agents; there `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims.
 - A session with several repos starts in `/home/user` and skips their hooks and settings: `cd` into the target and read its `CLAUDE.md` yourself.
 - A target repo's own tools go in its `docs/agents/cloud-setup.local.sh`, which the setup runs.
 - Clones live at `/home/user/<repo>`; `$HOME` is `/root`. Install extra CLIs pinned in `~/.local/bin`.
-- Snapshots keep files, not processes: `dockerd`, Postgres and Compose start fresh. The session-start hook starts `dockerd`.
+- Snapshots keep files, not processes; setup and the session-start hook start `dockerd`.
 
 **GitHub**
 - REST only: `gh pr` and `gh issue` fail (GraphQL is refused). Use `gh api`, paging by hand with `&page=N`; `--paginate` and `search/` are refused.
@@ -30,7 +30,6 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - `docker build` steps that reach PyPI or npm fail TLS: build with `--network host`, the proxy build args, and `/root/.ccr/ca-bundle.crt` as a BuildKit secret.
 - A stale `/var/run/docker.pid` stops `dockerd`: remove it when its pid is gone. `/tmp/dockerd.log` says why it failed.
 - kind runs here with kubelet `failCgroupV1: false` and containerd `restrict_oom_score_adj = true`; its nodes need a relay to the proxy and its CA.
-- PostgreSQL 16 and Redis are installed but stopped (`service postgresql start`).
 
 **Network**
 - A blocked host answers `403` with `x-deny-reason: host_not_allowed`. Only the user can change the allowlist; say so in the handoff.

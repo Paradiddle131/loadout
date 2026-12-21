@@ -16,3 +16,4 @@ What the `review` skill's `tier.sh` reads for a change to this collection. Every
 - `bin/**` — the collection's own checks
 - `bin/friction` — posts from every session to this collection's tracker; lenses: leak-hunter
 - `cloud/hooks/merge-guard.py` — the merge guard every landing passes; lenses: control-prober
+- `cloud/shim.sh` — the merge and $0 guards in project threads, which run no hooks; lenses: control-prober
