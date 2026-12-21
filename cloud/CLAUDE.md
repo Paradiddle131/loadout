@@ -8,7 +8,7 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - The environment's Setup field runs `cloud/setup.sh <target-repo>` (the [README](README.md) has the line). The session-start hook reruns it when the clone changed since the snapshot.
 - No `~/.claude/cloud-target` means setup did not run: run `bash <clone>/cloud/setup.sh <target-repo>` before other work, and tell the owner in the handoff.
 - A scheduled task that starts fresh sessions gets no repositories: its prompt must `add_repo` both repos, clone them and run the setup itself.
-- Skills, hooks and rules load in place from the clone. A project thread loads only skills and agents; there `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims.
+- Skills, hooks and rules load in place from the clone. A project thread runs no hook or MCP server here: `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims; the code graph is `cloud/codegraph.sh explore`.
 - A session with several repos starts in `/home/user` and skips their hooks and settings: `cd` into the target and read its `CLAUDE.md` yourself.
 - A target repo's own tools go in its `docs/agents/cloud-setup.local.sh`, which the setup runs.
 - Clones live at `/home/user/<repo>`; `$HOME` is `/root`. Install extra CLIs pinned in `~/.local/bin`.
@@ -18,7 +18,6 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - REST only: `gh pr` and `gh issue` fail (GraphQL is refused). Use `gh api`, paging by hand with `&page=N`; `--paginate` and `search/` are refused.
 - `gh api ... -F body=@file.md` (capital `F`) reads the file.
 - `gh auth status` can report a failed login while `gh api` works.
-- Draft to ready: the MCP `update_pull_request` with `draft: false`.
 - Agent writes go out under the owner's account; a bot comment starts with `🤖`.
 - Write only to the owner's repos. An upstream bug goes in the owner's issue as a draft.
 - Commit statuses are refused, so gates and review records are PR comments (the `review` skill).

@@ -19,7 +19,7 @@ The session-start hook reruns setup when its inputs change, so a merged change r
 
 | Piece | Effect |
 |---|---|
-| [`setup.sh`](setup.sh) | installs the plugins (and [`plugins.txt`](plugins.txt)), `~/.claude/CLAUDE.md`, gitleaks and a code graph ([`codegraph.sh`](codegraph.sh)); runs the target's `docs/agents/cloud-setup.local.sh` |
+| [`setup.sh`](setup.sh) | installs the plugins (and [`plugins.txt`](plugins.txt)), the rules in the clones' parent's `CLAUDE.md` ([`memory.sh`](memory.sh)), gitleaks and a code graph ([`codegraph.sh`](codegraph.sh)); runs the target's `docs/agents/cloud-setup.local.sh` |
 | [`CLAUDE.md`](CLAUDE.md) | the cloud VM's known conditions |
 | [`hooks/`](hooks/settings-hooks.json) | session start (setup runs it too); save-work pushes unsaved work to `claude/wip/*`; the merge guard |
 | [`gcp/`](gcp/README.md) | keeps an attached GCP project at $0.00 |

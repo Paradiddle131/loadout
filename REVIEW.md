@@ -10,7 +10,7 @@ What the `review` skill's `tier.sh` reads for a change to this collection. Every
 - `skills/delegating/**` — how work is handed out and checked
 - `skills/debrief/**` — what the owner is shown of merges only reviewers read; lenses: claims-auditor
 - `cloud/setup.sh` — runs as root at every cloud session start
-- `cloud/memory.sh` — writes the user-level instructions
+- `cloud/memory.sh` — writes the rules every cloud session loads
 - `cloud/gcp/**` — the spend guard and its fences; lenses: control-prober
 - `cloud/skills/autopilot/**` — what an unattended run may do and merge
 - `bin/**` — the collection's own checks

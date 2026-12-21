@@ -1,6 +1,6 @@
 # Standing rules
 
-Rules for any repo and machine. Import them from `~/.claude/CLAUDE.md` (`@<clone>/RULES.md`); `cloud/setup.sh` does it on cloud.
+Rules for any repo and machine. Import them from `~/.claude/CLAUDE.md` (`@<clone>/RULES.md`); `cloud/memory.sh` inlines them.
 A repo's own `CLAUDE.md` or `AGENTS.md` wins where it is more specific. A rule naming a skill applies where the skill is installed.
 
 ## Work
