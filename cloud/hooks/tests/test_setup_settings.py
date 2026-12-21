@@ -89,31 +89,3 @@ def test_rules_text_reaches_the_clones_parent_but_never_through_a_link_to_someon
     home.write_text("my own\n")
     memory()
     assert home.read_text() == "my own\n"
-
-
-def test_the_code_graph_tools_own_agent_block_reaches_the_clones_parent_only_where_a_clone_opts_in(tmp_path: Path) -> None:
-    root, bin_dir = tmp_path / "clones/loadout", tmp_path / "pkg/dist/bin"
-    (root / "cloud").mkdir(parents=True)
-    for part in ("RULES.md", "FEEDBACK.md", "cloud/CLAUDE.md"):
-        (root / part).write_text(f"text of {part}\n")
-    (root / "cloud/memory.sh").write_text((CLOUD / "memory.sh").read_text())
-    (tmp_path / "pkg/dist/installer").mkdir(parents=True)
-    (tmp_path / "pkg/dist/installer/instructions-template.js").write_text('exports.SPANNERCG_INSTRUCTIONS_BLOCK = "run `spannercg explore x` first";\n')
-    bin_dir.mkdir()
-    (bin_dir / "spannercg").write_text("#!/bin/sh\n")
-    (bin_dir / "spannercg").chmod(0o755)
-    env = {**os.environ, "HOME": str(tmp_path / "home"), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
-    parent = tmp_path / "clones/CLAUDE.md"
-    memory = lambda: subprocess.run(["bash", str(root / "cloud/memory.sh")], check=True, capture_output=True, env=env)
-    memory()
-    assert "explore x" not in parent.read_text()
-    (tmp_path / "clones/app").mkdir()
-    (tmp_path / "clones/app/spannercg.json").write_text("{}\n")
-    memory()
-    assert f"run `{root}/cloud/codegraph.sh explore x` first" in parent.read_text().splitlines()  # kept local
-    tools = tmp_path / "tools"  # neither node nor spannercg: the rules still come, without the block
-    tools.mkdir()
-    for name in ("dirname", "ls", "readlink", "cat", "head", "grep", "rm", "sed", "git"):
-        (tools / name).symlink_to(shutil.which(name))
-    subprocess.run([shutil.which("bash"), str(root / "cloud/memory.sh")], check=True, capture_output=True, env={**env, "PATH": str(tools)})
-    assert "text of RULES.md" in parent.read_text() and "explore x" not in parent.read_text()

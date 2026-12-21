@@ -8,7 +8,7 @@ An unattended run follows its routine prompt and the target repo's `docs/agents/
 - The environment's Setup field runs `cloud/setup.sh <target-repo>` (the [README](README.md) has the line). The session-start hook reruns it when the clone changed since the snapshot.
 - No `~/.claude/cloud-target` means setup did not run: run `bash <clone>/cloud/setup.sh <target-repo>` before other work, and tell the owner in the handoff.
 - A scheduled task that starts fresh sessions gets no repositories: its prompt must `add_repo` both repos, clone them and run the setup itself.
-- Skills, hooks and rules load in place from the clone. A project thread runs no hook or MCP server: `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims; the code graph is `cloud/codegraph.sh explore`, so a brief on a repo with `.spannercg/` asks for one lookup before grep.
+- Skills, hooks and rules load in place from the clone. A project thread runs no hook or MCP server: `gh`, `gcloud`, `bq` and `gsutil` run the guards as shims.
 - A session with several repos starts in `/home/user` and skips their hooks and settings: `cd` into the target and read its `CLAUDE.md` yourself.
 - A target repo's own tools go in its `docs/agents/cloud-setup.local.sh`, which the setup runs.
 - Clones live at `/home/user/<repo>`; `$HOME` is `/root`. Install extra CLIs pinned in `~/.local/bin`.
