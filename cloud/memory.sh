@@ -19,10 +19,11 @@ fi
   echo "<!-- Written by $ROOT/cloud/memory.sh; regenerated every session. -->"
   echo "The collection of skills, ways and rules below is cloned at \`$ROOT\`${slug:+ (\`$slug\` on GitHub)}; its relative links start there."
   for part in RULES.md FEEDBACK.md cloud/CLAUDE.md; do printf '\n'; cat "$ROOT/$part"; done
-  # spannercg's own agent block, which `spannercg install` would write to ~/.claude/CLAUDE.md, where threads never look.
+  # spannercg's own agent block, which `spannercg install` would write to ~/.claude/CLAUDE.md, where threads never look,
+  # with its shell command run through cloud/codegraph.sh, which keeps the graph local.
   if ls "$(dirname "$ROOT")"/*/spannercg.json >/dev/null 2>&1 && bin=$(readlink -f "$(command -v spannercg)") &&
     block=$(node -e 'process.stdout.write(require(process.argv[1]).SPANNERCG_INSTRUCTIONS_BLOCK)' \
       "$(dirname "$bin")/../installer/instructions-template.js" 2>/dev/null); then
-    printf '\n%s\n' "$block"
+    printf '\n%s\n' "${block//\`spannercg /\`$ROOT/cloud/codegraph.sh }"
   fi
 } > "$f"
