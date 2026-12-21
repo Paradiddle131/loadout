@@ -20,7 +20,7 @@ target=$(cat ~/.claude/cloud-target 2>/dev/null)
 
 # 1e. Re-run cloud/setup.sh when its inputs differ from the stamp it wrote, so a merged change reaches this session.
 setup_stamp() { cat "$ROOT/cloud/setup.sh" "$ROOT/cloud/plugins.txt" "$ROOT/cloud/hooks/settings-hooks.json" ${target:+"$target/docs/agents/cloud-setup.local.sh"} \
-  "$(dirname "$ROOT")"/*/spannercg.json 2>/dev/null | sha256sum | cut -d' ' -f1; }
+  2>/dev/null | sha256sum | cut -d' ' -f1; }
 if [ -n "$target" ] && [ "$(setup_stamp)" != "$(cat ~/.claude/cloud-setup.stamp 2>/dev/null)" ]; then
   if CLOUD_SETUP_REFRESH=1 timeout 200 bash "$ROOT/cloud/setup.sh" "$(basename "$target")" >/tmp/cloud-setup-refresh.log 2>&1; then
     echo "cloud: cloud/setup.sh changed since this environment's snapshot; re-ran it (/tmp/cloud-setup-refresh.log)"
@@ -52,26 +52,6 @@ if command -v dockerd >/dev/null && [ "$(id -u)" = 0 ] && ! docker info >/dev/nu
   docker info >/dev/null 2>&1 && echo "cloud: dockerd started" ||
     echo "cloud: dockerd failed to start; see /tmp/dockerd.log"
 fi
-
-# 2a. Index each clone that checks in a spannercg.json, for the code graph cloud/setup.sh installs; its server
-#     follows later edits. A run cut mid-index or mid-sync leaves changes no later sync applies, so a clone short of
-#     fresh is rebuilt.
-sg() { timeout 60 "$ROOT/cloud/codegraph.sh" "$@" >/dev/null 2>&1; }
-fresh() { case $(timeout 60 "$ROOT/cloud/codegraph.sh" status --json 2>/dev/null) in
-  *'"pendingChanges":{"added":0,"modified":0,"removed":0}'*'"state":"complete","pendingRefs":0'*) ;; *) return 1 ;; esac; }
-indexed=""
-for c in "$(dirname "$ROOT")"/*/spannercg.json; do
-  r=$(dirname "$c") g="$r/.git" x="$r/.git/info/exclude"
-  [ -d "$g" ] && command -v spannercg >/dev/null || continue
-  if ! grep -qsx '.spannercg/' "$x"; then
-    mkdir -p "$g/info"; [ -s "$x" ] && [ -n "$(tail -c1 "$x")" ] && echo >> "$x"; echo '.spannercg/' >> "$x"
-  fi
-  if (cd "$r" && { sg sync; fresh || { sg index && fresh; }; })
-  then indexed="$indexed $(basename "$r")"; else echo "cloud: code graph index of $r failed"; fi
-done
-# The nudge goes only to a session that starts in an opted-in clone or outside every clone.
-top=$(git -C "${CLAUDE_PROJECT_DIR:-$PWD}" rev-parse --show-toplevel 2>/dev/null)
-[ -z "$indexed" ] || { [ -n "$top" ] && [ ! -f "$top/spannercg.json" ]; } || echo "cloud: code graph indexed:$indexed. Ask spannercg_explore first, with projectPath set to the clone (without the tool: spannercg explore \"<question>\" there); local only, never run spannercg setup or connect."
 
 # 2b. With a GCP project in $GCP_PROJECT, show its guard, fences and month-to-date cost.
 # A target that declines the session's project says so in docs/agents/no-session-gcp (first line: the reason); the status then does not run.

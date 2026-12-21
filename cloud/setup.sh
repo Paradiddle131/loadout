@@ -116,21 +116,8 @@ if ! ~/.local/bin/gitleaks version 2>/dev/null | grep -qx "$GITLEAKS_VERSION"; t
   rm -f "$tgz"
 fi
 
-# 3c. A local code graph for each clone beside this one that checks in a spannercg.json (the tool's project
-#     config): the pinned spannercg CLI and its MCP server, run through cloud/codegraph.sh, which keeps them local
-#     (a SQLite index per clone, no Spanner instance). The session-start hook builds the index. User scope, as
-#     multi-repo sessions start in the clones' parent, where no repo's .mcp.json loads. A project thread loads no MCP
-#     server of this machine, neither user nor project scope: there agents run `cloud/codegraph.sh explore`.
-SPANNERCG_VERSION=0.1.19
-if ! ls "$(dirname "$ROOT")"/*/spannercg.json >/dev/null 2>&1; then
-  command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed (no clone opts in)"
-elif command -v npm >/dev/null && command -v claude >/dev/null; then
-  [ "$(spannercg --version 2>/dev/null)" = "$SPANNERCG_VERSION" ] ||
-    npm i -g --silent --ignore-scripts "@google-cloud/spannercg@$SPANNERCG_VERSION" >/dev/null 2>&1 || echo "spannercg: install FAILED"
-  claude mcp remove -s user spannercg >/dev/null 2>&1
-  claude mcp add -s user spannercg -- "$ROOT/cloud/codegraph.sh" serve --mcp >/dev/null 2>&1 || echo "spannercg: mcp add FAILED"
-  echo "spannercg: $(spannercg --version 2>/dev/null || echo missing)"
-fi
+# 3c. Drop the code graph server an older setup registered.
+command -v claude >/dev/null && claude mcp remove -s user spannercg >/dev/null 2>&1 && echo "spannercg: removed"
 
 # 4. The target, for the session-start hook (multi-repo sessions skip repo hooks).
 [ -n "$REPO" ] && echo "$REPO" > ~/.claude/cloud-target
@@ -149,8 +136,7 @@ fi
 
 # 7. The stamp; keep its inputs in step with setup_stamp in cloud/hooks/session-start.sh.
 cat "$CLOUD/setup.sh" "$CLOUD/plugins.txt" "$CLOUD/hooks/settings-hooks.json" ${REPO:+"$REPO/docs/agents/cloud-setup.local.sh"} \
-  "$(dirname "$ROOT")"/*/spannercg.json 2>/dev/null |
-  sha256sum | cut -d' ' -f1 > ~/.claude/cloud-setup.stamp
+  2>/dev/null | sha256sum | cut -d' ' -f1 > ~/.claude/cloud-setup.stamp
 
 # 8. Run the session-start hook now: a project thread never fires it, and a session started without this setup heals.
 if [ -z "${CLOUD_SETUP_REFRESH:-}" ]; then
