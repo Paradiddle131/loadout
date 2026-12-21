@@ -61,7 +61,9 @@ def test_a_merge_whose_records_cannot_be_read_is_refused(bin_: Path, method: lis
 
 @pytest.mark.parametrize("argv", [["pr", "-R", "o/r", "merge", "7"], ["alias", "set", "p", "api -X PUT repos/o/r/$1/$2"],
                                   ["alias", "import", "a.yml"], ["api", "-X", "POST", "repos/o/r/merges"],
-                                  ["api", "-X", "PUT", "repos/o/r/pulls/7/ccr/auto_merge"]])
+                                  ["api", "-X", "PUT", "repos/o/r/pulls/7/ccr/auto_merge"],
+                                  ["--help=false", "alias", "set", "q", "api -X PUT repos/o/r/$2/$3"],
+                                  ["-R", "o/r", "pr", "merge", "7"]])
 def test_a_merge_by_any_other_route_is_refused(bin_: Path, argv: list[str]) -> None:
     out = run(bin_, "gh", *argv)
     assert out.returncode == 1 and "merge-guard: refused" in out.stderr and argv[-1] not in ran(bin_)

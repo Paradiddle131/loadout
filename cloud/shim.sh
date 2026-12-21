@@ -8,8 +8,8 @@ real=$(type -ap "$me" | while read -r c; do [ "$(readlink -f "$c")" = "$cloud/sh
 [ -n "$real" ] || { echo "$me: not installed" >&2; exit 127; }
 if [ "$me" = gh ]; then
   refuse() { echo "merge-guard: refused: $1; merge with $cloud/skills/autopilot/scripts/merge.sh <pr>." >&2; exit 1; }
-  # Aliases can hide a merge: none are made or run here.
-  case "${1:-}" in alias) case "${2:-}" in set|import) refuse "a gh alias can hide a merge";; esac;; api) ;;
+  # The command word must come first, and aliases can hide a merge: none are made or run here.
+  case "${1:-}" in --version) ;; -*) refuse "put the gh command before its flags";; alias) case "${2:-}" in set|import) refuse "a gh alias can hide a merge";; esac;; api) ;;
     *) "$real" alias list 2>/dev/null | grep -q "^${1:-}:" && refuse "a gh alias can hide a merge";; esac
   merge="" sha="" mentions=0
   for a in "$@"; do
