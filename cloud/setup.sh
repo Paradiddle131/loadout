@@ -72,11 +72,14 @@ else
   echo "plugins: claude CLI not found; read skills from the clone by path"
 fi
 
-# 3. Settings: no `attribution` key. Drop hook entries whose script is gone, and this collection's own
-#    hook scripts from any clone (the cloud plugin registers them now, so they would run twice).
-python3 - <<'EOF'
-import json, os, pathlib, shlex
-OWN = ("/cloud/hooks/session-start.sh", "/cloud/hooks/save-work.sh", "/cloud/gcp/guard.py")
+# 3. Settings: no `attribution` key. Register hooks/settings-hooks.json in user settings (project threads skip a
+#    plugin's hooks), replacing any clone's earlier copy; drop hooks whose script is gone.
+python3 - "$CLOUD" <<'EOF'
+import json, os, pathlib, shlex, sys
+cloud, raw = sys.argv[1], pathlib.Path(sys.argv[1], "hooks/settings-hooks.json").read_text()
+load = lambda root: json.loads(raw.replace("${CLOUD}", root))["hooks"]
+ours = load(cloud)
+own = tuple(shlex.split(h["command"])[1] for ms in load("/cloud").values() for m in ms for h in m["hooks"])  # any clone's
 p = pathlib.Path.home() / ".claude/settings.json"
 s = json.loads(p.read_text()) if p.exists() and p.read_text().strip() else {}
 if s.get("attribution") == {"commit": "", "pr": "", "sessionUrl": False}:
@@ -84,13 +87,15 @@ if s.get("attribution") == {"commit": "", "pr": "", "sessionUrl": False}:
 def alive(h):
     words = shlex.split(h.get("command", ""))
     scripts = [w for w in words[1:2] if w.startswith("/")]
-    return not scripts or (os.path.exists(scripts[0]) and not scripts[0].endswith(OWN))
-for event, matchers in list(s.get("hooks", {}).items()):
+    return not scripts or (os.path.exists(scripts[0]) and not scripts[0].endswith(own))
+hooks = s.setdefault("hooks", {})
+for event, matchers in list(hooks.items()):
     for m in matchers:
         m["hooks"] = [h for h in m.get("hooks", []) if alive(h)]
-    s["hooks"][event] = [m for m in matchers if m["hooks"]]
-    if not s["hooks"][event]:
-        del s["hooks"][event]
+    hooks[event] = [m for m in matchers if m["hooks"]]
+for event, matchers in ours.items():
+    hooks.setdefault(event, []).extend(matchers)
+s["hooks"] = {e: ms for e, ms in hooks.items() if ms}
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(s, indent=2) + "\n")
 EOF
@@ -135,14 +140,14 @@ if [ -n "$REPO" ] && [ -f "$REPO/docs/agents/cloud-setup.local.sh" ]; then
 fi
 
 # 7. The stamp; keep its inputs in step with setup_stamp in cloud/hooks/session-start.sh.
-cat "$CLOUD/setup.sh" "$CLOUD/plugins.txt" ${REPO:+"$REPO/docs/agents/cloud-setup.local.sh"} \
+cat "$CLOUD/setup.sh" "$CLOUD/plugins.txt" "$CLOUD/hooks/settings-hooks.json" ${REPO:+"$REPO/docs/agents/cloud-setup.local.sh"} \
   "$(dirname "$ROOT")"/*/spannercg.json 2>/dev/null |
   sha256sum | cut -d' ' -f1 > ~/.claude/cloud-setup.stamp
 
-# 8. Heal a session that started without this setup: run the session-start hook now.
-if [ -n "${CLAUDECODE:-}" ] && [ -z "${CLOUD_SETUP_REFRESH:-}" ]; then
+# 8. Run the session-start hook now: a project thread may not fire it, and a session started without this setup heals.
+if [ -z "${CLOUD_SETUP_REFRESH:-}" ]; then
   bash "$CLOUD/hooks/session-start.sh" </dev/null
-  echo "cloud setup: healed this session; read skills from the clone by path until the next session"
+  [ -z "${CLAUDECODE:-}" ] || echo "cloud setup: healed this session; read skills from the clone by path until the next session"
 fi
 
 echo "cloud setup: done"
