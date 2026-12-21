@@ -1,4 +1,4 @@
-"""save-work.sh's secret scan and session-start.sh's GCP opt-out and code-graph index, in throwaway trees.
+"""save-work.sh's secret scan and session-start.sh's GCP opt-out, in throwaway trees.
 
 Run: uvx --from pytest==8.4.2 pytest -q cloud/hooks/tests
 """
