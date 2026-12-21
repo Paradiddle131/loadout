@@ -66,6 +66,7 @@ def test_project_scope_code_graph_comes_and_goes_and_keeps_other_entries(tmp_pat
     local = tmp_path / ".claude/settings.local.json"
     local.parent.mkdir()
     local.write_text(json.dumps(theirs := {"permissions": {"allow": ["Bash(ls)"]}, "includeCoAuthoredBy": False}))
+    (tmp_path / ".mcp.json").write_text('{"mcpServers": null}')
     run_it = lambda arg: subprocess.run(["bash", "-c", f"{body.group(0)}\nmcp_here {arg}"], check=True,
                                         env={**os.environ, "ROOT": "/c/loadout", "TOP": str(tmp_path)})
     run_it("on")
@@ -78,15 +79,21 @@ def test_project_scope_code_graph_comes_and_goes_and_keeps_other_entries(tmp_pat
     assert json.loads(local.read_text()) == theirs
 
 
-def test_rules_reach_home_and_the_clones_parent_but_not_over_a_file_of_someone_elses(tmp_path: Path) -> None:
+def test_rules_reach_home_and_the_clones_parent_but_never_through_a_link_to_someone_elses_file(tmp_path: Path) -> None:
     root = tmp_path / "clones/loadout"
     (root / "cloud").mkdir(parents=True)
     (root / "cloud/memory.sh").write_text((CLOUD / "memory.sh").read_text())
-    theirs = tmp_path / "home/.claude/CLAUDE.md"
-    theirs.parent.mkdir(parents=True)
+    theirs, parent = tmp_path / "mine.md", tmp_path / "clones/CLAUDE.md"
     theirs.write_text("mine\n")
-    env = {**os.environ, "HOME": str(tmp_path / "home")}
-    for _ in range(2):
-        subprocess.run(["bash", str(root / "cloud/memory.sh")], env=env, check=True, capture_output=True)
-    assert theirs.read_text() == "mine\n"
-    assert f"@{root}/RULES.md" in (tmp_path / "clones/CLAUDE.md").read_text().splitlines()
+    parent.symlink_to(theirs)
+    memory = lambda: subprocess.run(["bash", str(root / "cloud/memory.sh")], check=True, capture_output=True,
+                                    env={**os.environ, "HOME": str(tmp_path / "home")})
+    memory()
+    assert parent.is_symlink() and theirs.read_text() == "mine\n"
+    parent.unlink()
+    parent.symlink_to(tmp_path / "gone.md")  # a dangling link is replaced, never written through
+    memory()
+    memory()
+    assert not (tmp_path / "gone.md").exists()
+    for f in (parent, tmp_path / "home/.claude/CLAUDE.md"):
+        assert f"@{root}/RULES.md" in f.read_text().splitlines()
