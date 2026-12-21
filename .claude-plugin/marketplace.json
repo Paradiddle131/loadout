@@ -19,7 +19,7 @@
       "name": "cloud",
       "source": "./cloud",
       "strict": false,
-      "description": "Claude Code on the web: session-start hook, save-work and GCP guard hooks, and the autopilot and image-cache skills.",
+      "description": "Claude Code on the web: the autopilot and image-cache skills (cloud/setup.sh registers the session hooks).",
       "license": "MIT",
       "skills": [
         "./skills/"

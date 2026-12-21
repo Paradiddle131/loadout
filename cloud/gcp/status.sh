@@ -13,8 +13,8 @@ dataset=${GCP_BILLING_DATASET:-billing_export}
 printf -- '--project_id=%s\n[query]\n--use_legacy_sql=false\n--maximum_bytes_billed=%s\n' "$project" "$cap" > ~/.bigqueryrc
 
 notes=()
-grep -qs '"cloud@' ~/.claude/plugins/installed_plugins.json ||
-  notes+=("the \$0 guard hook is not registered (the cloud plugin is not installed): run bash $(dirname "$here")/setup.sh <repo>")
+grep -qs 'gcp/guard.py' ~/.claude/settings.json ||
+  notes+=("the \$0 guard hook is not registered in ~/.claude/settings.json: run bash $(dirname "$here")/setup.sh <repo>")
 
 fences='["serviceusage.services.enable","resourcemanager.projects.setIamPolicy","cloudquotas.quotas.update","bigquery.reservations.create","bigquery.capacityCommitments.create","iam.serviceAccountKeys.create","compute.instances.create"]'
 held=$(curl -sS --max-time 20 -X POST -H 'content-type: application/json' \

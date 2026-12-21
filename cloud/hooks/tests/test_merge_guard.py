@@ -96,8 +96,8 @@ def fx(tmp_path: Path) -> Fx:
     return Fx(tmp_path, "src/b.py")
 
 
-def test_hooks_json_registers_the_guard_for_bash_and_the_merge_tools() -> None:
-    hooks = json.loads((HOOKS / "hooks.json").read_text())["hooks"]["PreToolUse"]
+def test_settings_hooks_register_the_guard_for_bash_and_the_merge_tools() -> None:
+    hooks = json.loads((HOOKS / "settings-hooks.json").read_text())["hooks"]["PreToolUse"]
     [entry] = [m for m in hooks if any("merge-guard.py" in h["command"] for h in m["hooks"])]
     for name in ("Bash", "mcp__github__merge_pull_request", "mcp__github__enable_pr_auto_merge"):
         assert re.search(entry["matcher"], name), name

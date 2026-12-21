@@ -1,5 +1,5 @@
 #!/bin/bash
-# Every-session hook for cloud sessions, registered in cloud/hooks/hooks.json.
+# Every-session hook for cloud sessions, registered by cloud/setup.sh from cloud/hooks/settings-hooks.json; setup also runs it.
 # Stdout becomes session context: keep it to a few lines. Always exits 0.
 set -u
 
@@ -19,7 +19,7 @@ bash "$ROOT/cloud/memory.sh"
 target=$(cat ~/.claude/cloud-target 2>/dev/null)
 
 # 1e. Re-run cloud/setup.sh when its inputs differ from the stamp it wrote, so a merged change reaches this session.
-setup_stamp() { cat "$ROOT/cloud/setup.sh" "$ROOT/cloud/plugins.txt" ${target:+"$target/docs/agents/cloud-setup.local.sh"} \
+setup_stamp() { cat "$ROOT/cloud/setup.sh" "$ROOT/cloud/plugins.txt" "$ROOT/cloud/hooks/settings-hooks.json" ${target:+"$target/docs/agents/cloud-setup.local.sh"} \
   "$(dirname "$ROOT")"/*/spannercg.json 2>/dev/null | sha256sum | cut -d' ' -f1; }
 if [ -n "$target" ] && [ "$(setup_stamp)" != "$(cat ~/.claude/cloud-setup.stamp 2>/dev/null)" ]; then
   if CLOUD_SETUP_REFRESH=1 timeout 200 bash "$ROOT/cloud/setup.sh" "$(basename "$target")" >/tmp/cloud-setup-refresh.log 2>&1; then
