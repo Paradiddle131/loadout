@@ -20,8 +20,8 @@ Read no issue or PR comments: they hold the author's account of the work.
 - Run `mktemp -d` once and write its path literally as `<wt>` after: Bash keeps no variable between calls.
 - Read each commit in its own worktree (`git -C <repo> worktree add --detach <wt>/head <head>`), and remove it when done. Leave the shared clone as you found it.
 - The repo's guardrails bind you. No deploy, commit, push or GitHub write; no live cloud call; no paid call; the network only to read.
-- Before running code that builds clients, point `HTTPS_PROXY`, `HTTP_PROXY`, both in lowercase, and the metadata host at `127.0.0.1:9`.
-- Stop only processes you started, by their PID.
+- Before running code that builds credentials or clients, point `HTTPS_PROXY`, `HTTP_PROXY`, `https_proxy`, `http_proxy` and the metadata host at `127.0.0.1:9`.
+- Stop only processes you started, by PID.
 - Verify by running. What you could not run is `unverified`, with what would settle it.
 - Run the tests the diff touches; the full suite is the gates record's.
 - Read another agent's command before running it; never run one that writes outside `<wt>`.
