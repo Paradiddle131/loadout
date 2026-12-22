@@ -87,7 +87,12 @@ def main() -> int:
     p.add_argument("--base")
     p.add_argument("--tighten", action="store_true")
     a = p.parse_args()
-    root = Path(git("rev-parse", "--show-toplevel").stdout.strip() or ".")
+    top = git("rev-parse", "--show-toplevel")
+    if top.returncode:
+        sys.exit("check-word-budgets: not in a git repo, so nothing was checked")
+    if a.base and git("rev-parse", "-q", "--verify", f"{a.base}^{{commit}}").returncode:
+        sys.exit(f"check-word-budgets: --base {a.base} is not a commit here, so nothing was checked")
+    root = Path(top.stdout.strip())
     path = root / a.budgets
     if a.tighten and path.is_file():
         def lower(m: re.Match) -> str:
@@ -97,7 +102,7 @@ def main() -> int:
         path.write_text(re.sub(r"^(\d+) ([^*?\[#\n]+)$", lower, path.read_text(), flags=re.M))
     budgets, density = parse(path.read_text(), a.budgets) if path.is_file() else ({}, {})
     files = git("-C", str(root), "ls-files").stdout.splitlines()
-    bad = []
+    bad = [] if budgets or density else [f"{a.budgets}: missing or holds no budget"]
     for f in files:
         limit = budget_of(f, budgets)
         if limit is not None and (root / f).is_file():

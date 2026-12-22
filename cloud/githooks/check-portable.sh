@@ -9,7 +9,8 @@ all=0
 cd "$(git -C "${1:-.}" rev-parse --show-toplevel)"
 
 owner=$(git remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+)/.*#\1#p' || true)
-[ -n "$owner" ] || { echo "check-portable: no GitHub origin remote; nothing to check"; exit 0; }
+# --all is an audit, so it fails without an owner to look for; a commit in a repo that is not on GitHub goes through.
+[ -n "$owner" ] || { echo "check-portable: no GitHub origin remote, so the owner's name was NOT checked" >&2; exit "$all"; }
 history=(':(exclude,glob)**/LEDGER.md' ':(exclude,glob)**/ledger.d/**' ':(exclude,glob)**/CHANGELOG*'
   ':(exclude,glob)**/*.lock' ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml')
 
