@@ -120,3 +120,17 @@ def test_a_full_file_with_a_quoted_name_is_still_checked(tmp_path: Path) -> None
     base = head(r)
     commit(r, {"é a.md": "v " * 20})
     assert "é a.md: at its budget" in check(r, "--base", base).stderr
+
+
+def test_nothing_to_check_against_is_refused(tmp_path: Path) -> None:
+    outside = check(tmp_path)
+    assert outside.returncode == 1 and "not in a git repo" in outside.stderr
+    r = repo(tmp_path, {"a.md": "x\n"})
+    assert "missing or holds no budget" in check(r).stderr
+    commit(r, {".word-budgets": "# none yet\n"})
+    empty = check(r)
+    assert empty.returncode == 1 and "missing or holds no budget" in empty.stderr
+    commit(r, {".word-budgets": "5 a.md\n"})
+    assert check(r).returncode == 0
+    lost = check(r, "--base", "no-such-ref")
+    assert lost.returncode == 1 and "no-such-ref is not a commit" in lost.stderr

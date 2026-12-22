@@ -31,12 +31,11 @@ Find the few epics worth building next; never rebuild a known dead end.
 
 ## No-go record
 
-A no-go is an idea tested against its bar and failed.
-Close it as not planned, label it `no-go`, and comment:
+A no-go is an idea tested against its bar and failed; an untested choice is none.
+Close it, as not planned where the tracker has that state, label it `no-go`, and comment:
 
 - **Tested:** what was measured, the result and the bar, such as "26 of 100 cleared, bar 50".
-- **Date:** the day of the verdict.
+- **Date:** of the verdict.
 - **Reopen if:** the change that would make it worth testing again.
 
 Label the issue a future hunt would propose again: the epic, or the idea's issue.
-A choice made without a test is not a no-go.
