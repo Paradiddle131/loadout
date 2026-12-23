@@ -119,10 +119,12 @@ def test_a_block_pasted_a_third_time_is_refused_outside_tests(tmp_path: Path) ->
     first, second = "total = sum(row.amount for row in rows)", "print(f'{name} is open and owes {total:,.2f}')"
     block, call = f"{first}\n{second}\n", "case, log, audit = opened(run, warehouse, item)\n"
     r = repo(tmp_path, {".word-budgets": "9 a.md\n", "old.py": block * 3, "two.py": block})
+    renamed = block.replace("total", "amount")
     base = head(r)
-    commit(r, {"old.py": "x = 1\n" + block * 3, "two.py": block * 2 + "".join(f"{call}{n}\n" for n in range(4)),
-               "tests/test_a.py": block * 4})
-    assert check(r, "--base", base).returncode == 0, "old copies, a second one, a shared call and tests pass"
+    commit(r, {"old.py": renamed * 3, "two.py": block * 2 + "".join(f"{call}{n}\n" for n in range(4)) + call * 4,
+               "tests/test_a.py": block * 4, "tests/Makefile": f"a:\n{block}b:\n{block}c:\n{block}"})
+    done = check(r, "--base", base)
+    assert done.returncode == 0, f"edited old copies, a second one, a shared call and tests pass: {done.stderr}"
     commit(r, {"old.py": block * 4, "two.py": block * 3, "Makefile": f"a:\n{block}b:\n{block}c:\n{block}"})
     done = check(r, "--base", base)
     assert done.returncode == 1

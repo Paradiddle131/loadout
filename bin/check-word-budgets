@@ -66,11 +66,12 @@ def comment_density(path: str, text: str) -> float:
     return m.get("comment_words", 0) * 100 / lines if lines else 0.0
 
 
-def pasted(text: str) -> Counter[tuple[str, str]]:
-    """How often each two neighbouring lines of 80 characters together stand in a file. A single line repeats
-    harmlessly, as a call to the shared place does."""
+def pasted(path: str, text: str) -> dict[tuple[str, str], int]:
+    """The copies past the second of each two neighbouring lines of 80 characters together; none in a test. A
+    single line repeats harmlessly, as a call to the shared place does."""
     lines = [s for line in text.splitlines() if (s := line.strip())]
-    return Counter(p for p in zip(lines, lines[1:]) if len(p[0]) + len(p[1]) >= 80)
+    seen = Counter(p for p in zip(lines, lines[1:]) if p[0] != p[1] and len(p[0]) + len(p[1]) >= 80)
+    return {} if TREND.TEST.search(path) else {p: n - 2 for p, n in seen.items() if n > 2}
 
 
 def changed(root: Path, base: str) -> dict[str, str | None]:
@@ -143,9 +144,10 @@ def main() -> int:
             bad.append(f"{f}: {dense:.0f} comment words per 100 code lines, budget {cap}: cut comments, or keep "
                        "the file no denser than before")
         if "code_lines" in TREND.measure(f, text) or Path(f).name == "Makefile":
-            was = pasted(then or "")
-            bad += [f"{f}: {n} copies of `{' / '.join(pair)}`: keep one, in a shared place"
-                    for pair, n in pasted(text).items() if n > max(2, was[pair])]
+            now, was = (pasted(f, t) for t in (text, then or ""))
+            if sum(now.values()) > sum(was.values()):  # an edit to old copies adds none
+                bad += [f"{f}: {n + 2} copies of `{' / '.join(pair)}`: keep one, in a shared place"
+                        for pair, n in now.items() if n > was.get(pair, 0)]
     if bad:
         print("check-word-budgets:", *bad, sep="\n  ", file=sys.stderr)
         return 1

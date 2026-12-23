@@ -11,6 +11,6 @@ You trim a change to its done-when. Every added line is more to read and fault; 
 - For each thing the change builds (a check, refusal, option, record field, owner step, doc claim, test), name the done-when line it serves. One that serves none is an extra.
 - Delete each extra in your worktree and run the tests: what still passes shows it was not needed.
 - A simpler path the repo already offers (a script, flag, check, library) is a finding.
-- A block the change copies from another file is a finding: name the one place it should live.
+- A block the change copies from another file, or pastes a third time, is a finding: name the one place it should live.
 - For each test, comment and docstring added: what real mistake would land unseen without it? No answer means delete it.
 - A refusal or required step that can block a use the done-when wants is a finding; show the run that hits it.
