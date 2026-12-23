@@ -52,7 +52,6 @@ fi
 case "$ep" in
   *issues\\?state=open*page=1) f=open_issues.json ;;
   *issues\\?state=open*page=2) f=open_issues_2.json; [ -f "$STUB_DIR/$f" ] || f=empty.json ;;
-  */compare/*) f=compare.json ;;
   *pulls/70/commits*) f=commits.json ;;
   *pulls/*/reviews*page=1) f=reviews.json ;;
   *pulls/*/reviews*page=2) f=reviews2.json ;;
@@ -145,7 +144,6 @@ def stub(tmp_path: Path) -> dict[str, str]:
     (fx / "reviews.json").write_text(
         json.dumps([{"author_association": "OWNER", "state": "COMMENTED"}])
     )
-    (fx / "compare.json").write_text(json.dumps({"behind_by": 0, "ahead_by": 2}))
     (fx / "reviews2.json").write_text("[]")
     (fx / "empty.json").write_text("[]")
     (fx / "issue.json").write_text(json.dumps({"id": 123, "number": 5}))
@@ -484,19 +482,10 @@ def test_merge_refuses_a_pr_carrying_another_open_agent_prs_commits(
     assert not fx.joinpath("guard.log").exists(), "refused before the guard is asked"
 
 
-def test_merge_sends_a_head_behind_the_base_back_for_gates_and_review(
-    stub: dict[str, str],
-) -> None:
-    Path(stub["STUB_DIR"], "compare.json").write_text(json.dumps({"behind_by": 2}))
-    done = run("merge.sh", "70", "--dry-run", env=stub)
-    assert done.returncode == 4 and done.stdout.strip() == "behind", done.stderr
-    assert "dry-run: gh api" not in done.stderr
-
-
 @pytest.mark.parametrize(
     "fail_on",
-    ["pulls/70", "pulls/70/commits", "state=open", "pulls/71/commits", "/compare/"],
-    ids=["pr", "commits", "open-prs", "other-commits", "compare"],
+    ["pulls/70", "pulls/70/commits", "state=open", "pulls/71/commits"],
+    ids=["pr", "commits", "open-prs", "other-commits"],
 )
 def test_merge_writes_nothing_when_a_read_fails(stub: dict[str, str], fail_on: str) -> None:
     done = run("merge.sh", "70", env={**stub, "STUB_WRITES": "1", "STUB_FAIL_ON": fail_on})

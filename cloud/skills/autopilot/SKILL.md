@@ -49,10 +49,11 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - Run the profile's `cloud` gates. Never skip or weaken a test to get green. The `local` gates become the handoff's checklist and hold the PR on `needs-local-verify`.
 6. **Review and land** by the `review` skill. Renew the claim before each cycle and before the merge.
    - Gates: `$R/scripts/gate_stamp.sh --pr <n> -- <cloud gates>`.
-   - Plan: `$R/scripts/plan.py --pr <n>`. Set the depth yourself. A `Review override: <light|focused|full|no-review>` line in the routine prompt is the owner's: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
-   - Review: a fresh foreground subagent per planned lens, then `finding-verifier`, then `$R/scripts/verdict.sh <pr> --file <its output> --reviewers "<every agent that ran>"` on every round, a FAIL too. Fix and repeat within the skill's cap, then park.
+   - Plan: `$R/scripts/plan.py --pr <n>`. A `Review override: <light|focused|full|no-review>` line in the routine prompt: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
+   - Review: the planned lenses, `finding-verifier`, then `$R/scripts/verdict.sh` on every round.
    - No subagent tool: a standard or sensitive PR stops ready, `needs-review`, never reviewed by hand.
-   - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. Exit 4 (behind): the `review` skill's step after a clean merge.
+   - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. A PR behind the default branch merges as it is, unless both changed paths with a gate that branch's CI skips: update it and stamp again.
+   - Then check that CI: fix or revert a red default branch before the next merge.
    - The issue's handoff ends the claim: remove `agent:claimed`.
 7. **Can't finish.** Commit nothing half-done. Swap `agent:*` for `needs-owner`, `blocked: *` or an environment hold, with the reason as the last comment. A wake whose environment passes a hold's check gives the item back to `agent:ready`.
 8. **Leave the backlog better.**
