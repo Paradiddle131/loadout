@@ -100,11 +100,13 @@ p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(json.dumps(s, indent=2) + "\n")
 EOF
 
-# 3a. Project threads run no hooks, plugin or settings: the guards also run as PATH shims (cloud/shim.sh).
+# 3a. Project threads run no hooks, plugin or settings: the guards also run as PATH shims (cloud/shim.sh,
+# cloud/env-shim.sh).
 mkdir -p ~/.local/bin
-for t in gh gcloud bq gsutil; do
+for t in gh gcloud bq gsutil env printenv; do
   [ -e ~/.local/bin/$t ] && [ ! -L ~/.local/bin/$t ] && { echo "shim: ~/.local/bin/$t is a real file; $t unguarded"; continue; }
-  ln -sfn "$CLOUD/shim.sh" ~/.local/bin/$t
+  case $t in *env) shim=env-shim.sh ;; *) shim=shim.sh ;; esac
+  ln -sfn "$CLOUD/$shim" ~/.local/bin/$t
 done
 
 # 3b. gitleaks for the pre-commit secret scan, pinned and checksum-checked.
