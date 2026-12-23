@@ -64,7 +64,7 @@ def main() -> int:
     deadline = time.monotonic() + a.timeout
     while True:
         runs = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]  # type: ignore[index]
-        latest = {r["name"]: r for r in sorted(runs, key=lambda r: r["started_at"])}  # a re-run replaces its first
+        latest = {r["name"]: r for r in sorted(runs, key=lambda r: r["started_at"] or "")}  # a re-run replaces its first
         newest = {n: r for n, r in latest.items() if not names or n in names}
         red = {n: r for n, r in latest.items() if r["conclusion"] in ("failure", "timed_out")
                and r.get("app", {}).get("slug") == "github-actions"}

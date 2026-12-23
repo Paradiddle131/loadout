@@ -195,8 +195,8 @@ def test_a_fix_round_probes_controls_again_only_for_their_own_must_fix(gh: tuple
 
 def test_a_fix_round_probes_a_control_path_no_round_has_read(gh: tuple[Path, Path]) -> None:
     repo, _ = gh
-    reviewed = commit(repo, {"src/a.py": "a = 2\n"})
-    commit(repo, {"secure/f.py": "x\n"})
+    reviewed = commit(repo, {"secure/f.py": "x\n"})
+    commit(repo, {"secure/new.py": "y\n"})
     p = plan.make_plan(plan.Change("main", "HEAD"), (reviewed, "focused", {"correctness-reviewer"}), False)
     assert "control-prober" in p["lenses"]
 
@@ -327,7 +327,7 @@ def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path
     commit(repo, {"src/a.py": "a = 3\n"})
     open_pr(repo, fx)
     done = script("gate_stamp.sh", "--", "true")
-    assert done.returncode == 2 and f"gates passed on {first[:7]}" in done.stderr
+    assert done.returncode == 2 and f"gates ran on {first[:7]}" in done.stderr
     (tmp_path / "out.md").write_text(output(first, "FAIL", '[{"ids": "COR-1", "harm": "a wrong total"}]', "## Must-fix\n### COR-1"))
     use = ["--reviewers", "correctness-reviewer finding-verifier", "--usage", "correctness-reviewer:none",
            "--usage", "finding-verifier:none"]
@@ -336,10 +336,10 @@ def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path
     assert script("gate_stamp.sh", "--", "true").returncode == 0
     commit(repo, {"src/a.py": "a = 4\n"})
     head = open_pr(repo, fx)
-    assert script("gate_stamp.sh", "--unreviewed", "--", "true").returncode == 0
+    assert script("gate_stamp.sh", "--unreviewed", "--", "false").returncode == 1  # red counts too: reviewers run beside it
     commit(repo, {"src/a.py": "a = 5\n"})
     open_pr(repo, fx)
-    assert "gates passed on " + head[:7] in script("gate_stamp.sh", "--", "true").stderr
+    assert "gates ran on " + head[:7] in script("gate_stamp.sh", "--", "true").stderr
 
 
 def test_a_late_fail_is_checked_against_its_own_commits_plan(gh: tuple[Path, Path], tmp_path: Path) -> None:

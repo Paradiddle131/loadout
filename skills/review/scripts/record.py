@@ -82,7 +82,7 @@ def gates(argv: list[str]) -> int:
     plan, _, records = planner.from_github(a.pr)
     skipped = sorted(unrecorded(records, head)) if plan["floor"] != "none" else []
     if skipped and not a.unreviewed:
-        raise Refused(f"gates passed on {', '.join(s[:7] for s in skipped)}, and no review record names it: record "
+        raise Refused(f"gates ran on {', '.join(s[:7] for s in skipped)}, and no review record names it: record "
                       "that round's verdict first (verdict.sh takes a FAIL on an earlier commit), or pass "
                       "--unreviewed if no reviewer ran on it")
     started, before = time.monotonic(), resource.getrusage(resource.RUSAGE_CHILDREN)
@@ -173,11 +173,11 @@ def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
 
 
 def unrecorded(records: list[dict], *now: str) -> set[str]:
-    """Earlier heads with green gates that no review record names, nor a gates record as left unreviewed."""
+    """Earlier gated heads, red ones too, that no review record names, nor a gates record as left unreviewed."""
     marks = [m[1] for c in records if (m := planner.marker(c))]
     named = {m.get("reviewed") for m in marks} | {m.get("sha") for m in marks if "reviewed" in m} | set(now)
     named |= {s for m in marks for s in m.get("unreviewed", "").split(",")}
-    return {m["sha"] for m in marks if "reviewed" not in m and m.get("state") == "success"} - named
+    return {m["sha"] for m in marks if "reviewed" not in m} - named
 
 
 def lenses(body: str) -> list[list[str]]:

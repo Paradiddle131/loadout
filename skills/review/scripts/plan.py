@@ -227,8 +227,7 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     else:
         # control-prober reads a named path once: a later round runs it for its own must-fix, or by a raise
         seen = git("diff", "--name-only", "--no-renames", f"{change.mb}...{prior[0]}").splitlines()
-        probed = change.named([p for p in seen if p in change.rated]) & {CTL}
-        lenses = prior[2] | (change.named(fix) - probed)
+        lenses = prior[2] | (change.named(fix) - {CTL}) | (change.named([p for p in fix if p not in seen]) & {CTL})
         if change.tier_of(fix) != "routine":
             lenses.add(COR)
         if change.tier_of(fix) == "sensitive":
