@@ -118,24 +118,25 @@ def problem(kind: str, c: dict | None, head: str) -> tuple[str, dict]:
     return "", f
 
 
-def rating(repo: str, head: str, base: str, cwd: str) -> tuple[str, str, bool, bool] | None:
-    """(tier, floor, pinned, kept) from `plan.py floor` in a clone of `repo` holding the head; pinned when it rated
-    against the tip GitHub names, not a local ref; None when no clone can answer."""
+def rating(repo: str, head: str, base: str, cwd: str) -> tuple[str, str, bool] | None:
+    """(tier, floor, kept) from `plan.py floor` in a clone of `repo` holding the head, rated against the tip GitHub
+    names, fetched when the clone lacks it; None when no clone can answer."""
     for top in [cwd, *(str(d) for d in sorted(CLONES.glob("*")) if d.name.lower() == repo.split("/")[1].lower())]:
         if (origin_repo(top) or "").lower() != repo.lower():
             continue
         if call(["git", "-C", top, "cat-file", "-e", f"{head}^{{commit}}"]).returncode:
             continue
         tip = (gh(f"repos/{repo}/branches/{base}").get("commit") or {}).get("sha", "")  # type: ignore[union-attr]
-        pinned = bool(tip) and call(["git", "-C", top, "cat-file", "-e", f"{tip}^{{commit}}"]).returncode == 0
-        ref = tip if pinned else f"origin/{base}"
-        if call(["git", "-C", top, "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"]).returncode:
-            continue
-        done = call([sys.executable, str(PLAN_PY), "floor", "--base", ref, "--head", head], cwd=top)
+        has_tip = ["git", "-C", top, "cat-file", "-e", f"{tip}^{{commit}}"]
+        if call(has_tip).returncode:
+            call(["git", "-C", top, "fetch", "-q", "origin", f"+refs/heads/{base}:refs/remotes/origin/{base}"])
+            if not tip or call(has_tip).returncode:
+                continue
+        done = call([sys.executable, str(PLAN_PY), "floor", "--base", tip, "--head", head], cwd=top)
         out = done.stdout.split()
         if done.returncode or len(out) != 4 or out[0] not in RANK or out[1] not in DEPTH:
             raise Unreadable(f"plan.py floor failed on the head: {done.stderr.strip()[-200:]}")
-        return out[0], out[1], pinned, out[3] != "none"
+        return out[0], out[1], out[3] != "none"
     return None
 
 
@@ -155,15 +156,15 @@ def check_merge(repo: str | None, pr: str | None, expected: str | None, cwd: str
     base = (info.get("base") or {}).get("repo", {}).get("default_branch", "")
     rated = rating(repo, head, base, cwd)
     if rated is None:
-        return (f"no local clone of {repo} holds the head {head} and {base}, so its tier cannot be checked: "
+        return (f"no local clone of {repo} holds the head {head} and {base}'s tip on GitHub, so its tier cannot be checked: "
                 f"`git fetch origin {base} {head}` in one"), head
-    tier, floor, pinned, kept = rated
+    tier, floor, kept = rated
     newest = records(repo, pr)
     problems = []
     why, _ = problem("gates", newest.get("gates"), head)
     problems += [why] if why else []
     why, review = problem("review", newest.get("review"), head)
-    if floor == "none" and pinned:
+    if floor == "none":
         if why and newest.get("review") and not review.get("older") and "no review record" not in why:
             problems.append(why)
     elif why:
@@ -172,9 +173,8 @@ def check_merge(repo: str | None, pr: str | None, expected: str | None, cwd: str
         problems.append(f"the review is {review['tier']} tier, but the head's paths make it {tier}")
     elif DEPTH[review["depth"]] < DEPTH[floor] and "override" not in review:
         problems.append(f"the review is depth {review['depth']}, below the paths' floor {floor}")
-    elif review.get("override") == "none" and (kept or not pinned):
-        problems.append("the review sets no reviewer, but the paths keep a lens" if kept else
-                        f"the review sets no reviewer, but the paths were not rated against {base}'s tip on GitHub")
+    elif review.get("override") == "none" and kept:
+        problems.append("the review sets no reviewer, but the paths keep a lens")
     if problems:
         return f"PR {pr} at {head}: " + "; ".join(problems), head
     if named and not expected:
