@@ -4,8 +4,10 @@ instead of running the gates a second time in the session:
 
   gate_stamp.sh -- ci_wait.py [--check <name>]... [--timeout <s>]
 
-The checks are the default branch's required ones (its rules), else every check run on the commit. Prints each
-check's result, time and link, and where a failed Actions job stopped. Exits 0 when all passed, 1 otherwise.
+The checks are the default branch's required ones (its rules), else every check run on the commit. A required check
+often waits for the jobs it needs, so the first Actions job to fail ends the wait; where a job may fail, name the
+checks to wait for with --check. Prints each check's result, time and link, and where a failed Actions job stopped.
+Exits 0 when all passed, 1 otherwise.
 """
 
 from __future__ import annotations
@@ -62,8 +64,13 @@ def main() -> int:
     deadline = time.monotonic() + a.timeout
     while True:
         runs = gh(f"repos/{repo}/commits/{head}/check-runs?per_page=100")["check_runs"]  # type: ignore[index]
-        mine = [r for r in runs if not names or r["name"] in names]
-        newest = {r["name"]: r for r in sorted(mine, key=lambda r: r["started_at"])}  # a re-run replaces its first
+        latest = {r["name"]: r for r in sorted(runs, key=lambda r: r["started_at"] or "")}  # a re-run replaces its first
+        newest = {n: r for n, r in latest.items() if not names or n in names}
+        red = {n: r for n, r in latest.items() if r["conclusion"] in ("failure", "timed_out")
+               and r.get("app", {}).get("slug") == "github-actions"}
+        if red and not a.check:
+            newest = red
+            break
         if newest and (not names or names <= newest.keys()) and all(r["status"] == "completed" for r in newest.values()):
             break
         if time.monotonic() > deadline:
@@ -78,7 +85,7 @@ def main() -> int:
             if r.get("app", {}).get("slug") == "github-actions":
                 print("\n".join(stopped(repo, r["id"])))
     total = sum(1 for r in runs if r["conclusion"] in DONE)
-    print(f"ci_wait: {head[:7]}: {len(newest)} required check(s) {'failed' if failed else 'passed'}; "
+    print(f"ci_wait: {head[:7]}: {len(newest)} check(s) {'failed' if failed else 'passed'}; "
           f"{total} of {len(runs)} check runs on the commit passed")
     return 1 if failed else 0
 

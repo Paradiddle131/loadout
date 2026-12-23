@@ -142,14 +142,12 @@ def test_a_routine_change_needs_no_reviewer(gh: tuple[Path, Path]) -> None:
 def test_a_first_sensitive_review_runs_its_set_and_scope_trimmer(gh: tuple[Path, Path]) -> None:
     p = planned(gh[0], {"secure/f.py": "x\n"})
     assert p["depth"] == "focused"
-    assert p["first"] == ["correctness-reviewer"]
-    assert p["then"] == ["guardrail-reviewer", "control-prober", "scope-trimmer"]
+    assert p["lenses"] == ["correctness-reviewer", "guardrail-reviewer", "control-prober", "scope-trimmer"]
 
 
 def test_full_depth_on_sensitive_code_runs_high_effort(gh: tuple[Path, Path]) -> None:
     p = planned(gh[0], {"secure/f.py": "x\n"}, want="full")
     assert p["effort"]["correctness-reviewer"] == "high" and p["effort"]["guardrail-reviewer"] == "medium"
-    assert p["then"] == []
 
 
 def test_a_raise_adds_its_lens_and_lifts_a_routine_floor(gh: tuple[Path, Path]) -> None:
@@ -179,6 +177,28 @@ def test_a_fix_round_narrows_to_the_lenses_its_must_fix_came_from(gh: tuple[Path
     p = plan.make_plan(change, (reviewed, "focused", {"leak-hunter"}), False)
     assert p["since"] == reviewed
     assert p["lenses"] == ["correctness-reviewer", "leak-hunter"]
+
+
+def test_a_fix_round_probes_controls_again_only_for_their_own_must_fix(gh: tuple[Path, Path]) -> None:
+    repo, _ = gh
+    reviewed = commit(repo, {"secure/f.py": "x\n"})
+    commit(repo, {"secure/f.py": "y\n"})
+    base = ["correctness-reviewer", "guardrail-reviewer"]
+
+    def lenses(since: str, came_from: str, raises: list[str] | None = None) -> list[str]:
+        return plan.make_plan(plan.Change("main", "HEAD"), (since, "focused", {came_from}), False, raises=raises)["lenses"]
+
+    assert lenses(reviewed, "correctness-reviewer") == base
+    assert lenses(reviewed, "control-prober") == [*base, "control-prober"]
+    assert lenses(reviewed, "correctness-reviewer", ["guardrail-check"]) == [*base, "control-prober"]
+
+
+def test_a_fix_round_probes_a_control_path_no_round_has_read(gh: tuple[Path, Path]) -> None:
+    repo, _ = gh
+    reviewed = commit(repo, {"secure/f.py": "x\n"})
+    commit(repo, {"secure/new.py": "y\n"})
+    p = plan.make_plan(plan.Change("main", "HEAD"), (reviewed, "focused", {"correctness-reviewer"}), False)
+    assert "control-prober" in p["lenses"]
 
 
 # The verifier's output
@@ -307,7 +327,7 @@ def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path
     commit(repo, {"src/a.py": "a = 3\n"})
     open_pr(repo, fx)
     done = script("gate_stamp.sh", "--", "true")
-    assert done.returncode == 2 and f"gates passed on {first[:7]}" in done.stderr
+    assert done.returncode == 2 and f"gates ran on {first[:7]}" in done.stderr
     (tmp_path / "out.md").write_text(output(first, "FAIL", '[{"ids": "COR-1", "harm": "a wrong total"}]', "## Must-fix\n### COR-1"))
     use = ["--reviewers", "correctness-reviewer finding-verifier", "--usage", "correctness-reviewer:none",
            "--usage", "finding-verifier:none"]
@@ -316,10 +336,10 @@ def test_gates_refuse_a_new_head_until_the_last_round_is_recorded(gh: tuple[Path
     assert script("gate_stamp.sh", "--", "true").returncode == 0
     commit(repo, {"src/a.py": "a = 4\n"})
     head = open_pr(repo, fx)
-    assert script("gate_stamp.sh", "--unreviewed", "--", "true").returncode == 0
+    assert script("gate_stamp.sh", "--unreviewed", "--", "false").returncode == 1  # red counts too: reviewers run beside it
     commit(repo, {"src/a.py": "a = 5\n"})
     open_pr(repo, fx)
-    assert "gates passed on " + head[:7] in script("gate_stamp.sh", "--", "true").stderr
+    assert "gates ran on " + head[:7] in script("gate_stamp.sh", "--", "true").stderr
 
 
 def test_a_late_fail_is_checked_against_its_own_commits_plan(gh: tuple[Path, Path], tmp_path: Path) -> None:

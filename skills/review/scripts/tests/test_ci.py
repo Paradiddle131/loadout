@@ -86,6 +86,20 @@ def test_wait_fails_on_a_failed_check_and_shows_where_it_stopped(repo: Path, mon
     assert "words] Error 1" in capsys.readouterr().out
 
 
+def test_wait_ends_at_the_first_failed_job(repo: Path, monkeypatch: pytest.MonkeyPatch,
+                                           capsys: pytest.CaptureFixture[str]) -> None:
+    commit(repo, {"a": "1"})
+    polls = [[run("gates", None), run("test", None)], [run("gates", "failure"), run("test", None)],
+             [run("gates", "failure"), run("test", "success"), run("check", "success")]]
+    asked = waiting(monkeypatch, [*polls], {"check"})
+    monkeypatch.setattr(sys, "argv", ["ci_wait.py"])
+    assert ci_wait.main() == 1 and len(asked) == 2
+    assert "gates: failure" in capsys.readouterr().out
+    waiting(monkeypatch, [*polls], {"check"})
+    monkeypatch.setattr(sys, "argv", ["ci_wait.py", "--check", "check"])
+    assert ci_wait.main() == 0, "a named check is the only one that counts"
+
+
 def test_wait_reads_a_rerun_not_the_run_it_replaced(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     commit(repo, {"a": "1"})
     rerun = [run("check", "failure"), run("check", "success", "2000-01-01T00:10:00Z")]

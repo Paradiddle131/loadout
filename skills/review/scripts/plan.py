@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plans a review round: its depth, its lenses in order and each lens's effort.
+"""Plans a review round: its depth, its lenses and each lens's effort.
 
   plan.py [--pr <n>] [--depth <d>] [--reason "<why>"] [--raise <reason>]... [--json]
   plan.py floor --base <ref> --head <ref>    what the merge guard runs: `<tier> <floor>`, then `kept <lenses>`
@@ -225,7 +225,9 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     elif not fix or depth == "full":
         lenses = change.tier_set(change.paths) | ({TRIM} if first else set())
     else:
-        lenses = prior[2] | change.named(fix)
+        # control-prober reads a named path once: a later round runs it for its own must-fix, or by a raise
+        seen = git("diff", "--name-only", "--no-renames", f"{change.mb}...{prior[0]}").splitlines()
+        lenses = prior[2] | (change.named(fix) - {CTL}) | (change.named([p for p in fix if p not in seen]) & {CTL})
         if change.tier_of(fix) != "routine":
             lenses.add(COR)
         if change.tier_of(fix) == "sensitive":
@@ -238,11 +240,9 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     effort = {x: "high" if deep and x in (COR, CTL) else "medium" for x in order}
     if order:
         effort[VERIFIER] = "medium"
-    staged = depth == "focused" and COR in order and len(order) > 1
     return {"tier": change.tier, "floor": change.floor, "depth": depth, "set": reason is not None,
             "reason": reason, "raise": sorted(raises or []), "since": prior[0] if fix else None,
-            "lenses": order, "first": [COR] if staged else order, "then": [x for x in order if x != COR] if staged
-            else [], "effort": effort}
+            "lenses": order, "effort": effort}
 
 
 def from_github(pr: str | None, want: str | None = None, reason: str | None = None,
@@ -275,9 +275,6 @@ def show(plan: dict) -> str:
     lines = [f"tier: {plan['tier']} (floor {plan['floor']})",
              f"depth: {plan['depth']}" + (f", set: {plan['reason']}" if plan["set"] else ""),
              "round: " + (f"fix, since {plan['since']}" if plan["since"] else "whole change")]
-    if plan["then"]:
-        lines.append(f"first: {', '.join(f'{x} ({eff[x]})' for x in plan['first'])}")
-        lines.append(f"then: {', '.join(f'{x} ({eff[x]})' for x in plan['then'])}")
     lines.append("lenses: " + (", ".join(f"{x} ({e})" for x, e in eff.items()) or "none"))
     return "\n".join(lines)
 
