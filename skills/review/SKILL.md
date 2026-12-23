@@ -10,7 +10,7 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 
 ## 1. Plan
 
-- Run `$R/scripts/plan.py --pr <n>`. It prints the tier, the depth, the lenses in order and each lens's effort.
+- Run `$R/scripts/plan.py --pr <n>`.
 - Changed paths decide the tier, never author or size:
   - **sensitive:** agent instruction files, hooks, CI workflows, `docs/agents/**`, and `REVIEW.md § Sensitive`. Floor: focused.
   - **routine:** prose docs, or `REVIEW.md § Routine`. Floor: none (gates only).
@@ -23,17 +23,16 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 
 ## 2. Stamp the gates
 
-- Merge the default branch in, push, and open the PR.
-- Run `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`: it posts the head's gates record.
+- Merge the default branch in, run the repo's quick checks, push, and open the PR.
+- Start in the background, with step 3 beside it: `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`. It posts the head's gates record.
   Where CI runs every gate, pass `$R/scripts/ci_wait.py` as the command.
   An earlier gated head with no review record refuses it: record that round, or pass `--unreviewed` if no reviewer ran on it.
-- Red goes back to the author. No reviewer starts on red.
-- Depth none: go to step 6.
+- Red: finish the round, then fix the gates and its must-fix in one push.
+- Depth none: wait for green, then step 6.
 
 ## 3. Find
 
-Start each lens `plan.py` prints as a fresh foreground subagent, on Opus at the effort it prints (set it explicitly).
-At focused depth, the first lens runs alone, then the rest with its findings in their brief. Otherwise all start at once.
+Start every lens `plan.py` prints at once, each a fresh foreground subagent on Opus at the effort it prints (set it explicitly).
 Give each the brief in `templates.md` and nothing else. Only `claims-auditor` gets the PR body, as material under audit.
 
 | Lens | Planned on | Raise reasons |
@@ -42,7 +41,7 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 | [`claims-auditor`](../../agents/claims-auditor.md) | routine at light, or by `REVIEW.md` | |
 | [`guardrail-reviewer`](../../agents/guardrail-reviewer.md) | sensitive | `access`, `spend`, `guardrail` |
 | [`leak-hunter`](../../agents/leak-hunter.md) | by `REVIEW.md` | `personal-data` |
-| [`control-prober`](../../agents/control-prober.md) | by `REVIEW.md` | `security`, `guardrail-check`, `scorer`, `question-set` |
+| [`control-prober`](../../agents/control-prober.md) | by `REVIEW.md`, once per path | `security`, `guardrail-check`, `scorer`, `question-set` |
 | [`scope-trimmer`](../../agents/scope-trimmer.md) | a first review at focused or full | `scope` |
 
 ## 4. Verify
@@ -58,7 +57,7 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 - A wording must-fix is fixed by cutting the claim. Swapping one number or absolute for another is no fix.
 - On a sensitive change, a fix round changes only what `Blocking:` lists.
 - Nits stay on the review record. Apply a cheap one; never file one as an issue.
-- Then gates, plan and review again. `plan.py` narrows a fix round to the new commits and the lenses whose must-fix they answer.
+- Then gates, plan and review again. `plan.py` narrows a fix round to the new commits and the lenses whose must-fix they answer. A fix that adds a control: `--raise guardrail-check`.
 - **Rethink** once when a second round still has a must-fix: a fresh worker, the findings as the invariant, a smaller approach.
 - **Park** after the third cycle: label the issue `needs-owner`, comment the open findings, take the next item.
 

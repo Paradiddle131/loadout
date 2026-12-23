@@ -12,7 +12,6 @@ Change base: <the change's merge-base with the default branch>
 Issue: <the issue body, quoted>
 Done when: <its done-when, quoted>
 Settled in earlier rounds: <each earlier finding's ids, rank and record link; none on a first review>
-Raised this round: <focused depth, lenses after the first: the first lens's findings; else leave out>
 Guardrails: the repo's `CLAUDE.md` or `AGENTS.md`; review rules: `REVIEW.md` on the default branch.
 Read no issue or PR comments: they hold the author's account of the work.
 
