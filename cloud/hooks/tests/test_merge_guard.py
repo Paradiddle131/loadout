@@ -126,6 +126,26 @@ def test_records_that_do_not_pass_refuse(fx: Fx, bodies: tuple[str, ...], why: s
     assert why in (fx.merge() or ""), fx.merge()
 
 
+def test_a_behind_pr_is_rated_against_the_default_branchs_tip_on_github(fx: Fx) -> None:
+    fx.comments(gates(fx.head), review(fx.head))
+    git(fx.repo, "checkout", "-q", "main")
+    (fx.repo / "REVIEW.md").write_text("## Sensitive\n- `src/**` — now guarded\n")
+    git(fx.repo, "add", "-A")
+    git(fx.repo, "commit", "-qm", "guard src")
+    tip = git(fx.repo, "rev-parse", "HEAD")
+    git(fx.repo, "push", "-q", "origin", "main")
+    # the clone as it was before another session's merge: neither the ref nor the commit
+    git(fx.repo, "checkout", "-q", "work")
+    git(fx.repo, "branch", "-qf", "main", f"{tip}^")
+    git(fx.repo, "update-ref", "refs/remotes/origin/main", "main")
+    git(fx.repo, "reflog", "expire", "--expire=now", "--all")
+    git(fx.repo, "gc", "-q", "--prune=now")
+    (fx.dir / "branches.json").write_text(json.dumps({"main": tip}))
+    assert "make it sensitive" in (fx.merge() or ""), fx.merge()
+    (fx.dir / "branches.json").write_text(json.dumps({"main": "b" * 40}))
+    assert "no local clone" in (fx.merge() or ""), "a tip nobody can fetch refuses"
+
+
 def test_only_trusted_unedited_records_count(fx: Fx) -> None:
     fx.comments(gates(fx.head), review(fx.head), assoc="CONTRIBUTOR")
     assert "no gates record" in (fx.merge() or "")

@@ -4,8 +4,7 @@
 # member or collaborator. The guard's `--check` owns the review-records rule. The merge names the head it
 # checked, so a push in between makes GitHub refuse it.
 # Prints the case on stdout. Exit 0: `merged` (sha on stderr); 3: `held`, `draft`, `stacked`, `carries`,
-# `unreviewed` or `moved`, nothing written; 4: `behind` (merge the base in, push, stamp the gates and verdict again);
-# 1: usage, API error or refused merge.
+# `unreviewed` or `moved`, nothing written; 1: usage, API error or refused merge.
 set -euo pipefail
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -17,7 +16,7 @@ PR="${ARGS[0]:-}"
 HOLDS="needs-owner needs-review needs-local-verify owner-merges ${AUTOPILOT_HOLD_LABELS:-}"
 GUARD="${AUTOPILOT_MERGE_GUARD:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/cloud/hooks/merge-guard.py}"
 
-stop() { echo "$2" >&2; echo "$1"; exit "${3:-3}"; }
+stop() { echo "$2" >&2; echo "$1"; exit 3; }
 
 [ "${AUTOPILOT_MERGE_POLICY:-}" != owner ] || stop held "the merge policy leaves the merge to the owner"
 pr="$(gh_get "repos/$REPO/pulls/$PR")"   # a failed read stops here
@@ -77,10 +76,6 @@ err="$(mktemp)"; trap 'rm -f "$err"' EXIT
 checked="$(python3 "$GUARD" --check "$REPO#$PR" 2>"$err")" \
   || stop unreviewed "PR #$PR: the merge guard refuses: $(cat "$err")"
 [ "$checked" = "$HEAD" ] || stop moved "PR #$PR: the guard checked ${checked:0:7}, not the head read (${HEAD:0:7}); run again"
-
-behind="$(gh_get "repos/$REPO/compare/$BASE...$HEAD" --jq '.behind_by')"
-[[ "$behind" =~ ^[0-9]+$ ]] || die "could not compare PR #$PR with $BASE; nothing merged"
-[ "$behind" -eq 0 ] || stop behind "PR #$PR is $behind commits behind $BASE: merge it in, then stamp the gates and the verdict again" 4
 
 out="$(gh_write -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash -f "sha=$HEAD")" \
   || die "GitHub refused the merge of PR #$PR (the head moved or it is not mergeable); nothing merged"
