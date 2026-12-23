@@ -24,6 +24,7 @@ The session-start hook reruns setup when its inputs change, so a merged change r
 | [`hooks/`](hooks/settings-hooks.json) | session start (setup runs it too); save-work pushes unsaved work to `claude/wip/*`; the merge guard |
 | [`gcp/`](gcp/README.md) | keeps an attached GCP project at $0.00 |
 | [`shim.sh`](shim.sh) | the guards as `gh`, `gcloud`, `bq` and `gsutil` shims, for threads with no hooks |
+| [`env-shim.sh`](env-shim.sh) | `env` and `printenv` hide the values they list |
 | [`githooks/`](githooks/pre-commit) | other clones' pre-commit: no owner login, process id or secret |
 | [`skills/`](skills/) | `autopilot`, `image-cache` |
 
