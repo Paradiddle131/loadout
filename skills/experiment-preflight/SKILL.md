@@ -8,7 +8,7 @@ description: Use before starting or resuming any paid, quota-bound or long measu
 A broken setup wastes the pass's budget, so check it first.
 
 Each step ends with evidence pasted into the preflight record: a run's output, not a sentence.
-Start when all eight steps have it, or an N/A with its reason.
+Start when all eight steps have it, or N/A with a reason.
 On resume, repeat steps 2 and 7, and paste the guard's `status`.
 Never use a paid model where the repo requires free ones.
 
@@ -26,7 +26,7 @@ Classify `infra` from the trace, not the answer text. Infra runs never count in 
 3. **Parity.** Dump each setup's full configuration and diff them. Every diff line is the variable under test.
 4. **Scorer.** Test a new scorer on a wrong, an empty, a refused, a reworded-correct and a tool-error run.
 5. **Question set.** A reviewer who did not write the cases checks them. Freeze with a version and a hash.
-6. **Budget.** Run the pass through the guard, with limits from the owner's go.
+6. **Budget.** Run the pass through the guard, with limits from the owner's go. Quote the go.
 7. **First results.** Read each early run in full. Stop if the change under test does not show.
 8. **Record.** Save the configuration, versions, the guard's final `status`, and set-aside runs.
 
@@ -47,9 +47,9 @@ $G status
 
 Flags, before the subcommand:
 
-- `--state FILE`: one per owner's go, on local disk (a network mount refuses its lock).
+- `--state FILE`: one per owner's go, on local disk (a network mount refuses locks).
 - `--max-runs N`: run limit. `init` needs it.
-- `--max-cost X`: cost limit, left out on a $0 go. With it, `record` needs `--cost`.
+- `--max-cost X`: cost limit (leave out on a $0 go). Then `record` needs `--cost`.
 - `--max-infra-failures N`: default 2. Above 2, the `--go` text must name it.
 - `--go TEXT`: `init` only. A quote of, or link to, the owner's go.
 
