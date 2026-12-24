@@ -81,4 +81,4 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 - Write down each unfixed `pre-existing` or `unverified` finding (`RULES.md`).
 - Open the owner's brief with what needs them, then link the sensitive landings, rounds below the floor (with the reason) and anything unreviewed.
 - A choice that weakens how a guardrail is enforced is a conflict packet on its issue, labelled `needs-owner` (`ways/guardrails.md`).
-- Before the owner sees a brief that covers several landings, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR; fix what it confirms.
+- Before the owner sees the brief, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR; fix what it confirms.

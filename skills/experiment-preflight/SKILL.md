@@ -49,7 +49,7 @@ Flags, before the subcommand:
 
 - `--state FILE`: one per owner's go, on local disk (a network mount refuses locks).
 - `--max-runs N`: run limit. `init` needs it.
-- `--max-cost X`: cost limit (leave out on a $0 go). Then `record` needs `--cost`.
+- `--max-cost X`: cost limit (`0.000001` on a $0 go, never `0`). Then `record` needs `--cost`.
 - `--max-infra-failures N`: default 2. Above 2, the `--go` text must name it.
 - `--go TEXT`: `init` only. A quote of, or link to, the owner's go.
 
