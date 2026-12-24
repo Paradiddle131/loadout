@@ -3,7 +3,7 @@ name: delegating
 description: "Use when a session is about to hand work to a subagent, or is leading several."
 ---
 
-A subagent is fresh eyes and parallel hands. It sees none of the conversation.
+A subagent sees none of the conversation.
 Its report is a claim, never an approval, until checked.
 The repo's own instructions win where they differ.
 
@@ -43,7 +43,7 @@ Work that needs the owner's machine goes to a Remote Control session there.
 
 ## Model and effort
 
-- Set `model` and `effort` on every delegation: Opus, on high for a sensitive item and medium otherwise.
+- Set `model` and `effort` on every delegation: Opus, on high for a sensitive item, low for a review, medium otherwise.
 - Raise either only with a reason in the brief.
 - No effort parameter on the call? Use an agent definition that sets it.
 

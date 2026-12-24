@@ -145,9 +145,14 @@ def test_a_first_sensitive_review_runs_its_set_and_scope_trimmer(gh: tuple[Path,
     assert p["lenses"] == ["correctness-reviewer", "guardrail-reviewer", "control-prober", "scope-trimmer"]
 
 
-def test_full_depth_on_sensitive_code_runs_high_effort(gh: tuple[Path, Path]) -> None:
-    p = planned(gh[0], {"secure/f.py": "x\n"}, want="full")
-    assert p["effort"]["correctness-reviewer"] == "high" and p["effort"]["guardrail-reviewer"] == "medium"
+def test_depth_single_runs_one_general_reviewer(gh: tuple[Path, Path]) -> None:
+    why = "one line, renames a label"
+    p = planned(gh[0], {"src/a.py": "a = 2\n", "x/hooks/h.sh": "echo\n"}, want="single", reason=why)
+    assert p["agents"] == ["general-reviewer"]
+    with pytest.raises(plan.Refused, match="leak-hunter"):
+        plan.make_plan(plan.Change("main", "HEAD"), None, True, "single", why, ["personal-data"])
+    with pytest.raises(plan.Refused, match="control-prober"):
+        planned(gh[0], {"secure/f.py": "x\n"}, want="single", reason=why)
 
 
 def test_a_raise_adds_its_lens_and_lifts_a_routine_floor(gh: tuple[Path, Path]) -> None:
@@ -233,9 +238,9 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
     lenses = "correctness-reviewer guardrail-reviewer control-prober scope-trimmer"
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers", "correctness-reviewer")
     assert done.returncode == 2 and "finding-verifier" in done.stderr
-    good = ["--usage", "correctness-reviewer:opus:medium:58,634:137.4:2", "--usage",
-            "finding-verifier:opus:medium:70258:174:1"]
-    for bad in (["--usage", "nobody:opus:low:1:1:0"], ["--usage", "scope-trimmer:op-->us:low:1:1:0"], []):
+    good = ["--usage", "correctness-reviewer:opus-5.6:medium:58,634:137.4:2", "--usage",
+            "finding-verifier:opus-5.6:medium:70258:174:1"]
+    for bad in (["--usage", "nobody:opus-5.6:low:1:1:0"], ["--usage", "scope-trimmer:op-->us-5:low:1:1:0"], []):
         done = script("verdict.sh", "1", "--file", str(out), "--reviewers", f"{lenses} finding-verifier", *good, *bad)
         assert done.returncode == 2 and ("--usage '" in done.stderr if bad else
                                          "no --usage for control-prober, guardrail-reviewer, scope-trimmer:" in done.stderr)
@@ -248,32 +253,57 @@ def test_verdict_posts_a_record_the_next_round_can_follow(gh: tuple[Path, Path],
         "🤖 Review: fail (sensitive tier)",
         f"<!-- loadout:review sha={head} state=failure tier=sensitive reviewed={head} depth=focused -->"]
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=1 nits=0 preexisting=0 "
-                        r"lens=correctness-reviewer:opus:medium:58634:137:2 lens=finding-verifier:opus:medium:70258:174:1 "
+                        r"lens=correctness-reviewer:opus-5.6:medium:58634:137:2 lens=finding-verifier:opus-5.6:medium:70258:174:1 "
                         r"lens=control-prober:none lens=guardrail-reviewer:none lens=scope-trimmer:none -->",
                         lines[2]), lines[2]
     assert not any(ln.startswith("- Planned") or ln.startswith("- Round") for ln in lines)
-    at = lines.index("| Round | Reviewer | Model | Tokens | Seconds | Reported | Must-fix | Nits | Pre-existing |")
+    at = lines.index("| Round | Reviewer | Model | Effort | Tokens | Seconds | Reported | Must-fix | Nits | Pre-existing |")
     assert lines[at + 2:at + 8] == [
-        "| 1, focused | correctness-reviewer | opus, medium | 58,634 | 137 | 2 | 0 | 0 | 0 |",
-        "| 1, focused | finding-verifier | opus, medium | 70,258 | 174 |  | 0 | 0 | 0 |",
-        "| 1, focused | control-prober | not recorded |  |  |  | 1 | 0 | 0 |",
-        "| 1, focused | guardrail-reviewer | not recorded |  |  |  | 0 | 0 | 0 |",
-        "| 1, focused | scope-trimmer | not recorded |  |  |  | 0 | 0 | 0 |",
-        "| 1, focused | Total (2 of 5 recorded) |  | 128,892 | 311 | 2 | 1 | 0 | 0 |"]
+        "| 1, focused | correctness-reviewer | Opus 5.6 | medium | 58,634 | 137 | 2 | 0 | 0 | 0 |",
+        "| 1, focused | finding-verifier | Opus 5.6 | medium | 70,258 | 174 |  | 0 | 0 | 0 |",
+        "| 1, focused | control-prober | not recorded |  |  |  |  | 1 | 0 | 0 |",
+        "| 1, focused | guardrail-reviewer | not recorded |  |  |  |  | 0 | 0 | 0 |",
+        "| 1, focused | scope-trimmer | not recorded |  |  |  |  | 0 | 0 | 0 |",
+        "| 1, focused | Total (2 of 5 recorded) |  |  | 128,892 | 311 | 2 | 1 | 0 | 0 |"]
     commit(repo, {"secure/f.py": "y\n"})
     open_pr(repo, fx)
     p = plan.from_github("1")[0]
     assert (p["since"], p["lenses"]) == (head, ["correctness-reviewer", "guardrail-reviewer", "control-prober"])
     out.write_text(output(p["head"]))
     two = [x for n in ("correctness-reviewer", "guardrail-reviewer", "control-prober")
-           for x in ("--usage", f"{n}:opus:low:100:10:0")] + ["--usage", "finding-verifier:opus:low:50:5:0"]
+           for x in ("--usage", f"{n}:opus-5.6:low:100:10:0")] + ["--usage", "finding-verifier:opus-5.6:low:50:5:0"]
     done = script("verdict.sh", "1", "--file", str(out), "--reviewers",
                   "correctness-reviewer guardrail-reviewer control-prober finding-verifier", *two)
     assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     totals = [ln for ln in lines if ln.startswith("| ") and " | Total" in ln or ln.startswith("| All")]
-    assert totals == ["| 1, focused | Total (2 of 5 recorded) |  | 128,892 | 311 | 2 | 1 | 0 | 0 |",
-                      "| 2, focused | Total |  | 350 | 35 | 0 | 0 | 0 | 0 |", "| All rounds |  |  | 129,242 | 346 |  |  |  |  |"]
+    assert totals == ["| 1, focused | Total (2 of 5 recorded) |  |  | 128,892 | 311 | 2 | 1 | 0 | 0 |",
+                      "| 2, focused | Total |  |  | 350 | 35 | 0 | 0 | 0 | 0 |", "| All rounds |  |  |  | 129,242 | 346 |  |  |  |  |"]
+
+
+def test_a_single_round_needs_only_its_reviewer_and_follows_a_record_without_a_version(gh: tuple[Path, Path],
+                                                                                        tmp_path: Path) -> None:
+    repo, fx = gh
+    out = tmp_path / "out.md"
+    single = ["--depth", "single", "--reason", "one line, renames a label", "--reviewers", "general-reviewer"]
+    first = commit(repo, {"src/a.py": "a = 2\n"})
+    open_pr(repo, fx)
+    out.write_text(output(first, "FAIL", '[{"ids": "GEN-1", "harm": "a wrong total"}]',
+                          "## Must-fix\n### GEN-1\n- lens: general-reviewer"))
+    done = script("verdict.sh", "1", "--file", str(out), *single, "--usage", "general-reviewer:opus:low:9:9:1")
+    assert done.returncode == 2 and "names no version" in done.stderr
+    use = ["--usage", "general-reviewer:claude-opus-5-6[1m]:low:9:9:1"]
+    assert script("verdict.sh", "1", "--file", str(out), *single, *use).returncode == 1
+    log = fx / "comments.json"
+    log.write_text(log.read_text().replace("opus-5.6", "opus"))  # a record from before versions were kept
+    head = commit(repo, {"src/a.py": "a = 3\n"})
+    open_pr(repo, fx)
+    out.write_text(output(head))
+    done = script("verdict.sh", "1", "--file", str(out), *single, *use)
+    assert done.returncode == 0, done.stderr
+    body = json.loads(log.read_text())[-1]["body"]
+    assert "| 1, single | general-reviewer | Opus | low | 9 | 9 | 1 | 1 | 0 | 0 |" in body
+    assert "| 2, single | general-reviewer | Opus 5.6 | low | 9 | 9 | 1 | 0 | 0 | 0 |" in body
 
 
 def test_counts_reads_findings_per_section_and_lens() -> None:
@@ -282,7 +312,7 @@ def test_counts_reads_findings_per_section_and_lens() -> None:
     assert record.counts(text, {"a", "b"}) == {"": [2, 1, 1], "a": [1, 1, 0], "b": [1, 0, 0], "?": [1, 0, 1]}
     odd = "## Must-fix\n### X\n- Lenses: A, b\n### Y\n- lens: correctness (Y-1)\n## Nits\n### Z\n"
     assert record.counts(odd, {"a", "b"}) == {"": [2, 1, 0], "a": [1, 0, 0], "b": [1, 0, 0], "?": [1, 1, 0]}
-    assert "| 1, light | no reviewer named |  |  |  |  | 1 | 1 | 0 |" in record.rows("1, light", [], {"a"}, record.counts(odd, {"a"}))[0]
+    assert "| 1, light | no reviewer named |  |  |  |  |  | 1 | 1 | 0 |" in record.rows("1, light", [], {"a"}, record.counts(odd, {"a"}))[0]
 
 
 def test_verdict_refuses_a_head_the_verifier_did_not_read(gh: tuple[Path, Path], tmp_path: Path) -> None:
@@ -306,15 +336,15 @@ def test_verdict_accepts_a_clean_merge_of_the_default_branch(gh: tuple[Path, Pat
     sh(repo, "merge", "-q", "--no-edit", "main")
     open_pr(repo, fx)
     (tmp_path / "out.md").write_text(output(read))
-    use = ["--usage", "correctness-reviewer:opus:medium:1:1:0", "--usage", "finding-verifier:opus:medium:1:1:0"]
+    use = ["--usage", "correctness-reviewer:opus-5.6:medium:1:1:0", "--usage", "finding-verifier:opus-5.6:medium:1:1:0"]
     for extra in (use, []):  # the clean merge's re-record keeps round 1, and no agent ran for it
         done = script("verdict.sh", "1", "--file", str(tmp_path / "out.md"),
                       "--reviewers", "correctness-reviewer finding-verifier", *extra)
         assert done.returncode == 0, done.stderr
     lines = json.loads((fx / "comments.json").read_text())[-1]["body"].split("\n")
     assert re.fullmatch(r"<!-- loadout:review:round kit=\S+ round=1 mustfix=0 nits=0 preexisting=0 "
-                        r"lens=correctness-reviewer:opus:medium:1:1:0 lens=finding-verifier:opus:medium:1:1:0 -->", lines[2])
-    assert "| 1, light | correctness-reviewer | opus, medium | 1 | 1 | 0 | 0 | 0 | 0 |" in lines
+                        r"lens=correctness-reviewer:opus-5.6:medium:1:1:0 lens=finding-verifier:opus-5.6:medium:1:1:0 -->", lines[2])
+    assert "| 1, light | correctness-reviewer | Opus 5.6 | medium | 1 | 1 | 0 | 0 | 0 | 0 |" in lines
     assert any(ln.startswith("- Re-recorded on ") and ln.endswith("no reviewer ran") for ln in lines)
 
 

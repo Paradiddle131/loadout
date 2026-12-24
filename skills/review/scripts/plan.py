@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plans a review round: its depth, its lenses and each lens's effort.
+"""Plans a review round: its depth and the agents that run.
 
   plan.py [--pr <n>] [--depth <d>] [--reason "<why>"] [--raise <reason>]... [--json]
   plan.py floor --base <ref> --head <ref>    what the merge guard runs: `<tier> <floor>`, then `kept <lenses>`
@@ -24,8 +24,10 @@ import tiers  # noqa: E402
 COR, CLM, GRD, CTL, LEAK, TRIM = ("correctness-reviewer", "claims-auditor", "guardrail-reviewer", "control-prober",
                                   "leak-hunter", "scope-trimmer")
 VERIFIER = "finding-verifier"
+GENERAL = "general-reviewer"  # depth single: it stands in for the lenses and the verifier
+EFFORT = "low"
 LENSES = [COR, CLM, GRD, CTL, LEAK, TRIM]
-PREFIX = {"COR": COR, "CLM": CLM, "GRD": GRD, "CTL": CTL, "LEAK": LEAK, "TRIM": TRIM}
+PREFIX = {"COR": COR, "CLM": CLM, "GRD": GRD, "CTL": CTL, "LEAK": LEAK, "TRIM": TRIM, "GEN": GENERAL}
 TIER_SET = {"routine": {CLM}, "standard": {COR}, "sensitive": {COR, GRD}}
 RAISES = {"personal-data": LEAK, "access": GRD, "spend": GRD, "guardrail": GRD, "guardrail-check": CTL,
           "security": CTL, "scorer": CTL, "question-set": CTL, "scope": TRIM}
@@ -35,7 +37,6 @@ TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 MARKER = re.compile(r"<!-- loadout:(gates|review)((?: [a-z]+=[^\s=]+)+) -->")
 SHA = re.compile(r"[0-9a-f]{40}")
 RAW = re.compile(r"<details><summary>Verifier output</summary>\n\n(`{3,})text\n(.*?)\n\1\n", re.S)
-PROSE = [tiers.glob_re(g) for g in tiers.DEFAULT_ROUTINE]
 
 
 class Refused(Exception):
@@ -211,6 +212,9 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     depth = want if reason is not None else max(floor, want or "none", key=DRANK.__getitem__)
     below = DRANK[depth] < DRANK[floor]
     kept = change.kept() if below else set()
+    if depth == "single" and (need := change.named(change.paths) | raised):
+        raise Refused(f"--depth single would drop {', '.join(sorted(need))}, which REVIEW.md or a raise names: "
+                      "set light or deeper")
     if depth == "none" and (kept or raised):
         raise Refused(f"--depth none would drop {', '.join(sorted(kept | raised))}, which the paths or a raise "
                       "keep: set light or deeper")
@@ -220,6 +224,8 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
            if p in change.rated] if prior else []
     if depth == "none":
         lenses: set[str] = set()
+    elif depth == "single":
+        lenses, kept = {GENERAL}, set()
     elif depth == "light":
         lenses = set() if raised and change.tier == "routine" else {CLM} if change.tier == "routine" else {COR}
     elif not fix or depth == "full":
@@ -227,7 +233,7 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     else:
         # control-prober reads a named path once: a later round runs it for its own must-fix, or by a raise
         seen = git("diff", "--name-only", "--no-renames", f"{change.mb}...{prior[0]}").splitlines()
-        lenses = prior[2] | (change.named(fix) - {CTL}) | (change.named([p for p in fix if p not in seen]) & {CTL})
+        lenses = (prior[2] - {GENERAL}) | (change.named(fix) - {CTL}) | (change.named([p for p in fix if p not in seen]) & {CTL})
         if change.tier_of(fix) != "routine":
             lenses.add(COR)
         if change.tier_of(fix) == "sensitive":
@@ -235,14 +241,11 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
         lenses = lenses or {CLM}
     lenses |= raised | kept
     order = sorted(lenses, key=lambda x: (LENSES.index(x) if x in LENSES else len(LENSES), x))
-    deep = depth == "full" and any(change.rated[p]["tier"] == "sensitive" and not any(g.match(p) for g in PROSE)
-                                   for p in change.paths)
-    effort = {x: "high" if deep and x in (COR, CTL) else "medium" for x in order}
-    if order:
-        effort[VERIFIER] = "medium"
+    agents = [*order, VERIFIER] if order and depth != "single" else order
+    size = git("diff", "--shortstat", "--no-renames", change.mb, change.head)
     return {"tier": change.tier, "floor": change.floor, "depth": depth, "set": reason is not None,
             "reason": reason, "raise": sorted(raises or []), "since": prior[0] if fix else None,
-            "lenses": order, "effort": effort}
+            "lenses": order, "agents": agents, "effort": EFFORT, "size": size}
 
 
 def from_github(pr: str | None, want: str | None = None, reason: str | None = None,
@@ -271,11 +274,10 @@ def from_github(pr: str | None, want: str | None = None, reason: str | None = No
 
 
 def show(plan: dict) -> str:
-    eff = plan["effort"]
-    lines = [f"tier: {plan['tier']} (floor {plan['floor']})",
+    lines = [f"size: {plan['size']}", f"tier: {plan['tier']} (floor {plan['floor']})",
              f"depth: {plan['depth']}" + (f", set: {plan['reason']}" if plan["set"] else ""),
              "round: " + (f"fix, since {plan['since']}" if plan["since"] else "whole change")]
-    lines.append("lenses: " + (", ".join(f"{x} ({e})" for x, e in eff.items()) or "none"))
+    lines.append(f"agents, on {plan['effort']} effort: " + (", ".join(plan["agents"]) or "none"))
     return "\n".join(lines)
 
 

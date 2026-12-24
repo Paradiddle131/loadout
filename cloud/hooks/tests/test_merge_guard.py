@@ -156,6 +156,8 @@ def test_only_trusted_unedited_records_count(fx: Fx) -> None:
 def test_a_depth_set_with_its_reason_counts(fx: Fx) -> None:
     fx.comments(gates(fx.head), review(fx.head, depth="none", override="none"))
     assert fx.merge() is None
+    fx.comments(gates(fx.head), review(fx.head, depth="single", override="single"))
+    assert fx.merge() is None
 
 
 def test_a_set_none_refuses_where_the_paths_keep_a_lens(tmp_path: Path) -> None:

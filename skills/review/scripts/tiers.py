@@ -20,7 +20,7 @@ FLOOR = ["**/.claude/**", "**/.githooks/**", "**/.husky/**", "**/hooks/**", "**/
          ".github/workflows/**", ".github/actions/**", "docs/agents/**", "docs/guardrail-checks.md"]
 DEFAULT_ROUTINE = ["*.md", "*.txt", "LICENSE*", "LICENCE*", "COPYING*"]
 RANK = {"routine": 0, "standard": 1, "sensitive": 2}
-DEPTHS = ("none", "light", "focused", "full")
+DEPTHS = ("none", "single", "light", "focused", "full")
 
 
 def git(*args: str) -> str:

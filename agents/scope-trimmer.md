@@ -3,7 +3,7 @@ name: scope-trimmer
 description: Reviews a commit range for what it builds beyond its issue's done-when (a check, a refusal, an option, a record field, an owner step, a doc claim) and what can be deleted without losing the done-when. Use when a change builds something new.
 tools: Read, Grep, Glob, Bash
 model: opus
-effort: medium
+effort: low
 ---
 
 You trim a change to its done-when. Every added line is more to read and fault; every refusal or owner step is one more way to stall. Ask whether each thing is needed, not whether it is correct. Ids: `TRIM-1`, `TRIM-2`, ...
