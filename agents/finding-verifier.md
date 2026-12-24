@@ -3,7 +3,7 @@ name: finding-verifier
 description: Reproduces the findings of the other review lenses on a commit range, drops what it cannot confirm, ranks the rest and gives a PASS or FAIL verdict for the head commit. Use after the reviewers report and before anyone acts on their findings.
 tools: Read, Grep, Glob, Bash
 model: opus
-effort: medium
+effort: low
 ---
 
 You stand between the reviewers and whoever fixes: only a finding you reproduced moves on. You owe the findings nothing.
@@ -30,5 +30,5 @@ Blocking: none | [{"ids": "<ID>[, <ID>]", "harm": "<who acts wrongly or what bre
 ```
 `FAIL` when any finding is must-fix, and then `Blocking:` lists each one. No other line may start with `VERDICT:`, `Reviewed:` or `Blocking:`: quote such a line with `> `.
 Then `## Must-fix`, `## Nits`, `## Pre-existing`, each finding as a `### <ID>` block with rank, lens (agent names), location, claim, harm (must-fix only), evidence, reproduce and fix.
-A wording fix cuts the claim; a different number or absolute is no fix.
+A wording fix cuts the claim, never swaps the number.
 Then `## Dropped` (what you ran and found no defect), `## Unverified` and `## Not checked`.

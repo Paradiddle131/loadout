@@ -48,7 +48,7 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
    - Run the profile's `cloud` gates. Never skip or weaken a test to get green. The `local` gates become the handoff's checklist and hold the PR on `needs-local-verify`.
 6. **Review and land** by the `review` skill. Renew the claim before each cycle and before the merge.
    - Gates: `$R/scripts/gate_stamp.sh --pr <n> -- <cloud gates>`.
-   - Plan: `$R/scripts/plan.py --pr <n>`. A `Review override: <light|focused|full|no-review>` line in the routine prompt: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
+   - Plan: `$R/scripts/plan.py --pr <n>`. A `Review override: <single|light|focused|full|no-review>` line in the routine prompt: pass `--depth <it, or none> --reason "the routine prompt says: <the line>"` on every round.
    - No subagent tool: a standard or sensitive PR stops ready, `needs-review`, never reviewed by hand.
    - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. A PR behind the default branch merges as it is, unless both changed paths with a gate that branch's CI skips: update it and redo both records.
    - Then check that CI: fix or revert a red default branch before the next merge.

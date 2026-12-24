@@ -44,7 +44,7 @@ Everything else goes under `<details>`.
   If secret data was removed, say only that. Ask the owner to delete the old revision and rotate the secret.
 - **File every issue under an epic** where the queue is epic sub-issues, even from attended sessions.
   Use `file_issue.sh --epic <n>` (the `autopilot` skill's).
-- **A new epic's body** holds `Review: <depth>` (`none`, `light`, `focused` or `full`) and a few words why.
+- **A new epic's body** holds `Review: <depth>` (`none`, `single`, `light`, `focused`, `full`) and why.
 - **An epic closes** only with each done-when line quoted beside its evidence.
 
 ## Artifacts

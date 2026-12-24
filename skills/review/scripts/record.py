@@ -151,12 +151,22 @@ def counts(text: str, ran: set[str]) -> dict[str, list[int]]:
     return found
 
 
+def version(model: str) -> str:
+    """`opus-5.6` from any way a harness names it (`claude-opus-5-6[1m]`, `Opus 5.6`); refuses a name with no version."""
+    name = re.sub(r"\[.*\]$", "", model.strip().lower()).replace(" ", "-").removeprefix("claude-")
+    if not re.search(r"\d", name):
+        raise Refused(f"--usage model {model!r} names no version: give the one the agent ran on, such as opus-5.6")
+    return re.sub(r"(?<=-\d)-(?=\d{1,2}(?:-|$))", ".", name)
+
+
 def usage(specs: list[str], ran: set[str]) -> list[list[str]]:
     """The --usage values, as the harness printed them when each agent returned; seconds are its ms / 1000.
     `<agent>:none` says its result showed no usage. Every agent in --reviewers needs one, so none is left out unseen."""
     out = []
     for spec in specs:
         parts = spec.replace(",", "").split(":")
+        if len(parts) == 6:
+            parts[1] = version(parts[1])
         try:
             parts[3:] = [str(round(float(x))) for x in parts[3:]]
         except (ValueError, OverflowError):
@@ -197,15 +207,15 @@ def rows(tag: str, used: list[list[str]], ran: set[str], found: dict[str, list[i
     out = []
     for name in [*dict.fromkeys(u[0] for u in used), *sorted(ran - {u[0] for u in used})]:
         u = got.get(name)
-        cost = [f"{u[1]}, {u[2]}", f"{int(u[3]):,}", u[4]] if u else ["not recorded", "", ""]
+        cost = [u[1].replace("-", " ").capitalize(), u[2], f"{int(u[3]):,}", u[4]] if u else ["not recorded", "", "", ""]
         out.append(row(tag, name, *cost, u[5] if u and name != planner.VERIFIER else "", *found.get(name, [0, 0, 0])))
     total = [sum(int(u[i]) for u in got.values()) for i in (3, 4)]
     said = sum(int(u[5]) for u in got.values() if u[0] != planner.VERIFIER)
     note = f" ({len(got)} of {len(ran)} recorded)" if len(got) < len(ran) else ""
     cost = [f"{total[0]:,}", total[1], said] if got else ["", "", ""]
     if "?" in found:
-        out.append(row(tag, "no reviewer named", "", "", "", "", *found["?"]))
-    return [*out, row(tag, f"Total{note}", "", *cost, *found[""])], total
+        out.append(row(tag, "no reviewer named", "", "", "", "", "", *found["?"]))
+    return [*out, row(tag, f"Total{note}", "", "", *cost, *found[""])], total
 
 
 def round_line(text: str, reviewed: str, depth: str, records: list[dict], used: list[list[str]] | None,
@@ -236,10 +246,10 @@ def round_line(text: str, reviewed: str, depth: str, records: list[dict], used: 
     spent.append(rows(f"{n}, {depth}", used, ran, found))
     table = [r for lines, _ in spent for r in lines]
     if n > 1:
-        table.append(row("All rounds", "", "", f"{sum(t[0] for _, t in spent):,}", sum(t[1] for _, t in spent),
+        table.append(row("All rounds", "", "", "", f"{sum(t[0] for _, t in spent):,}", sum(t[1] for _, t in spent),
                          "", "", "", ""))
-    head = "| Round | Reviewer | Model | Tokens | Seconds | Reported | Must-fix | Nits | Pre-existing |"
-    return [f"<!-- loadout:review:round {' '.join(pairs)} -->", "", head, "|---|---|---|---:|---:|---:|---:|---:|---:|",
+    head = "| Round | Reviewer | Model | Effort | Tokens | Seconds | Reported | Must-fix | Nits | Pre-existing |"
+    return [f"<!-- loadout:review:round {' '.join(pairs)} -->", "", head, "|---|---|---|---|---:|---:|---:|---:|---:|---:|",
             *table]
 
 
@@ -282,7 +292,7 @@ def verdict(argv: list[str]) -> int:
             plan = {**plan, **planner.make_plan(change, planner.prior_round(records, change), first, a.depth,
                                                 a.reason, a.raises)}
             tier, depth, marker = plan["tier"], plan["depth"], f"tier={plan['tier']}"
-        if missing := sorted((set(plan["lenses"]) | {planner.VERIFIER}) - ran):
+        if missing := sorted(set(plan["agents"]) - ran):
             raise Refused(f"the plan needs {', '.join(missing)}, which --reviewers does not name")
         state, title = ("success", "pass") if result == "PASS" else ("failure", "fail")
         marker += f" reviewed={full}"

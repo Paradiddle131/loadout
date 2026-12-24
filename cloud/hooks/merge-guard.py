@@ -31,7 +31,7 @@ MARKER = re.compile(r"<!-- loadout:(gates|review)((?: [a-z]+=[^\s=]+)+) -->")
 TITLE = {"gates": re.compile(r"🤖 Gates: (success|failure)"),
          "review": re.compile(r"🤖 Review: (pass|fail) \((routine|standard|sensitive) tier\)")}
 RANK = {"routine": 0, "standard": 1, "sensitive": 2}
-DEPTH = {"none": 0, "light": 1, "focused": 2, "full": 3}
+DEPTH = {"none": 0, "single": 1, "light": 2, "focused": 3, "full": 4}
 PRODUCER = {"gates": "skills/review/scripts/gate_stamp.sh", "review": "skills/review/scripts/verdict.sh"}
 DEADLINE = [0.0]  # 30 s per decision, under the hook's 45 s timeout (a timed-out hook does not block)
 MENTIONS = [
