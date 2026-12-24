@@ -6,7 +6,7 @@ description: Protocol for one unattended wake of a scheduled cloud run on a repo
 # Autopilot
 
 A **wake** works a target repo's queue one **item** (an issue) at a time: its own branch and PR, reviewed, then merged.
-Nobody answers, a usage limit can cut a wake off, and other wakes may run beside it: claim first, push early, leave GitHub resumable.
+Nobody answers, a usage limit can cut a wake off, and other wakes may run beside it and share its quotas: claim first, push early, leave GitHub resumable.
 The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-template.md`). It fills the slots below and wins inside them.
 `$AP` is this skill's folder and `$R` the `review` skill's. Their scripts run from the target's root; `--dry-run` prints every write.
 
@@ -44,21 +44,19 @@ The target's `docs/agents/autopilot.md` is the **profile** (start from `profile-
 5. **Do it.**
    - Too large for one reviewer's pass: split it into sub-issues with `Blocked by`, and do the first.
    - Branch `claude/<n>-<slug>` from fresh `origin/<default>`. After the first meaningful commit, push and open a draft PR (`Closes #<n>`, body by the `pr` skill) with its handoff comment.
-   - Reproduce a bug first; write the failing test first where one fits.
    - A choice only the owner can make (costly to undo, new scope, against a guardrail): a decision packet, `needs-owner`, and do the parts it does not touch. A cheap, reversible choice is yours; name it in the PR.
    - Run the profile's `cloud` gates. Never skip or weaken a test to get green. The `local` gates become the handoff's checklist and hold the PR on `needs-local-verify`.
 6. **Review and land** by the `review` skill. Renew the claim before each cycle and before the merge.
    - Gates: `$R/scripts/gate_stamp.sh --pr <n> -- <cloud gates>`.
    - Plan: `$R/scripts/plan.py --pr <n>`. A `Review override: <light|focused|full|no-review>` line in the routine prompt: pass `--depth <it, none for no-review> --reason "the routine prompt says: <the line>"` on every round.
-   - Review: the planned lenses, `finding-verifier`, then `$R/scripts/verdict.sh` on every round.
    - No subagent tool: a standard or sensitive PR stops ready, `needs-review`, never reviewed by hand.
    - Merge: mark it ready, then `$AP/scripts/merge.sh <pr>`. Exit 3: leave it. A PR behind the default branch merges as it is, unless both changed paths with a gate that branch's CI skips: update it and redo both records.
    - Then check that CI: fix or revert a red default branch before the next merge.
    - The issue's handoff ends the claim: remove `agent:claimed`.
-7. **Can't finish.** Commit nothing half-done. Swap `agent:*` for `needs-owner`, `blocked: *` or an environment hold, with the reason as the last comment. A wake whose environment passes a hold's check gives the item back to `agent:ready`.
+7. **Can't finish.** Push what you have to the item's branch, any PR a draft: unpushed work dies with the machine. Swap `agent:*` for `needs-owner`, `blocked: *` or an environment hold, with the reason as the last comment. A wake whose environment passes a hold's check gives the item back to `agent:ready`.
 8. **Leave the backlog better.**
    - Write down every finding the item did not fix (`RULES.md`). File issues with `$AP/scripts/file_issue.sh --epic <n>`, under the item's epic.
-   - A known condition that cost time gets one profile line; a repeat files a fix.
+   - A condition that cost time in two wakes gets one profile line, until its fix lands.
    - In the item's own epic, turn what the work made specific into `agent:ready` sub-issues. New scope is filed `needs-owner`, never built.
    - A packet whose recommendation is reversible may get one speculative PR, `[speculative: #<n> = <answer>]`, reviewed like any.
    - After each merge, run the `purge` skill's `trend.py` and `check-word-budgets`. Tightening lands as its own item.
@@ -113,5 +111,4 @@ Then mark it **verified locally** (remove the label, `merge.sh` it) or **local v
 
 - Merge without passing records on the head; approve a PR; push to the default branch.
 - Push any branch but the item's own.
-- Put an issue, PR, phase or decision id in a checked-in file.
 - Anything in the profile's `Never`.
