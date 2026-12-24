@@ -115,6 +115,7 @@ def test_both_records_on_the_named_head_pass(fx: Fx) -> None:
     ((gates("HEAD", "failure"),), "says failure"),
     ((gates("HEAD"), review("HEAD", state="failure")), "says failure"),
     ((gates("HEAD"), review("HEAD", depth="none")), "below the paths' floor"),
+    ((gates("HEAD"), review("HEAD", depth="single")), "below the paths' floor"),
     ((gates("HEAD"), review("HEAD", tier="routine", depth="light")), "routine tier"),
     ((gates("HEAD"), "🤖 Review: pass (standard tier)\n<!-- loadout:review sha=HEAD state=success -->\n"),
      "malformed"),

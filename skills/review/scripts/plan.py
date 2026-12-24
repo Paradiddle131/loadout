@@ -102,8 +102,8 @@ class Change:
             self.mb, self.paths = tiers.changed(base, head)
             if not self.paths:
                 raise Refused(f"{head} changes nothing against {base}")
-            self.rules, broken = tiers.load_rules(base)
-            self.rated = tiers.rate(self.paths, self.rules, broken, tiers.imports(base))
+            self.rules, self.broken = tiers.load_rules(base)
+            self.rated = tiers.rate(self.paths, self.rules, self.broken, tiers.imports(base))
         except RuntimeError as exc:
             raise Refused(str(exc)) from None
         self.head, self.tier = head, tiers.top_tier(self.rated)
@@ -197,7 +197,7 @@ def checked_reason(reason: str | None) -> str | None:
 def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bool, want: str | None = None,
               reason: str | None = None, raises: list[str] | None = None) -> dict:
     """The round's plan. `first`: the PR has no review record yet. A `want` with a `reason` sets the depth exactly,
-    below the floor too, but never drops the lenses Change.kept names."""
+    below the floor too; light keeps the lenses Change.kept names, and single is refused where REVIEW.md names one."""
     if want is not None and want not in DEPTHS:
         raise Refused(f"--depth is one of {', '.join(DEPTHS)}")
     if reason is not None and want is None:
@@ -212,6 +212,8 @@ def make_plan(change: Change, prior: tuple[str, str, set[str]] | None, first: bo
     depth = want if reason is not None else max(floor, want or "none", key=DRANK.__getitem__)
     below = DRANK[depth] < DRANK[floor]
     kept = change.kept() if below else set()
+    if depth == "single" and change.broken:
+        raise Refused("--depth single needs a REVIEW.md that parses: set light or deeper")
     if depth == "single" and (need := change.named(change.paths) | raised):
         raise Refused(f"--depth single would drop {', '.join(sorted(need))}, which REVIEW.md or a raise names: "
                       "set light or deeper")

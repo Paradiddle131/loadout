@@ -153,7 +153,7 @@ def counts(text: str, ran: set[str]) -> dict[str, list[int]]:
 
 def version(model: str) -> str:
     """`opus-5.6` from any way a harness names it (`claude-opus-5-6[1m]`, `Opus 5.6`); refuses a name with no version."""
-    name = re.sub(r"\[.*\]$", "", model.strip().lower()).removeprefix("claude-").replace(" ", "-")
+    name = re.sub(r"\[.*\]$", "", model.strip().lower()).replace(" ", "-").removeprefix("claude-")
     if not re.search(r"\d", name):
         raise Refused(f"--usage model {model!r} names no version: give the one the agent ran on, such as opus-5.6")
     return re.sub(r"(?<=-\d)-(?=\d{1,2}(?:-|$))", ".", name)
