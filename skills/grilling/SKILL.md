@@ -31,8 +31,7 @@ Format each question like this:
 - A question that depends on an open question waits for a later round.
 - Recompute the frontier after each round.
 
-Facts come from a subagent. Decisions come from the user.
-Never ask the user for a fact you can look up.
-Do not wait on a running lookup. Ask the rest of the frontier.
+Decisions come from the user. Look facts up yourself instead of asking.
+Send a long lookup to a subagent, and ask the rest of the frontier meanwhile.
 
 Done when the frontier is empty. Do not act until the user confirms shared understanding.

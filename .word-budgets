@@ -1,8 +1,8 @@
 # <words> <path or glob>: bin/check-word-budgets fails a file over its budget, and a budget raised. Cut before you add.
 # Loaded by every session
-550 RULES.md
+540 RULES.md
 130 FEEDBACK.md
-800 cloud/CLAUDE.md
+610 cloud/CLAUDE.md
 350 AGENTS.md
 # Ceilings for any skill, agent or way; a file listed below has its own
 400 skills/*.md
@@ -11,19 +11,19 @@
 400 ways/*.md
 # Files above their ceiling
 1500 skills/report-kit/REFERENCE.md
-1420 cloud/skills/autopilot/SKILL.md
+1400 cloud/skills/autopilot/SKILL.md
 940 skills/review/SKILL.md
-600 skills/delegating/SKILL.md
+590 skills/delegating/SKILL.md
 564 skills/draw-architecture/SKILL.md
-530 skills/review/templates.md
-500 agents/finding-verifier.md
+510 skills/review/templates.md
+490 agents/finding-verifier.md
 490 skills/pr/SKILL.md
 500 ways/README.md
 450 skills/experiment-preflight/SKILL.md
 450 skills/issue/SKILL.md
 450 skills/concern-to-rule/SKILL.md
 450 skills/debrief/SKILL.md
-410 skills/writing-for-agents/SKILL.md
+400 skills/writing-for-agents/SKILL.md
 # Not instructions: a data file of logo sources
 740 skills/draw-architecture/logos/SOURCES.md
 # Readmes

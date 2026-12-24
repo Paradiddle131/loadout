@@ -8,54 +8,40 @@ metadata:
   upstream-commit: 321658273cb1d20b76026717d027d505790106d4
 ---
 
-Use this for any document an agent reads: a skill, `AGENTS.md`, `CLAUDE.md`, or a doc reached by a pointer.
-
+For any document an agent reads: a skill, `AGENTS.md`, `CLAUDE.md`, or a doc behind a pointer.
 For a skill, also read [`SKILL-MECHANICS.md`](SKILL-MECHANICS.md).
+
+## What to say
+
+- Give the goal, the reason and what done looks like. Prescribe steps, with exact commands, only where the order matters or a mistake is costly.
+- Say what the agent cannot work out alone: a command, a trap, a decision, a limit. Delete what it does by default or can read in the code.
+- Give a rule its reason in a clause unless it is plain. The agent then handles cases the rule did not name.
+- State the target. "Never" and "always" are taken literally: keep them for hard guardrails, and say what they cover.
+- Name the check to run, and say when delegating pays. "Verify carefully" and "always use a subagent" add cost, not accuracy.
+- Put a rule that must hold every time in a hook or test too.
 
 ## Style
 
-- Use short, plain sentences. Keep each under 20 words.
-- Put one rule in each bullet.
-- Cut anything the agent does not need.
-- Give the reason only when the agent cannot act without it.
-- Do not write history, dates or past decisions. Git keeps those.
+- Use short, plain, whole sentences, one rule to a bullet.
+- Skip capitals and "IMPORTANT": the model over-applies them.
+- Use common words. Define any word you coin.
+- Leave history, dates and past decisions to git.
 - Link to a file instead of restating it.
-- Delete any sentence the model already follows by default.
-- State the target. Use "never" only for a hard guardrail.
-- Use common words the model already knows.
-- Define any word you coin.
-- Repeat a long phrase as one word, once it is defined.
 
 ## Pointers
 
-A pointer names a file and says when to read it. Its wording decides whether the agent reads the file.
-
-- Put the key word first.
-- Give each case one trigger.
-- Merge synonyms that name the same case.
-- Do not repeat what the file already says about itself.
-- If the agent misses the file, sharpen the pointer before you move material.
+A pointer names a file and says when to read it. Put the key word first. If the agent misses the file, sharpen the pointer before you move material.
 
 ## Layout
 
-- Put the steps first, in order.
-- Put reference after the steps.
-- Move reference that only some cases need into its own file, behind a pointer.
+- Put steps first, then reference. Move reference that only some cases need into its own file, behind a pointer.
 - Keep a concept's definition, rules and caveats under one heading.
-- Split a long file where a later step tempts the agent to rush the current one.
-- Split only when the cut is worth the extra file.
-
-## Steps
-
-- End every step with a done-when condition.
-- Make the condition clear: the agent can tell done from not done.
-- Make the condition complete: "every changed file checked", not "checks done".
-- Sharpen a vague condition before you hide later steps.
-- Hide later steps only across a real hand-off, such as a subagent.
+- Give a step a done-when where the agent could stop too soon. Make it checkable: "every changed file checked", not "checks done".
 
 ## Upkeep
 
-- Keep each rule in one place.
-- Delete any line that is stale or off the task.
-- Test the document by running it. Change it only when a run shows a fault.
-- Set a word budget for each document. Cut before you add.
+- Keep each rule in one place. Copies drift apart, and the agent follows the stricter one.
+- Add a line when agents have stumbled twice, not after one bad run.
+- Test it by running it on real work.
+- When the model changes, cut lines and restore one only if its stumble returns.
+- Set a word budget. Cut before you add.

@@ -13,8 +13,8 @@ No push, PR or GitHub write unless this allows it: <none, or what>.
 Report to: <the lead, or a comment on <PR link> for an owner-computer worker>.
 
 Read first: <AGENTS.md or CLAUDE.md, architecture document, touched files, applicable skills>.
-Rules that bind this item:
-- <each guardrail, one line each>
+Rules this item could easily break (your `CLAUDE.md` holds the rest):
+- <each, one line>
 Already established, do not redo: <facts, with how the lead checked them>.
 Already ruled out, do not retry: <approaches, and why each failed>.
 Out of scope: <what this item does not change>.
@@ -35,7 +35,4 @@ Reply with:
 8. Your head commit.
 ```
 
-## Reviewer
-
-The `review` skill's template holds the reviewer brief ([`../review/templates.md`](../review/templates.md)).
-Give the commit range, the issue and your central risk. Never the worker's summary.
+A reviewer gets the `review` skill's brief instead ([`../review/templates.md`](../review/templates.md)), and never the worker's summary.

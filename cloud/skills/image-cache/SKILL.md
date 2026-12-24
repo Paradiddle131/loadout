@@ -1,9 +1,19 @@
 ---
 name: image-cache
-description: Shares Docker build layers and heavy images between cloud sessions through the owner's ghcr.io. Use when a repo's image build is slow on cloud, when a session pulls or pushes ghcr.io images, or when a heavy tool image should be prebuilt once.
+description: Runs Docker, image builds and kind in a cloud session, and shares build layers and heavy images between sessions through the owner's ghcr.io. Use when Docker, a build or kind fails or is slow on cloud, or when a session pulls or pushes ghcr.io images.
 ---
 
-# Image cache on ghcr.io
+# Docker and images on cloud
+
+## What differs here
+
+- The daemon does not outlive a snapshot. Session start starts it; otherwise run plain `dockerd`, since a flag that repeats `/etc/docker/daemon.json` stops it. `/tmp/dockerd.log` says why it failed.
+- A stale `/var/run/docker.pid` stops `dockerd`: remove it when its pid is gone.
+- Docker Hub rate-limits, so `dockerd` pulls through `mirror.gcr.io`.
+- `docker build` steps that reach PyPI or npm fail TLS: build with `--network host`, the proxy build args, and `/root/.ccr/ca-bundle.crt` as a BuildKit secret. The cache below does not replace this.
+- kind needs kubelet `failCgroupV1: false`, containerd `restrict_oom_score_adj = true`, and a relay from its nodes to the proxy with the proxy's CA.
+
+## The shared cache
 
 A cloud session starts with an empty Docker cache. The owner's ghcr.io namespace is the shared cache: one session writes, the next reads.
 `<owner>` and `<repo>` are the repo's GitHub owner and name, lower-cased (`git remote get-url origin`).
@@ -28,4 +38,3 @@ Cache only builds that take minutes. Each cache write uploads new layers, which 
 
 - Read [GitHub Packages billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages) before caching tens of GB.
 - New packages are private to the owner's account. Name them `<repo>/<image>`.
-- Builds that reach PyPI or npm still need the proxy CA. The cache does not replace it.

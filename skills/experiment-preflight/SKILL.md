@@ -5,10 +5,10 @@ description: Use before starting or resuming any paid, quota-bound or long measu
 
 # Experiment preflight
 
-A broken setup wastes the pass's budget. Check the setup first.
+A broken setup wastes the pass's budget, so check it first.
 
-Each step ends with evidence pasted into the preflight record. A sentence is not evidence.
-Start only when all eight steps have evidence. Mark a step N/A with its reason.
+Each step ends with evidence pasted into the preflight record: a run's output, not a sentence.
+Start when all eight steps have it, or N/A with a reason.
 On resume, repeat steps 2 and 7, and paste the guard's `status`.
 Never use a paid model where the repo requires free ones.
 
@@ -28,7 +28,7 @@ Classify `infra` from the trace, not the answer text. Infra runs never count in 
 5. **Question set.** A reviewer who did not write the cases checks them. Freeze with a version and a hash.
 6. **Budget.** Run the pass through the guard, with limits from the owner's go. Quote the go.
 7. **First results.** Read each early run in full. Stop if the change under test does not show.
-8. **Record.** Save the configuration, versions, the guard's final `status`, and set-aside runs. Link it.
+8. **Record.** Save the configuration, versions, the guard's final `status`, and set-aside runs.
 
 ## The guard
 
@@ -47,12 +47,10 @@ $G status
 
 Flags, before the subcommand:
 
-- `--state FILE`: the state file. One per owner's go.
+- `--state FILE`: one per owner's go, on local disk (a network mount refuses locks).
 - `--max-runs N`: run limit. `init` needs it.
-- `--max-cost X`: cost limit. Then `record` needs `--cost`.
+- `--max-cost X`: cost limit (`0.000001` on a $0 go, never `0`). Then `record` needs `--cost`.
 - `--max-infra-failures N`: default 2. Above 2, the `--go` text must name it.
 - `--go TEXT`: `init` only. A quote of, or link to, the owner's go.
 
-Subcommands: `init`, `start` (reserve a run), `record --outcome ok|wrong|infra [--cost C]`, and `status`.
-
-Limits are fixed at `init`. A new go means a new state file.
+`start` reserves a run. Limits are fixed at `init`; a new go means a new state file.
