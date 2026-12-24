@@ -5,7 +5,8 @@ description: "Use before any change lands on a default branch, in any repo, atte
 
 # Review
 
-The author of a change never reviews it. With no subagent tool, stop after the gates: the PR stays unmerged and the brief lists it as unreviewed.
+The author of a change never reviews it: a fresh reader who runs things finds the leaked data, wrong numbers and false claims that green tests miss.
+With no subagent tool, stop after the gates: the PR stays unmerged and the brief lists it as unreviewed.
 `$R` is this skill's folder. [`templates.md`](templates.md) holds the reviewer brief and the `REVIEW.md` format.
 
 ## 1. Plan
@@ -17,7 +18,7 @@ The author of a change never reviews it. With no subagent tool, stop after the g
   - **standard:** everything else. Floor: light (one lens).
 - Choose the depth the risk needs. To go below the floor, pass `--depth <d> --reason "<what the change touches and why that depth covers it>"`. Below the floor, sensitive paths still keep `guardrail-reviewer` and the lenses `REVIEW.md` names.
 - Never ask the owner which depth to use. An epic's `Review: <depth>` line is the default for its items.
-- Raise when the change touches what its paths cannot show: `--raise <reason>` adds the lens the reason calls for (table below).
+- When the change touches what its paths cannot show, `--raise <reason>` adds the lens for it (table below).
 - Pass `plan.py` and `verdict.sh` the same `--depth`, `--reason` and `--raise` each round.
 - Before the first round, cut the change to its done-when.
 
@@ -26,7 +27,7 @@ The author of a change never reviews it. With no subagent tool, stop after the g
 - Merge the default branch in, run the repo's quick checks, push, and open the PR.
 - Start in the background, with step 3 beside it: `$R/scripts/gate_stamp.sh -- <the repo's fast gates>`. It posts the head's gates record.
   Where CI runs every gate, pass `$R/scripts/ci_wait.py` as the command.
-  An earlier gated head with no review record refuses it: record that round, or pass `--unreviewed` if no reviewer ran on it.
+  An earlier gated head with no review record refuses it: record that round, or pass `--unreviewed` if no reviewer ran on it or its round was stopped early; then say so on the PR.
 - Red: finish the round, then fix the gates and its must-fix in one push.
 - Depth none: wait for green, then step 6.
 
@@ -54,9 +55,9 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 
 - Fix each must-fix the `Blocking:` line lists. A fix closes every place the defect occurs.
 - Add a test only for a mistake someone could really make that no test catches.
-- A wording must-fix is fixed by cutting the claim. Swapping one number or absolute for another is no fix.
+- Fix a wording must-fix by cutting the claim, not by swapping in another number or absolute.
 - On a sensitive change, a fix round changes only what `Blocking:` lists.
-- Nits stay on the review record. Apply a cheap one; never file one as an issue.
+- Nits stay on the review record, never as an issue. Off the sensitive tier, apply a cheap one.
 - Then gates, plan and review again. `plan.py` narrows a fix round to the new commits and the lenses whose must-fix they answer. A fix that adds a control: `--raise guardrail-check`.
 - **Rethink** once when a second round still has a must-fix: a fresh worker, the findings as the invariant, a smaller approach.
 - **Park** after the third cycle: label the issue `needs-owner`, comment the open findings, take the next item.
@@ -68,18 +69,16 @@ Give each the brief in `templates.md` and nothing else. Only `claims-auditor` ge
 - Add `--usage <agent>:<model>:<effort>:<tokens>:<seconds>:<findings>` for every agent, from its result's usage (seconds: ms / 1000), or `<agent>:none`.
 - A depth set to none: `$R/scripts/verdict.sh <pr> --depth none --reason "<why>"`.
 - A routine change with floor none needs no review record.
-- After a clean merge of the default branch, stamp the gates again and rerun `verdict.sh` with the same output.
+- After a clean merge of the default branch, stamp the gates again and rerun `verdict.sh` with the same output. If it asks for a lens that ran only in an earlier round, name it and say so on the PR.
 
 ## 7. Merge
 
-- Merge when both records pass on the PR's head, with the MCP merge tool naming `expectedHeadSha`, or the autopilot's `merge.sh`. Start the merge in a separate command after `verdict.sh` exits 0.
-- The merge guard (`cloud/hooks/merge-guard.py`) checks both records.
+- Merge when both records pass on the PR's head, with the autopilot's `merge.sh`, or a GitHub MCP merge tool naming `expectedHeadSha`. Start it as a separate command once `verdict.sh` exits 0.
 - Where the owner keeps the merge (by rule, profile or word), list the PR as ready.
 
 ## 8. File and brief
 
-- Write down each unfixed `pre-existing` or `unverified` finding by `RULES.md`. A parked item's must-fix findings stay in its packet.
-- The owner's brief opens with what needs them, in at most three plain lines: the decision, the recommendation and why.
-- Then link the sensitive landings, rounds below the floor (with the reason) and anything unreviewed.
+- Write down each unfixed `pre-existing` or `unverified` finding (`RULES.md`).
+- Open the owner's brief with what needs them, then link the sensitive landings, rounds below the floor (with the reason) and anything unreviewed.
 - A choice that weakens how a guardrail is enforced is a conflict packet on its issue, labelled `needs-owner` (`ways/guardrails.md`).
-- Before the owner sees the brief, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR; fix what it confirms.
+- Before the owner sees a brief that covers several landings, [`handoff-auditor`](../../agents/handoff-auditor.md) checks it against the record, given the brief's `How you work` block, the handoff, the head and the PR; fix what it confirms.
