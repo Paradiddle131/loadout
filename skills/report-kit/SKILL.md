@@ -14,7 +14,6 @@ The markup contracts and the defaults are in [REFERENCE.md](REFERENCE.md).
 1. **Brief.** Write `PRODUCT.md` beside the page, from [`templates/PRODUCT.md`](templates/PRODUCT.md).
    A stranger must be able to test the finished page against its lines.
 2. **Direction.** Use the impeccable skill.
-   Read its craft floor (`reference/craft-floor.md`) before every edit.
 3. **Restyle.** Keep each part's shape: its container, its controls, its order.
    Change a shape only when the owner names it as the problem.
    A new shape is a redesign. Show the owner an option beside the current part first.
